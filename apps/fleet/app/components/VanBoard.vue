@@ -257,6 +257,40 @@ function place(menu: Menu, row: VanRow, key: VanColumnKey, event: MouseEvent) {
     const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
     Object.assign(menu, { row, key, x: rect.left + rect.width / 2, y: rect.bottom + 8, query: '' })
 }
+// Customer details: the trip's bookings from the public form (fleet_bookings van_seat, source web), read from the
+// van seats list for the trip's day (GET /fleet/bookings, permission fleet.van_seats.read).
+interface CustomerBooking {
+    id: number
+    reference: string
+    guest_name: string | null
+    guest_phone: string | null
+    remarks: string | null
+    from_text: string | null
+    pickup_at: string
+    return_at: string | null
+    status: string
+    created_at: string
+    van_trip_id: number | null
+}
+const customers = reactive({ open: false, loading: false, error: '', trip: null as VanRow | null, rows: [] as CustomerBooking[] })
+const myt = (iso: string | null) =>
+    iso ? new Date(iso).toLocaleString('en-GB', { timeZone: 'Asia/Kuala_Lumpur', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '-'
+const idNo = (remarks: string | null) => remarks?.match(/Genting Card \/ IC No:\s*([^()]+?)\s*(\(|$)/)?.[1] ?? '-'
+
+async function openCustomers(row: VanRow) {
+    Object.assign(customers, { open: true, loading: true, error: '', trip: row, rows: [] })
+    try {
+        const res = await api.get<{ data: CustomerBooking[] }>('/fleet/bookings', {
+            service: 'van_seat', source: 'web', date: row.service_date, sort: 'pickup_asc', limit: 100,
+        })
+        customers.rows = res.data.filter((b) => Number(b.van_trip_id) === row.id)
+    } catch (e) {
+        customers.error = fleetError(e, 'Unable to load the customers')
+    } finally {
+        customers.loading = false
+    }
+}
+
 function openStatusMenu(row: VanRow, event: MouseEvent) {
     pickerMenu.row = null
     if (statusMenu.row === row) statusMenu.row = null
@@ -455,7 +489,16 @@ async function setPicker(id: number) {
                                         </div>
 
                                         <!-- Read-only, from a linked record -->
-                                        <div v-else-if="col.type === 'readonly'" :style="{ width: `${col.width}px` }" class="flex shrink-0 cursor-not-allowed select-none items-center justify-center border-l border-(--gm-board-border) text-[13px] text-(--gm-board-text-muted)" :title="col.key === 'customers' && row.customers?.length ? row.customers.join('\n') : 'Filled automatically'">
+                                        <div
+                                            v-else-if="col.type === 'readonly' && (col.key === 'customers' || col.key === 'customerPhones') && row.customers?.length"
+                                            :style="{ width: `${col.width}px` }"
+                                            class="flex shrink-0 cursor-pointer select-none items-center justify-center border-l border-(--gm-board-border) text-[13px] text-(--gm-action) hover:underline"
+                                            :title="`${row.customers.join('\n')}\n\nClick for the details`"
+                                            @click="openCustomers(row)"
+                                        >
+                                            <span class="truncate px-2">{{ vanCellValue(row, col.key) || '-' }}</span>
+                                        </div>
+                                        <div v-else-if="col.type === 'readonly'" :style="{ width: `${col.width}px` }" class="flex shrink-0 cursor-not-allowed select-none items-center justify-center border-l border-(--gm-board-border) text-[13px] text-(--gm-board-text-muted)" title="Filled automatically">
                                             <span class="truncate px-2">{{ vanCellValue(row, col.key) || '-' }}</span>
                                         </div>
 
@@ -559,6 +602,42 @@ async function setPicker(id: number) {
             <OpsFormField label="Return" :error="addError('return_at')"><UInput v-model="addForm.data.back" type="time" class="w-full" /></OpsFormField>
             <OpsFormField label="Remarks" full :error="addError('remarks')"><UInput v-model="addForm.data.remarks" class="w-full" /></OpsFormField>
         </OpsFormModal>
+
+        <UModal v-model:open="customers.open" :title="`Customers: ${customers.trip?.trip_no ?? ''}`" :description="customers.trip ? `${customers.trip.route_name ?? ''} · ${customers.trip.service_date}` : undefined" :ui="{ content: 'max-w-4xl' }">
+            <template #body>
+                <div v-if="customers.loading" class="py-6 text-center text-sm text-gray-500">Loading…</div>
+                <UAlert v-else-if="customers.error" color="error" variant="soft" :title="customers.error" />
+                <div v-else-if="customers.rows.length === 0" class="py-6 text-center text-sm text-gray-500">No online bookings on this trip.</div>
+                <div v-else class="overflow-x-auto">
+                    <table class="min-w-full text-sm">
+                        <thead class="text-left text-[11px] uppercase tracking-wider text-gray-500">
+                            <tr>
+                                <th class="px-3 py-2">Booking</th>
+                                <th class="px-3 py-2">Name</th>
+                                <th class="px-3 py-2">Phone</th>
+                                <th class="px-3 py-2">Genting Card / IC</th>
+                                <th class="px-3 py-2">Pickup point</th>
+                                <th class="px-3 py-2">Departure / Return</th>
+                                <th class="px-3 py-2">Status</th>
+                                <th class="px-3 py-2">Booked at</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-(--ops-border)">
+                            <tr v-for="b in customers.rows" :key="b.id">
+                                <td class="px-3 py-2 font-mono text-xs">{{ b.reference }}</td>
+                                <td class="px-3 py-2 font-medium">{{ b.guest_name || '-' }}</td>
+                                <td class="px-3 py-2"><a v-if="b.guest_phone" :href="`tel:${b.guest_phone}`" class="text-(--gm-action) hover:underline">{{ b.guest_phone }}</a><span v-else>-</span></td>
+                                <td class="px-3 py-2">{{ idNo(b.remarks) }}</td>
+                                <td class="px-3 py-2">{{ b.from_text || '-' }}</td>
+                                <td class="whitespace-nowrap px-3 py-2">{{ myt(b.pickup_at).slice(-5) }} / {{ b.return_at ? myt(b.return_at).slice(-5) : '-' }}</td>
+                                <td class="px-3 py-2 capitalize">{{ b.status.replace('_', ' ') }}</td>
+                                <td class="whitespace-nowrap px-3 py-2 text-xs text-gray-500">{{ myt(b.created_at) }}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </template>
+        </UModal>
 
         <Teleport to="body">
             <template v-if="statusMenu.row">

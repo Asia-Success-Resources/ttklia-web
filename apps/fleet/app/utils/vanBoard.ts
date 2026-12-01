@@ -56,7 +56,7 @@ export function vanStatus(value: string | null | undefined) {
 export type VanColumnType = 'status' | 'time' | 'picker' | 'readonly' | 'text' | 'number'
 export type VanColumnKey =
     | 'status' | 'hpNo' | 'driverName' | 'vehicleNumber' | 'pickupTime' | 'returnTime'
-    | 'route' | 'pickupPoint' | 'remarks' | 'pax' | 'customers'
+    | 'route' | 'pickupPoint' | 'remarks' | 'pax' | 'customers' | 'customerPhones'
 
 /**
  * The GGM sheet's columns in fleet-management's order and widths, with the limo board's Status first.
@@ -64,6 +64,8 @@ export type VanColumnKey =
  */
 export const VAN_COLUMNS: { key: VanColumnKey; label: string; width: number; type: VanColumnType; group?: string; info?: boolean }[] = [
     { key: 'status', label: 'Status', width: 220, type: 'status', info: true },
+    { key: 'customers', label: 'Customer', width: 220, type: 'readonly' },
+    { key: 'customerPhones', label: 'Customer Phone', width: 170, type: 'readonly' },
     { key: 'hpNo', label: 'H/P No', width: 160, type: 'readonly' },
     { key: 'driverName', label: 'Driver Name', width: 200, type: 'picker' },
     { key: 'vehicleNumber', label: 'Vehicle Number', width: 160, type: 'readonly' },
@@ -73,7 +75,6 @@ export const VAN_COLUMNS: { key: VanColumnKey; label: string; width: number; typ
     { key: 'pickupPoint', label: 'Pick Up Point', width: 240, type: 'readonly' },
     { key: 'remarks', label: 'Remarks', width: 240, type: 'text' },
     { key: 'pax', label: 'Pax', width: 90, type: 'number' },
-    { key: 'customers', label: 'Customers (online)', width: 280, type: 'readonly' },
 ]
 /** The frozen trip number column ("No" on the GGM sheet). */
 export const VAN_NAME_WIDTH = 120
@@ -90,7 +91,16 @@ export function vanCellValue(row: VanRow, key: VanColumnKey): string {
         case 'pickupPoint': return row.pickup_point_name ?? ''
         case 'remarks': return row.remarks ?? ''
         case 'pax': return row.pax_count === null ? '' : String(row.pax_count)
-        case 'customers': return (row.customers ?? []).join(', ')
+        case 'customers': return vanCustomers(row).map((c) => c.name).join(', ')
+        case 'customerPhones': return vanCustomers(row).map((c) => c.phone).filter(Boolean).join(', ')
         default: return ''
     }
+}
+
+/** The online-form passengers on a trip, split from the API's "Name (phone)" (the phone is optional). */
+export function vanCustomers(row: VanRow): { name: string; phone: string }[] {
+    return (row.customers ?? []).map((c) => {
+        const m = c.match(/^(.*) \((\+?[0-9][0-9 -]*)\)$/)
+        return m ? { name: m[1]!.trim(), phone: m[2]!.trim() } : { name: c.trim(), phone: '' }
+    })
 }
