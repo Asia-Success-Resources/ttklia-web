@@ -13,6 +13,8 @@
 export default defineNuxtRouteMiddleware(async (to) => {
     if (import.meta.server) return
     if (to.path === '/login') return
+    // Pages open to everyone (definePageMeta({ public: true })), such as the fleet app's /book form.
+    if (to.meta.public === true) return
     // The single login (apps/auth) is where signed-out users are sent: it never asks for a sign-in itself.
     if (useRuntimeConfig().public.app === 'auth') return
 
