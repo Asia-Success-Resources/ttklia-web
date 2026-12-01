@@ -56,7 +56,7 @@ export function vanStatus(value: string | null | undefined) {
 export type VanColumnType = 'status' | 'time' | 'picker' | 'readonly' | 'text' | 'number'
 export type VanColumnKey =
     | 'status' | 'hpNo' | 'driverName' | 'vehicleNumber' | 'pickupTime' | 'returnTime'
-    | 'route' | 'pickupPoint' | 'remarks' | 'pax' | 'customers' | 'customerPhones'
+    | 'route' | 'pickupPoint' | 'remarks' | 'pax' | 'customers'
 
 /**
  * The GGM sheet's columns in fleet-management's order and widths, with the limo board's Status first.
@@ -65,8 +65,7 @@ export type VanColumnKey =
 export const VAN_COLUMNS: { key: VanColumnKey; label: string; width: number; type: VanColumnType; group?: string; info?: boolean }[] = [
     { key: 'status', label: 'Status', width: 220, type: 'status', info: true },
     { key: 'customers', label: 'Customer', width: 220, type: 'readonly' },
-    { key: 'customerPhones', label: 'Customer Phone', width: 170, type: 'readonly' },
-    { key: 'hpNo', label: 'H/P No', width: 160, type: 'readonly' },
+    { key: 'hpNo', label: 'Driver Phone', width: 160, type: 'readonly' },
     { key: 'driverName', label: 'Driver Name', width: 200, type: 'picker' },
     { key: 'vehicleNumber', label: 'Vehicle Number', width: 160, type: 'readonly' },
     { key: 'pickupTime', label: 'Pick Up', width: 140, type: 'time', group: 'Time' },
@@ -92,7 +91,6 @@ export function vanCellValue(row: VanRow, key: VanColumnKey): string {
         case 'remarks': return row.remarks ?? ''
         case 'pax': return row.pax_count === null ? '' : String(row.pax_count)
         case 'customers': return vanCustomers(row).map((c) => c.name).join(', ')
-        case 'customerPhones': return vanCustomers(row).map((c) => c.phone).filter(Boolean).join(', ')
         default: return ''
     }
 }

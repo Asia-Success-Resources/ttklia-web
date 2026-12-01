@@ -39,10 +39,10 @@ const booked = ref<Booked | null>(null)
 interface Passenger {
     name: string
     id_no: string
-    phone: string
 }
-const blank = (): Passenger => ({ name: '', id_no: '', phone: '' })
-const form = reactive({ date: '', pickup_point_id: undefined as number | undefined, passengers: [blank()] as Passenger[] })
+const blank = (): Passenger => ({ name: '', id_no: '' })
+// One contact number per booking; one number may make several bookings.
+const form = reactive({ date: '', phone: '', pickup_point_id: undefined as number | undefined, passengers: [blank()] as Passenger[] })
 const addPassenger = () => form.passengers.length < 10 && form.passengers.push(blank())
 const removePassenger = (i: number) => form.passengers.length > 1 && form.passengers.splice(i, 1)
 /** The error of passenger i's field (the API names them passengers.<i>.<field>). */
@@ -79,7 +79,8 @@ async function submit() {
             await api.post<{ data: Booked }>('/fleet/online-booking', {
                 date: form.date,
                 pickup_point_id: form.pickup_point_id,
-                passengers: form.passengers.map((p) => ({ name: p.name, id_no: p.id_no, phone: p.phone || null })),
+                phone: form.phone,
+                passengers: form.passengers.map((p) => ({ name: p.name, id_no: p.id_no })),
             })
         ).data
         window.scrollTo({ top: 0 })
@@ -96,7 +97,7 @@ async function submit() {
 
 function another() {
     booked.value = null
-    Object.assign(form, { date: '', pickup_point_id: undefined, passengers: [blank()] })
+    Object.assign(form, { date: '', phone: '', pickup_point_id: undefined, passengers: [blank()] })
 }
 
 function fmtDate(d: string): string {
@@ -149,10 +150,16 @@ function fmtDate(d: string): string {
                     </UFormField>
                 </div>
 
+                <div class="rounded-2xl bg-(--ops-card) p-6 shadow-sm">
+                    <UFormField label="电话号码 Contact No" description="One number for this booking 此预定的联系电话" required :error="errors.phone">
+                        <UInput v-model="form.phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="012-345 6789" class="w-full" size="lg" />
+                    </UFormField>
+                </div>
+
                 <div v-for="(p, i) in form.passengers" :key="i" class="space-y-4 rounded-2xl bg-(--ops-card) p-6 shadow-sm">
                     <div class="flex items-center justify-between">
                         <h3 class="font-semibold text-gray-800 dark:text-white">
-                            乘客 Passenger {{ i + 1 }}<span v-if="i === 0" class="ml-1 text-sm font-normal text-gray-500">(联系人 contact person)</span>
+                            乘客 Passenger {{ i + 1 }}
                         </h3>
                         <UButton v-if="form.passengers.length > 1" icon="i-bx-trash" color="error" variant="ghost" size="sm" label="Remove 删除" @click="removePassenger(i)" />
                     </div>
@@ -161,9 +168,6 @@ function fmtDate(d: string): string {
                     </UFormField>
                     <UFormField label="云顶卡号码 Genting Card No / 身份证号码 IC No" required :error="perr(i, 'id_no')">
                         <UInput v-model="p.id_no" class="w-full" size="lg" />
-                    </UFormField>
-                    <UFormField label="电话号码 Contact No" :required="i === 0" :description="i === 0 ? undefined : 'Optional 可选'" :error="perr(i, 'phone')">
-                        <UInput v-model="p.phone" type="tel" inputmode="tel" :autocomplete="i === 0 ? 'tel' : 'off'" placeholder="012-345 6789" class="w-full" size="lg" />
                     </UFormField>
                 </div>
 

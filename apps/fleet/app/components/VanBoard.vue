@@ -273,11 +273,13 @@ interface CustomerBooking {
     van_trip_id: number | null
     passengers?: { seq: number; name: string; id_no: string | null; phone: string | null }[]
 }
+const pickupView = ref<VanRow | null>(null)
 const customers = reactive({ open: false, loading: false, error: '', trip: null as VanRow | null, rows: [] as CustomerBooking[] })
 const myt = (iso: string | null) =>
     iso ? new Date(iso).toLocaleString('en-GB', { timeZone: 'Asia/Kuala_Lumpur', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '-'
 const idNo = (remarks: string | null) => remarks?.match(/Genting Card \/ IC No:\s*([^()]+?)\s*(\(|$)/)?.[1] ?? '-'
 /** One line per passenger (bookings made before passengers were kept show their guest). */
+const passengerCount = computed(() => customerRows.value.length)
 const customerRows = computed(() =>
     customers.rows.flatMap((b) =>
         (b.passengers?.length ? b.passengers : [{ seq: 1, name: b.guest_name ?? '', id_no: idNo(b.remarks), phone: b.guest_phone }]).map((p) => ({ ...p, b })),
@@ -497,13 +499,22 @@ async function setPicker(id: number) {
 
                                         <!-- Read-only, from a linked record -->
                                         <div
-                                            v-else-if="col.type === 'readonly' && (col.key === 'customers' || col.key === 'customerPhones') && row.customers?.length"
+                                            v-else-if="col.type === 'readonly' && col.key === 'customers' && row.customers?.length"
                                             :style="{ width: `${col.width}px` }"
                                             class="flex shrink-0 cursor-pointer select-none items-center justify-center border-l border-(--gm-board-border) text-[13px] text-(--gm-action) hover:underline"
                                             :title="`${row.customers.join('\n')}\n\nClick for the details`"
                                             @click="openCustomers(row)"
                                         >
                                             <span class="truncate px-2">{{ vanCellValue(row, col.key) || '-' }}</span>
+                                        </div>
+                                        <div
+                                            v-else-if="col.type === 'readonly' && col.key === 'pickupPoint' && row.pickup_point_name"
+                                            :style="{ width: `${col.width}px` }"
+                                            class="flex shrink-0 cursor-pointer select-none items-center justify-center border-l border-(--gm-board-border) text-[13px] text-(--gm-board-text-muted) hover:text-(--gm-board-text)"
+                                            :title="row.pickup_point_name"
+                                            @click="pickupView = row"
+                                        >
+                                            <span class="truncate px-2">{{ row.pickup_point_name }}</span>
                                         </div>
                                         <div v-else-if="col.type === 'readonly'" :style="{ width: `${col.width}px` }" class="flex shrink-0 cursor-not-allowed select-none items-center justify-center border-l border-(--gm-board-border) text-[13px] text-(--gm-board-text-muted)" title="Filled automatically">
                                             <span class="truncate px-2">{{ vanCellValue(row, col.key) || '-' }}</span>
@@ -610,38 +621,33 @@ async function setPicker(id: number) {
             <OpsFormField label="Remarks" full :error="addError('remarks')"><UInput v-model="addForm.data.remarks" class="w-full" /></OpsFormField>
         </OpsFormModal>
 
-        <UModal v-model:open="customers.open" :title="`Customers: ${customers.trip?.trip_no ?? ''}`" :description="customers.trip ? `${customers.trip.route_name ?? ''} · ${customers.trip.service_date}` : undefined" :ui="{ content: 'max-w-4xl' }">
+        <UModal :open="!!pickupView" title="Pick Up Point" :description="pickupView ? `${pickupView.trip_no} · ${pickupView.route_name ?? ''}` : undefined" :ui="{ content: 'max-w-md' }" @update:open="(o) => { if (!o) pickupView = null }">
+            <template #body>
+                <p class="text-sm">{{ pickupView?.pickup_point_name }}</p>
+            </template>
+        </UModal>
+
+        <UModal v-model:open="customers.open" :title="`Passengers: ${customers.trip?.trip_no ?? ''}`" :description="customers.trip ? `${customers.trip.route_name ?? ''} · ${customers.trip.service_date} · ${passengerCount} passenger${passengerCount === 1 ? '' : 's'}` : undefined">
             <template #body>
                 <div v-if="customers.loading" class="py-6 text-center text-sm text-gray-500">Loading…</div>
                 <UAlert v-else-if="customers.error" color="error" variant="soft" :title="customers.error" />
                 <div v-else-if="customerRows.length === 0" class="py-6 text-center text-sm text-gray-500">No online bookings on this trip.</div>
-                <div v-else class="overflow-x-auto">
-                    <table class="min-w-full text-sm">
-                        <thead class="text-left text-[11px] uppercase tracking-wider text-gray-500">
-                            <tr>
-                                <th class="px-3 py-2">Booking</th>
-                                <th class="px-3 py-2">Name</th>
-                                <th class="px-3 py-2">Phone</th>
-                                <th class="px-3 py-2">Genting Card / IC</th>
-                                <th class="px-3 py-2">Pickup point</th>
-                                <th class="px-3 py-2">Departure / Return</th>
-                                <th class="px-3 py-2">Status</th>
-                                <th class="px-3 py-2">Booked at</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-(--ops-border)">
-                            <tr v-for="p in customerRows" :key="`${p.b.id}-${p.seq}`">
-                                <td class="px-3 py-2 font-mono text-xs">{{ p.seq === 1 ? p.b.reference : '' }}</td>
-                                <td class="px-3 py-2 font-medium">{{ p.name || '-' }}<span v-if="p.seq === 1 && (p.b.passengers?.length ?? 1) > 1" class="ml-1 text-xs text-gray-500">(contact)</span></td>
-                                <td class="px-3 py-2"><a v-if="p.phone" :href="`tel:${p.phone}`" class="text-(--gm-action) hover:underline">{{ p.phone }}</a><span v-else>-</span></td>
-                                <td class="px-3 py-2">{{ p.id_no || '-' }}</td>
-                                <td class="px-3 py-2">{{ p.seq === 1 ? p.b.from_text || '-' : '' }}</td>
-                                <td class="whitespace-nowrap px-3 py-2">{{ p.seq === 1 ? `${myt(p.b.pickup_at).slice(-5)} / ${p.b.return_at ? myt(p.b.return_at).slice(-5) : '-'}` : '' }}</td>
-                                <td class="px-3 py-2 capitalize">{{ p.seq === 1 ? p.b.status.replace('_', ' ') : '' }}</td>
-                                <td class="whitespace-nowrap px-3 py-2 text-xs text-gray-500">{{ p.seq === 1 ? myt(p.b.created_at) : '' }}</td>
-                            </tr>
-                        </tbody>
-                    </table>
+                <div v-else class="space-y-4">
+                    <div v-for="b in customers.rows" :key="b.id">
+                        <p class="mb-1 text-sm font-semibold">{{ b.guest_name || '-' }} <span class="font-normal text-gray-500">· {{ b.reference }} · {{ (b.passengers?.length || 1) }} passenger{{ (b.passengers?.length || 1) === 1 ? '' : 's' }}</span></p>
+                        <table class="min-w-full text-sm">
+                            <thead class="text-left text-[11px] uppercase tracking-wider text-gray-500">
+                                <tr><th class="w-10 px-3 py-1.5">No</th><th class="px-3 py-1.5">Name</th><th class="px-3 py-1.5">Genting Card / IC</th></tr>
+                            </thead>
+                            <tbody class="divide-y divide-(--ops-border)">
+                                <tr v-for="p in customerRows.filter((r) => r.b.id === b.id)" :key="`${b.id}-${p.seq}`">
+                                    <td class="px-3 py-1.5 text-gray-500">{{ p.seq }}</td>
+                                    <td class="px-3 py-1.5 font-medium">{{ p.name || '-' }}</td>
+                                    <td class="px-3 py-1.5">{{ p.id_no || '-' }}</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </template>
         </UModal>

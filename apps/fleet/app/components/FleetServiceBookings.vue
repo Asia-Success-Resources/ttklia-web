@@ -48,7 +48,7 @@ const seatColumns: TableColumn<Row>[] = [
     { id: 'times', header: 'Departure / Return', cell: ({ row }) => `${myt(row.original.pickup_at, 'time')} / ${myt(row.original.return_at, 'time')}` },
     { id: 'names', header: 'Name', cell: ({ row }) => lines(row.original, (p) => p.name) },
     { id: 'ids', header: 'Genting Card / IC No', cell: ({ row }) => lines(row.original, (p) => p.id_no) },
-    { id: 'phones', header: 'Contact No', cell: ({ row }) => lines(row.original, (p) => p.phone) },
+    { id: 'phone', header: 'Contact No', cell: ({ row }) => row.original.guest_phone || '—' },
     { accessorKey: 'pax_count', header: 'Pax' },
     { accessorKey: 'status', header: 'Status' },
     { id: 'booked', header: 'Booked At', cell: ({ row }) => myt(row.original.created_at) },
