@@ -22,6 +22,7 @@ interface Booked {
     reference: string
     date: string
     name: string
+    passengers?: string[]
     pickup_point: string
     departs: string
     returns: string
@@ -35,7 +36,17 @@ const error = ref('')
 const errors = ref<Record<string, string>>({})
 const booked = ref<Booked | null>(null)
 
-const form = reactive({ date: '', name: '', id_no: '', phone: '', pickup_point_id: undefined as number | undefined })
+interface Passenger {
+    name: string
+    id_no: string
+    phone: string
+}
+const blank = (): Passenger => ({ name: '', id_no: '', phone: '' })
+const form = reactive({ date: '', pickup_point_id: undefined as number | undefined, passengers: [blank()] as Passenger[] })
+const addPassenger = () => form.passengers.length < 10 && form.passengers.push(blank())
+const removePassenger = (i: number) => form.passengers.length > 1 && form.passengers.splice(i, 1)
+/** The error of passenger i's field (the API names them passengers.<i>.<field>). */
+const perr = (i: number, field: string) => errors.value[`passengers.${i}.${field}`]
 
 /** 09:00 → 9am, 15:30 → 3.30pm, as the Google Form wrote them. */
 function clock(t: string): string {
@@ -64,7 +75,13 @@ async function submit() {
     errors.value = {}
     saving.value = true
     try {
-        booked.value = (await api.post<{ data: Booked }>('/fleet/online-booking', { ...form })).data
+        booked.value = (
+            await api.post<{ data: Booked }>('/fleet/online-booking', {
+                date: form.date,
+                pickup_point_id: form.pickup_point_id,
+                passengers: form.passengers.map((p) => ({ name: p.name, id_no: p.id_no, phone: p.phone || null })),
+            })
+        ).data
         window.scrollTo({ top: 0 })
     } catch (e: unknown) {
         const data = (e as { data?: { detail?: string; message?: string; errors?: Record<string, string[]> } }).data
@@ -79,7 +96,7 @@ async function submit() {
 
 function another() {
     booked.value = null
-    Object.assign(form, { date: '', name: '', id_no: '', phone: '', pickup_point_id: undefined })
+    Object.assign(form, { date: '', pickup_point_id: undefined, passengers: [blank()] })
 }
 
 function fmtDate(d: string): string {
@@ -108,8 +125,8 @@ function fmtDate(d: string): string {
                     <dd class="font-semibold text-gray-800 dark:text-white">{{ booked.reference }}</dd>
                     <dt class="text-gray-500">Date 日期</dt>
                     <dd>{{ fmtDate(booked.date) }}</dd>
-                    <dt class="text-gray-500">Name 姓名</dt>
-                    <dd>{{ booked.name }}</dd>
+                    <dt class="text-gray-500">Passengers 乘客</dt>
+                    <dd>{{ (booked.passengers ?? [booked.name]).join(', ') }} ({{ (booked.passengers ?? [booked.name]).length }})</dd>
                     <dt class="text-gray-500">Pickup 接送地点</dt>
                     <dd>{{ booked.pickup_point }}</dd>
                     <dt class="text-gray-500">Departure 出发</dt>
@@ -132,23 +149,25 @@ function fmtDate(d: string): string {
                     </UFormField>
                 </div>
 
-                <div class="rounded-2xl bg-(--ops-card) p-6 shadow-sm">
-                    <UFormField label="姓名 Name" description="填写身份证上的名字 / Fill the name on IC" required :error="errors.name">
-                        <UInput v-model="form.name" autocomplete="name" class="w-full" size="lg" />
+                <div v-for="(p, i) in form.passengers" :key="i" class="space-y-4 rounded-2xl bg-(--ops-card) p-6 shadow-sm">
+                    <div class="flex items-center justify-between">
+                        <h3 class="font-semibold text-gray-800 dark:text-white">
+                            乘客 Passenger {{ i + 1 }}<span v-if="i === 0" class="ml-1 text-sm font-normal text-gray-500">(联系人 contact person)</span>
+                        </h3>
+                        <UButton v-if="form.passengers.length > 1" icon="i-bx-trash" color="error" variant="ghost" size="sm" label="Remove 删除" @click="removePassenger(i)" />
+                    </div>
+                    <UFormField label="姓名 Name" description="填写身份证上的名字 / Fill the name on IC" required :error="perr(i, 'name')">
+                        <UInput v-model="p.name" :autocomplete="i === 0 ? 'name' : 'off'" class="w-full" size="lg" />
+                    </UFormField>
+                    <UFormField label="云顶卡号码 Genting Card No / 身份证号码 IC No" required :error="perr(i, 'id_no')">
+                        <UInput v-model="p.id_no" class="w-full" size="lg" />
+                    </UFormField>
+                    <UFormField label="电话号码 Contact No" :required="i === 0" :description="i === 0 ? undefined : 'Optional 可选'" :error="perr(i, 'phone')">
+                        <UInput v-model="p.phone" type="tel" inputmode="tel" :autocomplete="i === 0 ? 'tel' : 'off'" placeholder="012-345 6789" class="w-full" size="lg" />
                     </UFormField>
                 </div>
 
-                <div class="rounded-2xl bg-(--ops-card) p-6 shadow-sm">
-                    <UFormField label="云顶卡号码 Genting Card No / 身份证号码 IC No" required :error="errors.id_no">
-                        <UInput v-model="form.id_no" class="w-full" size="lg" />
-                    </UFormField>
-                </div>
-
-                <div class="rounded-2xl bg-(--ops-card) p-6 shadow-sm">
-                    <UFormField label="电话号码 Contact No" required :error="errors.phone">
-                        <UInput v-model="form.phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="012-345 6789" class="w-full" size="lg" />
-                    </UFormField>
-                </div>
+                <UButton v-if="form.passengers.length < 10" icon="i-bx-user-plus" label="Add passenger 添加乘客" variant="outline" block size="lg" @click="addPassenger" />
 
                 <div class="rounded-2xl bg-(--ops-card) p-6 shadow-sm">
                     <UFormField

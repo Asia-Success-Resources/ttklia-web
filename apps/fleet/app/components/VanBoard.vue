@@ -271,11 +271,18 @@ interface CustomerBooking {
     status: string
     created_at: string
     van_trip_id: number | null
+    passengers?: { seq: number; name: string; id_no: string | null; phone: string | null }[]
 }
 const customers = reactive({ open: false, loading: false, error: '', trip: null as VanRow | null, rows: [] as CustomerBooking[] })
 const myt = (iso: string | null) =>
     iso ? new Date(iso).toLocaleString('en-GB', { timeZone: 'Asia/Kuala_Lumpur', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '-'
 const idNo = (remarks: string | null) => remarks?.match(/Genting Card \/ IC No:\s*([^()]+?)\s*(\(|$)/)?.[1] ?? '-'
+/** One line per passenger (bookings made before passengers were kept show their guest). */
+const customerRows = computed(() =>
+    customers.rows.flatMap((b) =>
+        (b.passengers?.length ? b.passengers : [{ seq: 1, name: b.guest_name ?? '', id_no: idNo(b.remarks), phone: b.guest_phone }]).map((p) => ({ ...p, b })),
+    ),
+)
 
 async function openCustomers(row: VanRow) {
     Object.assign(customers, { open: true, loading: true, error: '', trip: row, rows: [] })
@@ -607,7 +614,7 @@ async function setPicker(id: number) {
             <template #body>
                 <div v-if="customers.loading" class="py-6 text-center text-sm text-gray-500">Loading…</div>
                 <UAlert v-else-if="customers.error" color="error" variant="soft" :title="customers.error" />
-                <div v-else-if="customers.rows.length === 0" class="py-6 text-center text-sm text-gray-500">No online bookings on this trip.</div>
+                <div v-else-if="customerRows.length === 0" class="py-6 text-center text-sm text-gray-500">No online bookings on this trip.</div>
                 <div v-else class="overflow-x-auto">
                     <table class="min-w-full text-sm">
                         <thead class="text-left text-[11px] uppercase tracking-wider text-gray-500">
@@ -623,15 +630,15 @@ async function setPicker(id: number) {
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-(--ops-border)">
-                            <tr v-for="b in customers.rows" :key="b.id">
-                                <td class="px-3 py-2 font-mono text-xs">{{ b.reference }}</td>
-                                <td class="px-3 py-2 font-medium">{{ b.guest_name || '-' }}</td>
-                                <td class="px-3 py-2"><a v-if="b.guest_phone" :href="`tel:${b.guest_phone}`" class="text-(--gm-action) hover:underline">{{ b.guest_phone }}</a><span v-else>-</span></td>
-                                <td class="px-3 py-2">{{ idNo(b.remarks) }}</td>
-                                <td class="px-3 py-2">{{ b.from_text || '-' }}</td>
-                                <td class="whitespace-nowrap px-3 py-2">{{ myt(b.pickup_at).slice(-5) }} / {{ b.return_at ? myt(b.return_at).slice(-5) : '-' }}</td>
-                                <td class="px-3 py-2 capitalize">{{ b.status.replace('_', ' ') }}</td>
-                                <td class="whitespace-nowrap px-3 py-2 text-xs text-gray-500">{{ myt(b.created_at) }}</td>
+                            <tr v-for="p in customerRows" :key="`${p.b.id}-${p.seq}`">
+                                <td class="px-3 py-2 font-mono text-xs">{{ p.seq === 1 ? p.b.reference : '' }}</td>
+                                <td class="px-3 py-2 font-medium">{{ p.name || '-' }}<span v-if="p.seq === 1 && (p.b.passengers?.length ?? 1) > 1" class="ml-1 text-xs text-gray-500">(contact)</span></td>
+                                <td class="px-3 py-2"><a v-if="p.phone" :href="`tel:${p.phone}`" class="text-(--gm-action) hover:underline">{{ p.phone }}</a><span v-else>-</span></td>
+                                <td class="px-3 py-2">{{ p.id_no || '-' }}</td>
+                                <td class="px-3 py-2">{{ p.seq === 1 ? p.b.from_text || '-' : '' }}</td>
+                                <td class="whitespace-nowrap px-3 py-2">{{ p.seq === 1 ? `${myt(p.b.pickup_at).slice(-5)} / ${p.b.return_at ? myt(p.b.return_at).slice(-5) : '-'}` : '' }}</td>
+                                <td class="px-3 py-2 capitalize">{{ p.seq === 1 ? p.b.status.replace('_', ' ') : '' }}</td>
+                                <td class="whitespace-nowrap px-3 py-2 text-xs text-gray-500">{{ p.seq === 1 ? myt(p.b.created_at) : '' }}</td>
                             </tr>
                         </tbody>
                     </table>
