@@ -24,8 +24,10 @@ async function save() {
         })
         created.value = res.data
     } catch (e) {
-        const problem = toProblem(e) as { detail?: string; title?: string; message?: string } | null
-        error.value = problem?.message ?? problem?.detail ?? problem?.title ?? 'Unable to create the user.'
+        // A problem (detail) or a Laravel validation error ({message, errors}): show the API's own words.
+        const data = (e as { data?: { detail?: string; title?: string; message?: string; errors?: Record<string, string[]> } }).data
+        const first = data?.errors ? Object.values(data.errors)[0]?.[0] : undefined
+        error.value = first ?? data?.detail ?? data?.message ?? data?.title ?? 'Unable to create the user.'
     } finally {
         saving.value = false
     }
@@ -49,7 +51,7 @@ async function save() {
         <UFormField label="Language">
             <USelect v-model="form.locale" :items="[{ label: 'English', value: 'en' }, { label: 'Bahasa Melayu', value: 'ms' }, { label: '中文', value: 'zh' }]" class="w-full" />
         </UFormField>
-        <UFormField label="Password" help="Leave empty to make one up">
+        <UFormField label="Password" help="At least 10 characters. Leave empty to make one up">
             <UInput v-model="form.password" type="password" autocomplete="new-password" class="w-full" />
         </UFormField>
         <div class="md:col-span-2">

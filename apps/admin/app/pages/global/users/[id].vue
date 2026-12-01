@@ -40,8 +40,10 @@ const columns: TableColumn<Row>[] = [
 ]
 
 function message(e: unknown, fallback: string) {
-    const p = toProblem(e) as { detail?: string; title?: string; message?: string } | null
-    return p?.message ?? p?.detail ?? p?.title ?? fallback
+    // A problem (detail) or a Laravel validation error ({message, errors}): show the API's own words.
+    const p = (e as { data?: { detail?: string; title?: string; message?: string; errors?: Record<string, string[]> } }).data
+    const first = p?.errors ? Object.values(p.errors)[0]?.[0] : undefined
+    return first ?? p?.detail ?? p?.message ?? p?.title ?? fallback
 }
 
 async function load() {
