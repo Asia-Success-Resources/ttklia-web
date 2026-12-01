@@ -103,7 +103,7 @@ const months = computed(() => {
 function matches(row: VanRow): boolean {
     const q = searchQuery.value.trim().toLowerCase()
     if (!q) return true
-    return [row.trip_no, row.route_name, row.pickup_point_name, row.driver_name, row.driver_phone, row.vehicle_plate, row.remarks]
+    return [row.trip_no, row.route_name, row.pickup_point_name, row.driver_name, row.driver_phone, row.vehicle_plate, row.remarks, ...(row.customers ?? [])]
         .some((v) => v?.toLowerCase().includes(q))
 }
 
@@ -455,7 +455,7 @@ async function setPicker(id: number) {
                                         </div>
 
                                         <!-- Read-only, from a linked record -->
-                                        <div v-else-if="col.type === 'readonly'" :style="{ width: `${col.width}px` }" class="flex shrink-0 cursor-not-allowed select-none items-center justify-center border-l border-(--gm-board-border) text-[13px] text-(--gm-board-text-muted)" title="Filled automatically">
+                                        <div v-else-if="col.type === 'readonly'" :style="{ width: `${col.width}px` }" class="flex shrink-0 cursor-not-allowed select-none items-center justify-center border-l border-(--gm-board-border) text-[13px] text-(--gm-board-text-muted)" :title="col.key === 'customers' && row.customers?.length ? row.customers.join('\n') : 'Filled automatically'">
                                             <span class="truncate px-2">{{ vanCellValue(row, col.key) || '-' }}</span>
                                         </div>
 

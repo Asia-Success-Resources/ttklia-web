@@ -32,6 +32,8 @@ export interface VanRow {
     assignment_ids: number[]
     fuel_limit_sen: number | null
     price_sen: number
+    /** Passengers booked through the public form (fleet.ttklia.com/book): "Name (phone)". */
+    customers?: string[]
 }
 
 export type VanStatus = 'planned' | 'assigned' | 'departed' | 'at_destination' | 'returned' | 'completed' | 'cancelled'
@@ -54,7 +56,7 @@ export function vanStatus(value: string | null | undefined) {
 export type VanColumnType = 'status' | 'time' | 'picker' | 'readonly' | 'text' | 'number'
 export type VanColumnKey =
     | 'status' | 'hpNo' | 'driverName' | 'vehicleNumber' | 'pickupTime' | 'returnTime'
-    | 'route' | 'pickupPoint' | 'remarks' | 'pax'
+    | 'route' | 'pickupPoint' | 'remarks' | 'pax' | 'customers'
 
 /**
  * The GGM sheet's columns in fleet-management's order and widths, with the limo board's Status first.
@@ -71,6 +73,7 @@ export const VAN_COLUMNS: { key: VanColumnKey; label: string; width: number; typ
     { key: 'pickupPoint', label: 'Pick Up Point', width: 240, type: 'readonly' },
     { key: 'remarks', label: 'Remarks', width: 240, type: 'text' },
     { key: 'pax', label: 'Pax', width: 90, type: 'number' },
+    { key: 'customers', label: 'Customers (online)', width: 280, type: 'readonly' },
 ]
 /** The frozen trip number column ("No" on the GGM sheet). */
 export const VAN_NAME_WIDTH = 120
@@ -87,6 +90,7 @@ export function vanCellValue(row: VanRow, key: VanColumnKey): string {
         case 'pickupPoint': return row.pickup_point_name ?? ''
         case 'remarks': return row.remarks ?? ''
         case 'pax': return row.pax_count === null ? '' : String(row.pax_count)
+        case 'customers': return (row.customers ?? []).join(', ')
         default: return ''
     }
 }
