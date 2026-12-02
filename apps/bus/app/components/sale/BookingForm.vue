@@ -14,7 +14,11 @@ const emit = defineEmits<{ created: [] }>()
 
 interface Zone { id: number; name: string }
 interface PassengerType { uuid: string; name: string }
-interface Trip { uuid: string; company: string; departs_at: string; trip_no: string | null; capacity: number | null; available_seats: number | null }
+interface Trip {
+    uuid: string; company: string; departs_at: string; trip_no: string | null; capacity: number | null; available_seats: number | null
+    /** Fare per ticket type in sen (null = not sold) and the terminal & QR fee per ticket, from GET /bus/trips?sellable=1. */
+    fares?: Record<string, number | null>; facility_sen?: number
+}
 type Seat = SaleSeat
 interface SaleOrder { uuid: string; status: string; total_sen: number; charge_lines: ChargeLine[]; hold_expires_at: string | null; change_sen?: number | null }
 
@@ -52,10 +56,33 @@ const payment = ref<PaymentMethod | null>(null)
 const paid = ref<number | null>(null)
 const busy = ref(false)
 const error = ref<string | null>(null)
-const totalSen = computed(() => order.value?.total_sen ?? 0)
-// Fare (the same on every channel) + Facility charge (APAD) per ticket (doc 23, TBS structure), from the order.
-const chargeLines = computed<ChargeLine[]>(() => order.value?.charge_lines ?? [])
 const totalTickets = computed(() => Object.values(tickets).reduce((a, b) => a + (b || 0), 0))
+// Before the seats are held, the price as v2 showed it (its updatePrice): each ticket type's fare × count plus the
+// terminal & QR fee per ticket, from the chosen trip's `fares`. Once the order exists, its own lines and total.
+const estimate = computed<{ lines: ChargeLine[]; total: number; missing: string[] } | null>(() => {
+    const trip = selectedTrip.value
+    if (!trip?.fares || totalTickets.value === 0) return null
+    let fare = 0
+    const missing: string[] = []
+    for (const [type, count] of Object.entries(tickets)) {
+        if (!count) continue
+        const price = trip.fares[type]
+        if (price === null || price === undefined) missing.push(passengerTypes.value.find((t) => t.uuid === type)?.name ?? type)
+        else fare += price * count
+    }
+    const fee = (trip.facility_sen ?? 0) * totalTickets.value
+    return {
+        lines: [
+            { label: 'Fare', detail: `${totalTickets.value} ticket(s)`, amount_sen: fare },
+            ...(fee ? [{ label: 'Terminal & QR fee', detail: null, amount_sen: fee }] : []),
+        ],
+        total: fare + fee,
+        missing,
+    }
+})
+const totalSen = computed(() => order.value?.total_sen ?? estimate.value?.total ?? 0)
+// Fare (the same on every channel) + Facility charge (APAD) per ticket (doc 23, TBS structure), from the order.
+const chargeLines = computed<ChargeLine[]>(() => order.value?.charge_lines ?? estimate.value?.lines ?? [])
 
 /** Departure hours and times in Malaysia time, 12- or 24-hour as the workspace is set (useTimeFormat). */
 const clock = useTimeFormat()
@@ -331,6 +358,8 @@ function reset(clearAll = true) {
                         </div>
                     </dl>
 
+                    <UAlert v-if="!order && estimate?.missing.length" class="mb-4" color="warning" variant="soft" icon="i-bx-alert-triangle"
+                        :title="`No price set for ${estimate.missing.join(', ')} on this trip`" />
                     <UAlert v-if="error" class="mb-4" color="error" variant="soft" icon="i-bx-alert-circle" :title="error" />
 
                     <UButton
