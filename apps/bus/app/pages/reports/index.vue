@@ -10,6 +10,12 @@ const reports = [
         name: 'Bus Operator Payout',
         desc: 'Per-operator daily trips & platform fees, ticket sales and payout summary, and every bus entry with its time',
     },
+    {
+        to: '/reports/credit-difference-daily',
+        icon: 'i-bx-git-compare',
+        name: 'Credit Difference Daily',
+        desc: 'Per day and operator: trips pushed vs platform entries, the difference, and the credit the entries took',
+    },
 ]
 </script>
 

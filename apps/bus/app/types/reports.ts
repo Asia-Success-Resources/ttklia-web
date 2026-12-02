@@ -44,3 +44,23 @@ export interface PayoutTrip {
 }
 export interface PayoutOperator { id: number; name: string; days: Required<PayoutDay>[]; totals: PayoutDay; trips: PayoutTrip[]; entries: BusEntryRow[] }
 export interface PayoutReport { from: string; to: string; company_id: number | null; operators: PayoutOperator[]; grand_totals: PayoutDay; other_entries: BusEntryRow[] }
+
+// Credit Difference Daily (GET bus/reports/credit-difference-daily).
+export interface CreditDifferenceCells {
+    trips: number
+    entries: number
+    differences: number
+    credit_count: number
+    credit_sen: number
+    season: number
+    errors: number
+}
+export interface CreditDifferenceRow extends CreditDifferenceCells { company_id: number; company: string }
+export interface CreditDifferenceReport {
+    from: string
+    to: string
+    company_id: number | null
+    days: { date: string; rows: CreditDifferenceRow[]; totals: CreditDifferenceCells }[]
+    companies: CreditDifferenceRow[]
+    totals: CreditDifferenceCells
+}
