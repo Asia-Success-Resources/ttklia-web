@@ -1,0 +1,36 @@
+<script setup lang="ts">
+// Reports (ttklia-v2 admin/bus/reports index: a card per report). Permission: bus.reports.read (doc 27).
+// TODO(api): v2's other bus reports (sales, QR, commissions, system provider, bus entry…) come one by one.
+useHead({ title: 'Reports' })
+
+const reports = [
+    {
+        to: '/reports/bo-payout',
+        icon: 'i-bx-bus',
+        name: 'Bus Operator Payout',
+        desc: 'Per-operator daily trips & platform fees, ticket sales and payout summary, and every bus entry with its time',
+    },
+]
+</script>
+
+<template>
+    <div>
+        <OpsBreadcrumb title="Reports" />
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <NuxtLink
+                v-for="r in reports"
+                :key="r.to"
+                :to="r.to"
+                class="flex gap-4 rounded-xl border border-(--ops-border) bg-(--ops-card) p-5 transition hover:border-purple-400"
+            >
+                <span class="flex size-11 shrink-0 items-center justify-center rounded-lg bg-purple-50 text-purple-600 dark:bg-purple-500/15 dark:text-purple-300">
+                    <UIcon :name="r.icon" class="size-6" />
+                </span>
+                <span>
+                    <span class="block font-medium text-gray-800 dark:text-white/90">{{ r.name }}</span>
+                    <span class="mt-1 block text-sm text-gray-500">{{ r.desc }}</span>
+                </span>
+            </NuxtLink>
+        </div>
+    </div>
+</template>
