@@ -2,7 +2,8 @@
 export const AUTH_TOKEN_COOKIE = 'auth_token'
 
 /** The workspace of an app that has only one (its slug in `workspaces`), for the single login's address. */
-const APP_WORKSPACE: Record<string, string> = { admin: 'global', fleet: 'fleet', ride: 'ride' }
+/** The workspace of each single-workspace app (no location in its address). */
+export const APP_WORKSPACE: Record<string, string> = { admin: 'global', fleet: 'fleet', ride: 'ride' }
 
 /** Strictly 24 hours (in seconds), as fleet-management. */
 const ONE_DAY = 60 * 60 * 24

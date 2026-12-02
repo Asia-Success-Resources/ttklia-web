@@ -27,11 +27,15 @@ export default defineNuxtRouteMiddleware(async (to) => {
     const asked = savedType && typeof to.query.location === 'string' && to.query.location !== '' ? to.query.location : null
     if (asked) saved.value = asked
     let location = savedType ? saved.value : ((to.params as Record<string, string | undefined>).location ?? null)
+    // Single-workspace apps (fleet, ride, admin) have no location in the address: /me is asked for their own
+    // workspace, so it returns the abilities of roles held there (a Fleet Manager's role is on `fleet`; asked without
+    // one, only global roles counted and the menu was empty). Not a location: no "not found" check for it.
+    const appWorkspace = savedType ? null : (APP_WORKSPACE[String(useRuntimeConfig().public.app ?? '')] ?? null)
 
     // Check the token against the API on the first page, after a sign-in, when the cookie is gone, or when the
     // location was just changed (its abilities differ).
     if (!loaded.value || !me.value || !token.value || asked) {
-        const valid = await getToken({ workspace: location, redirect: false })
+        const valid = await getToken({ workspace: location ?? appWorkspace, redirect: false })
         if (!valid) {
             const target = loginLocation(to.fullPath, location)
             return navigateTo(target.url, { external: target.external })
