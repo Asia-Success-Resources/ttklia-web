@@ -3,7 +3,7 @@ export default defineAppConfig({
     ops: {
         app: 'auth',
         title: 'Sign in',
-        badgeIcon: 'i-bx-lock-alt',
+        badgeIcon: 'i-bx-lock',
         locationInPath: false,
         menu: [],
     },

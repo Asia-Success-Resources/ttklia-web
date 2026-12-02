@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import type { TableColumn } from '@nuxt/ui'
+import type { Waybill } from '~/components/WaybillPrint.vue'
 
 // Trip: details, passengers and history (table `bus_trips`, `bus_trip_events`). Permission: bus.trips.read (doc 27).
 // GET /api/ops/w/{workspace}/bus/trips/{uuid}; actions POST …/delay, …/boarding, …/departed and PATCH …/bus
-// need bus.trips.write (v2 TripController: updateStatus, boarding). Times are shown in Malaysia time.
+// need bus.trips.write (v2 TripController: updateStatus, boarding); POST …/waybill returns the waybill to print
+// (v2 TripController@printWaybill, bus.trips.read). Times are shown in Malaysia time.
 useHead({ title: 'Trip' })
 
 interface Passenger { uuid: string; seat_no: string | null; kind: string; ticket_type: string; passenger_name: string | null; status: string }
@@ -103,6 +105,27 @@ async function saveBus() {
     }
 }
 
+// Waybill, as v2's "Print Waybill": fetched fresh each time (the API logs every print), then the browser prints it.
+const waybill = ref<Waybill | null>(null)
+const printingWaybill = ref(false)
+async function printWaybill() {
+    printingWaybill.value = true
+    try {
+        const res = await api.post<{ data: Waybill }>(path(`/bus/trips/${uuid.value}/waybill`), {})
+        waybill.value = res?.data ?? null
+        if (!waybill.value) return
+        await nextTick()
+        await new Promise((resolve) => requestAnimationFrame(() => resolve(null)))
+        window.print()
+    } catch (e) {
+        toast.add({ title: 'Unable to print the waybill', description: problemText(e, 'Please try again.'), color: 'error' })
+    } finally {
+        printingWaybill.value = false
+        // Gone after printing, so a later boarding-pass print on another page is not hidden behind it.
+        setTimeout(() => { waybill.value = null }, 1000)
+    }
+}
+
 async function act(method: 'post' | 'patch', action: string, body: Record<string, unknown> = {}) {
     busy.value = true
     error.value = null
@@ -120,6 +143,7 @@ async function act(method: 'post' | 'patch', action: string, body: Record<string
 <template>
     <OpsDetailPage :title="trip ? `${trip.company ?? 'Trip'} · ${trip.destination ?? ''}` : 'Trip'" :fields="fields">
         <template #actions>
+            <UButton v-if="trip" label="Print Waybill" icon="i-bx-printer" color="neutral" variant="outline" :loading="printingWaybill" @click="printWaybill" />
             <template v-if="canWrite && trip && !closed">
                 <UButton label="Delay" icon="i-bx-clock" color="warning" variant="soft" @click="showDelay()" />
                 <UButton label="Change bus" icon="i-bx-bus" color="neutral" variant="soft" @click="showBus()" />
@@ -147,6 +171,8 @@ async function act(method: 'post' | 'patch', action: string, body: Record<string
             </div>
         </template>
     </OpsDetailPage>
+
+    <WaybillPrint :waybill="waybill" />
 
     <OpsFormModal v-model:open="delay.open" title="Delay Departure" :saving="delay.saving" :error="delay.error" submit-label="Save Delay" @submit="saveDelay">
         <OpsFormField label="Minutes late" required :error="delayError('minutes')"><UInput v-model="delay.data.minutes" type="number" min="1" class="w-full" /></OpsFormField>

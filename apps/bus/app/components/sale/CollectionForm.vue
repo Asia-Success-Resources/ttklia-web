@@ -25,6 +25,8 @@ interface FetchedTicket {
 }
 
 const api = useApi()
+const toast = useToast()
+const printer = useBoardingPassPrint()
 const { slug } = useWorkspace()
 const path = (p: string) => api.workspacePath(slug.value ?? '', p)
 
@@ -169,7 +171,7 @@ async function createCollection() {
     error.value = null
     const manualTrip = override.value && !tripId.value
     try {
-        await api.post(path('/orders'), {
+        const res = await api.post<{ data: { uuid: string } }>(path('/orders'), {
             type: 'collection',
             company_id: operator.value.id,
             reference: reference.value.trim(),
@@ -179,7 +181,10 @@ async function createCollection() {
                 ? { override: true, trip_no: manualTripNo.value || undefined, time: manualTime.value, date: date.value, zone_id: location.value?.id }
                 : { trip_uuid: fetched.value?.trip?.uuid ?? tripId.value }),
         })
-        // TODO(api): print the boarding pass through the counter agent (doc 08).
+        // As v2: the collection is paid when it is made, so its boarding pass prints straight away (browser print
+        // dialog until counters have the agent, doc 08). Recent Bookings → Reprint prints it again.
+        toast.add({ title: 'Collection created', description: 'Printing the boarding pass.', color: 'success' })
+        if (res?.data?.uuid) printer.print(res.data.uuid)
         reference.value = ''
         if (manual.value) await searchTrips()
         else clearPick()

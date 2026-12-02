@@ -76,7 +76,7 @@ async function submitLogin() {
                             <template #trailing>
                                 <UButton
                                     color="neutral" variant="link" size="sm"
-                                    :icon="showPassword ? 'i-bx-hide' : 'i-bx-show'"
+                                    :icon="showPassword ? 'i-bx-eye-slash' : 'i-bx-eye'"
                                     :aria-label="showPassword ? 'Hide password' : 'Show password'"
                                     :aria-pressed="showPassword"
                                     @click="showPassword = !showPassword"

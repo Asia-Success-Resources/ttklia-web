@@ -99,7 +99,7 @@ const methodLabels: Record<string, string> = {
 
 const stats = computed(() => [
     { label: 'Destination', icon: 'i-bx-map', value: b.value?.zone ?? b.value?.title ?? '-', tone: 'bg-info/10 text-info' },
-    { label: 'Departure', icon: 'i-bx-time', value: klTime(departs.value, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }), tone: 'bg-primary/10 text-primary' },
+    { label: 'Departure', icon: 'i-bx-clock', value: klTime(departs.value, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }), tone: 'bg-primary/10 text-primary' },
     { label: 'Total Price', icon: 'i-bx-dollar-circle', value: b.value ? formatSen(b.value.total_sen) : '-', tone: 'bg-success/10 text-success' },
     {
         label: 'Status',
@@ -279,7 +279,7 @@ const h3 = 'mb-4 border-b border-(--ops-border) pb-2 text-lg font-semibold text-
                     </div>
 
                     <div class="flex flex-wrap gap-3">
-                        <UButton label="Back to Bookings" icon="i-bx-arrow-back" color="neutral" variant="outline" :to="resolveTo('/bookings')" />
+                        <UButton label="Back to Bookings" icon="i-bx-arrow-left" color="neutral" variant="outline" :to="resolveTo('/bookings')" />
                     </div>
                 </div>
 

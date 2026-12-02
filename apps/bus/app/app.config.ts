@@ -29,6 +29,8 @@ export default defineAppConfig({
         "savedLocationType": "bus_terminal",
         // List pages as ttklia-v2's generic index: search, Filter, Export, Import and Create on the title row.
         "v2ListHeader": true,
+        // Every list gets a View icon; with no detail page it opens the row in a side panel (OpsListPage).
+        "listDetails": true,
         "menu": [
             {
                 "title": "Dashboard",

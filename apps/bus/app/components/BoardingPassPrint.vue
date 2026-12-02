@@ -111,8 +111,8 @@ function seatRows(t: PrintedTicket): [string, string, boolean?][] {
 #bp-print { display: none; }
 @media print {
     @page { margin: 0; size: 80mm auto; }
-    body > *:not(#bp-print) { display: none !important; }
-    body { margin: 0 !important; padding: 0 !important; background: #fff !important; }
+    body:has(#bp-print) > *:not(#bp-print) { display: none !important; }
+    body:has(#bp-print) { margin: 0 !important; padding: 0 !important; background: #fff !important; }
     #bp-print { display: block !important; width: 80mm; }
     #bp-print .bp-pass { break-after: page; page-break-after: always; }
     #bp-print .bp-pass:last-child { break-after: auto; page-break-after: auto; }

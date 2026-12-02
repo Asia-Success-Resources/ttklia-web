@@ -9,6 +9,8 @@ import type { OpsListFilter } from '../types/ops'
 // as ttklia-v2's generic index (vebase) does; a page with its own #search slot keeps that on a row below.
 // `filters` adds v2's Filter button: a panel of dropdowns with Apply and Reset (v-model:filter-values; `filter` on apply).
 // `showTo` / `editTo` add v2's Actions column (show and edit icons, "show_and_edit").
+// With `ops.listDetails` (bus) a table with no `showTo` still gets the View icon: it opens a side panel with every
+// column of that row, so each list has a way to see a record in full (user, 2 Dec 2026).
 // Slots: #actions, #search, #table, #export.
 const props = withDefaults(
     defineProps<{
@@ -40,6 +42,7 @@ const emit = defineEmits<{ page: [page: number]; export: []; import: []; status:
 const search = defineModel<string>('search', { default: '' })
 const filterValues = defineModel<Record<string, string | undefined>>('filterValues', { default: () => ({}) })
 const slots = useSlots()
+const listDetails = computed(() => !!(useAppConfig().ops as { listDetails?: boolean } | undefined)?.listDetails)
 const v2Header = computed(() => !!(useAppConfig().ops as { v2ListHeader?: boolean } | undefined)?.v2ListHeader && !slots.search)
 
 // The Filter panel edits a draft; Apply copies it to the page's values, Reset clears them (v2 index-filter).
@@ -64,6 +67,30 @@ const activeFilters = computed(() => Object.values(filterValues.value).filter((v
 
 // Date columns show DD/MM/YYYY (doc 09, "Dates and times"): a column with no cell of its own whose key
 // ends in `_at` gets date and time, one ending in `_date` (or `date`) gets the date only.
+// The View panel: the row's columns top to bottom, each drawn by the table's own cell (badges, dates, money).
+const viewing = ref<T | null>(null)
+const viewOpen = computed({ get: () => viewing.value !== null, set: (open: boolean) => { if (!open) viewing.value = null } })
+const detailFields = computed(() => {
+    const row = viewing.value
+    if (!row) return []
+    return tableColumns.value.filter((c) => c.id !== 'actions').map((c, i) => {
+        const key = 'accessorKey' in c ? String(c.accessorKey) : ''
+        const label = typeof c.header === 'string' ? c.header : (c.id ?? key)
+        let value: unknown = key ? row[key] : null
+        if (typeof c.cell === 'function') {
+            try {
+                // Cells read row.original (and now and then getValue); that is all a list cell needs.
+                value = (c.cell as (ctx: unknown) => unknown)({ row: { original: row, getValue: (k: string) => row[k] }, getValue: () => (key ? row[key] : undefined) })
+            } catch {
+                value = key ? row[key] : null
+            }
+        }
+        return { id: `${i}-${label}`, label, value }
+    }).filter((f) => f.label)
+})
+const DetailValue = (p: { value: unknown }) =>
+    p.value === null || p.value === undefined || p.value === '' ? '-' : typeof p.value === 'object' ? (p.value as ReturnType<typeof h>) : String(p.value)
+
 const tableColumns = computed<TableColumn<T>[]>(() => {
     const columns = props.columns.map((column) => {
         const key = 'accessorKey' in column ? String(column.accessorKey) : ''
@@ -83,14 +110,19 @@ const tableColumns = computed<TableColumn<T>[]>(() => {
         if (key === 'date' || key.endsWith('_date')) return { ...column, cell: ({ row }) => formatDate(row.original[key] as string | null) }
         return column
     }) as TableColumn<T>[]
-    if (props.showTo || props.editTo) {
-        const link = (to: string | undefined, icon: string, label: string) =>
-            to ? h(resolveComponent('NuxtLink'), { to, 'aria-label': label, class: 'text-gray-500 hover:text-primary' }, () => h(resolveComponent('UIcon'), { name: icon, class: 'size-5' })) : null
+    const panel = listDetails.value && !props.showTo
+    if (props.showTo || props.editTo || panel) {
+        const icon = (name: string) => h(resolveComponent('UIcon'), { name, class: 'size-5' })
+        const link = (to: string | undefined, name: string, label: string) =>
+            to ? h(resolveComponent('NuxtLink'), { to, 'aria-label': label, title: label, class: 'text-gray-500 hover:text-primary' }, () => icon(name)) : null
+        const view = (row: T) => panel
+            ? h('button', { type: 'button', 'aria-label': 'View', title: 'View', class: 'text-gray-500 hover:text-primary', onClick: () => { viewing.value = row } }, [icon('i-bx-eye')])
+            : link(props.showTo?.(row), 'i-bx-eye', 'View')
         columns.push({
             id: 'actions',
             header: 'Actions',
             cell: ({ row }) => h('div', { class: 'flex items-center gap-3' }, [
-                link(props.showTo?.(row.original), 'i-bx-show', 'View'),
+                view(row.original),
                 link(props.editTo?.(row.original), 'i-bx-edit', 'Edit'),
             ]),
         })
@@ -156,5 +188,15 @@ const tableColumns = computed<TableColumn<T>[]>(() => {
             </div>
             <OpsPagination v-if="props.pagination && props.pagination.total > 0" :meta="props.pagination" :loading="props.loading" @page="emit('page', $event)" />
         </div>
+        <USlideover v-model:open="viewOpen" :title="`${props.title} details`">
+            <template #body>
+                <dl class="divide-y divide-gray-100 dark:divide-gray-800">
+                    <div v-for="f in detailFields" :key="f.id" class="grid grid-cols-3 gap-3 py-2.5 text-sm">
+                        <dt class="text-gray-500">{{ f.label }}</dt>
+                        <dd class="col-span-2 break-words text-gray-800 dark:text-white/90"><DetailValue :value="f.value" /></dd>
+                    </div>
+                </dl>
+            </template>
+        </USlideover>
     </div>
 </template>

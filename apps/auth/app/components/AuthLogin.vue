@@ -113,7 +113,7 @@ const typeIcon: Record<string, string> = { global: 'i-bx-cog', bus_terminal: 'i-
                 class="mt-4"
                 color="warning"
                 variant="soft"
-                icon="i-bx-error"
+                icon="i-bx-alert-circle"
                 :title="`You have no access to ${wanted}.`"
                 description="Ask an admin to give you a role there, or open one of your workspaces below."
             />
@@ -135,7 +135,7 @@ const typeIcon: Record<string, string> = { global: 'i-bx-cog', bus_terminal: 'i-
                 </button>
                 <p v-if="!places.length" class="text-sm text-gray-500">You have no workspace yet. Ask an admin to give you a role.</p>
             </div>
-            <UButton class="mt-6" label="Sign out" color="neutral" variant="outline" icon="i-bx-log-out" @click="signOut" />
+            <UButton class="mt-6" label="Sign out" color="neutral" variant="outline" icon="i-bx-arrow-out-right-square-half" @click="signOut" />
         </div>
     </div>
 

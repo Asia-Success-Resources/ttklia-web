@@ -284,7 +284,7 @@ const card = 'rounded-2xl border border-(--ops-border) bg-(--ops-card)'
                     </div>
                 </div>
                 <div class="flex flex-wrap gap-2">
-                    <UButton label="Back" icon="i-bx-arrow-back" color="neutral" variant="outline" :to="resolveTo('/operators')" />
+                    <UButton label="Back" icon="i-bx-arrow-left" color="neutral" variant="outline" :to="resolveTo('/operators')" />
                 </div>
             </div>
             <div v-if="company" class="mt-5 flex flex-wrap items-center justify-between gap-4 border-t border-(--ops-border) pt-4">
