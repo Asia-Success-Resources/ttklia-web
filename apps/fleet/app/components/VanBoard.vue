@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { VanColumnKey, VanRow, VanStatus } from '~/utils/vanBoard'
+import type { VanColumnKey, VanLeg, VanRow, VanStatus } from '~/utils/vanBoard'
 
 // The van board: the limo board's table design (components/LimoBoard.vue) on `van_trips` (doc 19, "Van trips"),
 // with the columns of fleet-management's van trips board (the GGM daily trip sheet). A month list, then one
@@ -8,7 +8,9 @@ import type { VanColumnKey, VanRow, VanStatus } from '~/utils/vanBoard'
 //
 // GET /ops/w/{workspace}/fleet/van-trips?from&to (one month at a time) and …/months for the month list. Edits save at
 // once (PATCH /fleet/van-trips/{id}): Enter in Remarks or Pax, the time pickers, the status chip and the route picker.
-// The driver picker assigns the driver with the van they last drove (POST /fleet/assignments; the old one comes off).
+// The driver picker assigns the driver with the vehicle they last drove (POST /fleet/assignments). A van driver
+// replaces whoever is on the trip; when no van is free, limo drivers are added instead, as many as the pax need at 6 a
+// limo, each both ways or one way (the return from Genting may have other limo drivers).
 // Trips are made each night from the rosters (doc 19); "+ Add trip" adds one by hand (POST /fleet/van-trips).
 
 const props = withDefaults(
@@ -40,7 +42,7 @@ const list = useApiAll<VanRow>({
     max: 5000,
 })
 const routes = useApiAll<{ id: number; name: string; code: string; status: string }>({ path: '/fleet/van-routes', workspaceScoped: true })
-const drivers = useApiAll<{ id: number; name: string; usual_vehicle: string | null; usual_vehicle_id: number | null; day_status: string }>({
+const drivers = useApiAll<{ id: number; name: string; usual_vehicle: string | null; usual_vehicle_id: number | null; usual_vehicle_type: string | null; day_status: string }>({
     path: '/fleet/drivers/today',
     workspaceScoped: true,
 })
@@ -257,10 +259,9 @@ function place(menu: Menu, row: VanRow, key: VanColumnKey, event: MouseEvent) {
     const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
     Object.assign(menu, { row, key, x: rect.left + rect.width / 2, y: rect.bottom + 8, query: '' })
 }
-// Customer details: the trip's bookings from the public form (fleet_bookings van_seat, source web), read from the
-// van seats list for the trip's day (GET /fleet/bookings, permission fleet.van_seats.read).
+// Customer details: the trip's van seat bookings (fleet_bookings van_seat on this van_trip_id), read from the
+// van seats list (GET /fleet/bookings?van_trip_id=, permission fleet.van_seats.read).
 interface CustomerBooking {
-    id: number
     reference: string
     guest_name: string | null
     guest_phone: string | null
@@ -290,9 +291,9 @@ async function openCustomers(row: VanRow) {
     Object.assign(customers, { open: true, loading: true, error: '', trip: row, rows: [] })
     try {
         const res = await api.get<{ data: CustomerBooking[] }>('/fleet/bookings', {
-            service: 'van_seat', source: 'web', date: row.service_date, sort: 'pickup_asc', limit: 100,
+            service: 'van_seat', van_trip_id: row.id, sort: 'pickup_asc', limit: 100,
         })
-        customers.rows = res.data.filter((b) => Number(b.van_trip_id) === row.id)
+        customers.rows = res.data.filter((b) => !['cancelled', 'cannot_provide'].includes(b.status))
     } catch (e) {
         customers.error = fleetError(e, 'Unable to load the customers')
     } finally {
@@ -307,6 +308,7 @@ function openStatusMenu(row: VanRow, event: MouseEvent) {
 }
 function openPickerMenu(row: VanRow, key: VanColumnKey, event: MouseEvent) {
     statusMenu.row = null
+    limoLeg.value = 'both'
     if (pickerMenu.row === row && pickerMenu.key === key) pickerMenu.row = null
     else place(pickerMenu, row, key, event)
 }
@@ -326,7 +328,11 @@ const pickerNoun = computed(() => (pickerMenu.key === 'driverName' ? 'driver' : 
 const pickerOptions = computed(() => {
     const q = pickerMenu.query.trim().toLowerCase()
     const options = pickerMenu.key === 'driverName'
-        ? drivers.rows.value.map((d) => ({ id: d.id, name: d.name, sub: d.day_status === 'available' ? (d.usual_vehicle ?? '') : d.day_status.replace(/_/g, ' ') }))
+        ? drivers.rows.value.map((d) => ({
+            id: d.id,
+            name: d.name,
+            sub: d.day_status === 'available' ? [d.usual_vehicle, d.usual_vehicle_type ? (d.usual_vehicle_type === 'van' ? 'Van' : 'Limo') : ''].filter(Boolean).join(' · ') : d.day_status.replace(/_/g, ' '),
+        }))
         : routes.rows.value.map((r) => ({ id: r.id, name: r.name, sub: r.code.toUpperCase() }))
     return q ? options.filter((o) => o.name.toLowerCase().includes(q)) : options
 })
@@ -336,20 +342,49 @@ async function setPicker(id: number) {
     pickerMenu.row = null
     if (!row) return
     if (key === 'route') return patch(row, { van_route_id: id }, 'Route')
-    // Driver: their usual van goes with them; the one on the trip now comes off first.
+    // Driver: their usual vehicle goes with them. A van replaces everyone on the trip; a limo (no van free) is added
+    // on the chosen leg, and a van on the trip comes off first.
     const driver = drivers.rows.value.find((d) => d.id === id)
     if (!driver?.usual_vehicle_id) {
-        toast.add({ title: 'No usual van for this driver', color: 'warning', icon: 'i-bx-alert-circle' })
+        toast.add({ title: 'No usual vehicle for this driver', color: 'warning', icon: 'i-bx-alert-circle' })
         return
     }
+    const isVan = driver.usual_vehicle_type === 'van'
+    const current = row.drivers ?? []
+    const off = isVan ? current : current.filter((d) => d.is_van)
+    if (off.length && !confirm(`Take ${off.map((d) => d.name ?? '?').join(', ')} off ${row.trip_no}?`)) return
     try {
-        for (const assignment of row.assignment_ids) await api.post(`/fleet/assignments/${assignment}/release`)
-        await api.post('/fleet/assignments', { van_trip_id: row.id, driver_id: driver.id, vehicle_id: driver.usual_vehicle_id })
+        for (const d of off) await api.post(`/fleet/assignments/${d.assignment_id}/release`)
+        await api.post('/fleet/assignments', {
+            van_trip_id: row.id, driver_id: driver.id, vehicle_id: driver.usual_vehicle_id, ...(isVan ? {} : { leg: limoLeg.value }),
+        })
         toast.add({ title: `${driver.name} assigned`, color: 'success' })
     } catch (e) {
         failed('Driver', e)
     }
     await list.load()
+}
+
+/** The leg a limo driver picked next is added on (a van always drives both ways). */
+const limoLeg = ref<VanLeg>('both')
+async function removeDriver(row: VanRow, assignmentId: number, name: string | null) {
+    if (!confirm(`Take ${name ?? 'this driver'} off ${row.trip_no}?`)) return
+    pickerMenu.row = null
+    try {
+        await api.post(`/fleet/assignments/${assignmentId}/release`)
+        toast.add({ title: `${name ?? 'Driver'} taken off`, color: 'success' })
+    } catch (e) {
+        failed('Driver', e)
+    }
+    await list.load()
+}
+/** "Limos: 1 of 2 to Genting, 2 of 2 back" for the picker, when the trip goes by limo. */
+function limoCover(row: VanRow): string {
+    const limos = (row.drivers ?? []).filter((d) => !d.is_van)
+    if (!limos.length) return ''
+    const need = limosNeeded(row)
+    const on = (way: VanLeg) => limos.filter((d) => d.leg === 'both' || d.leg === way).length
+    return `Limos for ${row.pax_count ?? 0} pax (${LIMO_PAX} each): ${on('outbound')}/${need} to Genting, ${on('return')}/${need} return`
 }
 </script>
 
@@ -488,6 +523,7 @@ async function setPicker(id: number) {
                                                 class="group/picker flex size-full items-center justify-center gap-1 px-2 text-[13px] hover:bg-(--gm-board-cell-hover)"
                                                 :class="{ 'outline-2 -outline-offset-2 outline-(--gm-action) outline': pickerMenu.row === row && pickerMenu.key === col.key }"
                                                 :disabled="!canWrite"
+                                                :title="vanCellValue(row, col.key) || undefined"
                                                 @click="openPickerMenu(row, col.key, $event)"
                                             >
                                                 <span class="truncate" :class="vanCellValue(row, col.key) ? 'text-(--gm-board-text)' : 'text-(--gm-board-placeholder)'">
@@ -516,7 +552,7 @@ async function setPicker(id: number) {
                                         >
                                             <span class="truncate px-2">{{ row.pickup_point_name }}</span>
                                         </div>
-                                        <div v-else-if="col.type === 'readonly'" :style="{ width: `${col.width}px` }" class="flex shrink-0 cursor-not-allowed select-none items-center justify-center border-l border-(--gm-board-border) text-[13px] text-(--gm-board-text-muted)" title="Filled automatically">
+                                        <div v-else-if="col.type === 'readonly'" :style="{ width: `${col.width}px` }" class="flex shrink-0 cursor-not-allowed select-none items-center justify-center border-l border-(--gm-board-border) text-[13px] text-(--gm-board-text-muted)" :title="vanCellValue(row, col.key) || 'Filled automatically'">
                                             <span class="truncate px-2">{{ vanCellValue(row, col.key) || '-' }}</span>
                                         </div>
 
@@ -633,14 +669,14 @@ async function setPicker(id: number) {
                 <UAlert v-else-if="customers.error" color="error" variant="soft" :title="customers.error" />
                 <div v-else-if="customerRows.length === 0" class="py-6 text-center text-sm text-gray-500">No online bookings on this trip.</div>
                 <div v-else class="space-y-4">
-                    <div v-for="b in customers.rows" :key="b.id">
+                    <div v-for="b in customers.rows" :key="b.reference">
                         <p class="mb-1 text-sm font-semibold">{{ b.guest_name || '-' }} <span class="font-normal text-gray-500">· {{ b.reference }} · {{ (b.passengers?.length || 1) }} passenger{{ (b.passengers?.length || 1) === 1 ? '' : 's' }}</span></p>
                         <table class="min-w-full text-sm">
                             <thead class="text-left text-[11px] uppercase tracking-wider text-gray-500">
                                 <tr><th class="w-10 px-3 py-1.5">No</th><th class="px-3 py-1.5">Name</th><th class="px-3 py-1.5">Genting Card / IC</th></tr>
                             </thead>
                             <tbody class="divide-y divide-(--ops-border)">
-                                <tr v-for="p in customerRows.filter((r) => r.b.id === b.id)" :key="`${b.id}-${p.seq}`">
+                                <tr v-for="p in customerRows.filter((r) => r.b.reference === b.reference)" :key="`${b.reference}-${p.seq}`">
                                     <td class="px-3 py-1.5 text-gray-500">{{ p.seq }}</td>
                                     <td class="px-3 py-1.5 font-medium">{{ p.name || '-' }}</td>
                                     <td class="px-3 py-1.5">{{ p.id_no || '-' }}</td>
@@ -674,6 +710,33 @@ async function setPicker(id: number) {
                 <div class="fixed inset-0 z-[100]" @click="pickerMenu.row = null" />
                 <div class="fixed z-[101] flex w-[280px] -translate-x-1/2 flex-col gap-2 rounded-lg bg-(--gm-board-popover) p-3 shadow-[0_8px_24px_var(--gm-board-shadow)]" :style="{ left: `${pickerMenu.x}px`, top: `${pickerMenu.y}px` }">
                     <div class="absolute -top-1.5 left-1/2 size-3 -translate-x-1/2 rotate-45 bg-(--gm-board-popover)" />
+                    <template v-if="pickerMenu.key === 'driverName'">
+                        <!-- On the trip now: one van, or limos with their legs -->
+                        <div v-if="pickerMenu.row.drivers?.length" class="flex flex-col gap-1 border-b border-(--gm-board-border-strong) pb-2">
+                            <div v-for="d in pickerMenu.row.drivers" :key="d.assignment_id" class="flex items-center gap-2 text-[13px]">
+                                <span class="min-w-0 flex-1 truncate">{{ d.name ?? '?' }} <span class="text-[11px] text-(--gm-board-text-sub)">{{ d.vehicle_plate }} · {{ d.is_van ? 'Van' : 'Limo' }}{{ d.is_van ? '' : ` · ${VAN_LEGS.find((l) => l.value === d.leg)?.label}` }}</span></span>
+                                <button type="button" class="flex size-6 shrink-0 items-center justify-center rounded text-(--gm-board-placeholder) hover:bg-(--gm-board-chip) hover:text-white" :aria-label="`Take ${d.name} off`" @click="removeDriver(pickerMenu.row, d.assignment_id, d.name)">
+                                    <UIcon name="i-bx-x" class="size-4" />
+                                </button>
+                            </div>
+                            <p v-if="limoCover(pickerMenu.row)" class="text-[11px] text-(--gm-board-text-sub)">{{ limoCover(pickerMenu.row) }}</p>
+                        </div>
+                        <div class="flex flex-col gap-1">
+                            <span class="text-[11px] text-(--gm-board-text-sub)">A van replaces the drivers above. Limos ({{ LIMO_PAX }} pax each) are added on:</span>
+                            <div class="flex gap-1">
+                                <button
+                                    v-for="l in VAN_LEGS"
+                                    :key="l.value"
+                                    type="button"
+                                    class="h-7 flex-1 rounded-sm text-[12px] font-medium transition"
+                                    :class="limoLeg === l.value ? 'bg-(--gm-action) text-white' : 'bg-(--gm-board-chip) text-(--gm-board-text-soft) hover:bg-(--gm-board-chip-hover)'"
+                                    @click="limoLeg = l.value"
+                                >
+                                    {{ l.label }}
+                                </button>
+                            </div>
+                        </div>
+                    </template>
                     <div class="relative">
                         <UIcon name="i-bx-search" class="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-(--gm-board-placeholder)" />
                         <input

@@ -16,6 +16,9 @@ interface FormInfo {
     title: string
     destination: string
     today: string
+    /** The first day that can be booked: from 6 PM, today and tomorrow are closed. */
+    earliest_date?: string
+    cutoff_time?: string
     pickup_points: PickupPoint[]
 }
 interface Booked {
@@ -146,7 +149,8 @@ function fmtDate(d: string): string {
 
                 <div class="rounded-2xl bg-(--ops-card) p-6 shadow-sm">
                     <UFormField label="Booking Date 预定日期" required :error="errors.date">
-                        <AppDateInput v-model="form.date" :min="info?.today" placeholder="DD/MM/YYYY" size="lg" />
+                        <AppDateInput v-model="form.date" :min="info?.earliest_date ?? info?.today" placeholder="DD/MM/YYYY" size="lg" />
+                        <p class="mt-1 text-xs text-gray-500">Bookings for today and tomorrow close at 6 PM. 今天和明天的预定于傍晚6点截止。</p>
                     </UFormField>
                 </div>
 
