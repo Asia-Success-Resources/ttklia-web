@@ -22,6 +22,12 @@ export default defineAppConfig({
                                         "to": "/drivers/today",
                                         "icon": "i-bx-user-check",
                                         "permission": "fleet.drivers_today.read"
+                                },
+                                {
+                                        "label": "Attendance",
+                                        "to": "/drivers/attendance",
+                                        "icon": "i-bx-calendar-check",
+                                        "permission": "fleet.drivers_today.read"
                                 }
                         ]
                 },
