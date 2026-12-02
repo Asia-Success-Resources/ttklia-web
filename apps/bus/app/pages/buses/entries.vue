@@ -1,42 +1,9 @@
 <script setup lang="ts">
-import type { TableColumn } from '@nuxt/ui'
-
-// Entries: gate entries and decisions (table `gate_decisions`). Permission: bus.buses_entries.read (doc 27).
-// GET /api/ops/w/{workspace}/gate-decisions (ttklia-api).
-useHead({ title: 'Entries' })
-
-interface Row extends Record<string, unknown> {
-    uuid: string
-    scanned_code: string | null
-    decision: string
-    reason: string
-    decided_by: string
-    fare_sen: number
-}
-
-const columns: TableColumn<Row>[] = [
-    { accessorKey: 'scanned_code', header: 'Scanned code' },
-    { accessorKey: 'decision', header: 'Decision' },
-    { accessorKey: 'reason', header: 'Reason' },
-    { accessorKey: 'decided_by', header: 'Decided by' },
-    { accessorKey: 'fare_sen', header: 'Fare (RM)', cell: ({ row }) => formatSen(row.original.fare_sen as number | null) },
-]
-
-const search = ref('')
-const list = useApiList<Row>({ search, path: '/gate-decisions', workspaceScoped: true })
-onMounted(() => list.load())
+// Bus Entry Logs (ttklia-v2 admin/bus/bus-entry-logs): the gate's log in v2's columns. Bus → Bus Entries shows the same list (v2's
+// backend.ttklia.com/admin/bus/lalaport-bus/bus-entry-logs). Permission: bus.buses_entries.read.
+useHead({ title: 'Bus Entry Logs' })
 </script>
 
 <template>
-    <OpsListPage
-        v-model:search="search"
-        title="Entries"
-        subject="entries"
-        :rows="list.rows.value"
-        :columns="columns"
-        :loading="list.pending.value"
-        :pagination="list.pagination.value"
-    
-        @page="list.load"
-    />
+    <BusEntryLogList />
 </template>
