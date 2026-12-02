@@ -4,12 +4,14 @@
 
 export type XlsxStyle = 'title' | 'header' | 'int' | 'money' | 'total' | 'totalInt' | 'totalMoney'
 export type XlsxValue = string | number | null | undefined
-export interface XlsxCell { v: XlsxValue; s?: XlsxStyle }
+/** `link`: the index of a sheet in the workbook; the cell becomes a link to that sheet's A1. */
+export interface XlsxCell { v: XlsxValue; s?: XlsxStyle; link?: number }
 export type XlsxRow = (XlsxValue | XlsxCell)[]
 export interface XlsxSheet { name: string; rows: XlsxRow[]; widths?: number[] }
 
 // cellXfs order in styles.xml below; 0 is the default.
 const STYLE_ID: Record<XlsxStyle, number> = { title: 1, header: 2, int: 3, money: 4, total: 5, totalInt: 6, totalMoney: 7 }
+const LINK_STYLE = 8
 
 const esc = (s: string) =>
     s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
@@ -34,7 +36,8 @@ function sheetNames(names: string[]): string[] {
     })
 }
 
-function sheetXml(sheet: XlsxSheet): string {
+function sheetXml(sheet: XlsxSheet, index: number, names: string[]): string {
+    const links: string[] = []
     const cols = sheet.widths?.length
         ? `<cols>${sheet.widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>`
         : ''
@@ -42,7 +45,9 @@ function sheetXml(sheet: XlsxSheet): string {
         const cells = row.map((raw, c) => {
             const cell: XlsxCell = raw !== null && typeof raw === 'object' ? raw : { v: raw }
             const ref = `${colName(c)}${r + 1}`
-            const s = cell.s ? ` s="${STYLE_ID[cell.s]}"` : ''
+            const linked = cell.link !== undefined && names[cell.link] !== undefined
+            if (linked) links.push(`<hyperlink ref="${ref}" location="${esc(`'${names[cell.link!]!.replace(/'/g, "''")}'!A1`)}" display="${esc(String(cell.v ?? ''))}"/>`)
+            const s = cell.s ? ` s="${STYLE_ID[cell.s]}"` : linked ? ` s="${LINK_STYLE}"` : ''
             if (cell.v === null || cell.v === undefined || cell.v === '') return cell.s ? `<c r="${ref}"${s}/>` : ''
             if (typeof cell.v === 'number' && Number.isFinite(cell.v)) return `<c r="${ref}"${s}><v>${cell.v}</v></c>`
             return `<c r="${ref}"${s} t="inlineStr"><is><t xml:space="preserve">${esc(String(cell.v))}</t></is></c>`
@@ -51,22 +56,26 @@ function sheetXml(sheet: XlsxSheet): string {
     })
     return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         + '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-        + `${cols}<sheetData>${rows.join('')}</sheetData></worksheet>`
+        + `<sheetViews><sheetView workbookViewId="0"${index === 0 ? ' tabSelected="1"' : ''}/></sheetViews>`
+        + `${cols}<sheetData>${rows.join('')}</sheetData>`
+        + (links.length ? `<hyperlinks>${links.join('')}</hyperlinks>` : '')
+        + '</worksheet>'
 }
 
 const STYLES = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     + '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
     + '<numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0.00"/></numFmts>'
-    + '<fonts count="3"><font><sz val="11"/><name val="Calibri"/></font>'
+    + '<fonts count="4"><font><sz val="11"/><name val="Calibri"/></font>'
     + '<font><b/><sz val="11"/><name val="Calibri"/></font>'
-    + '<font><b/><sz val="13"/><name val="Calibri"/></font></fonts>'
+    + '<font><b/><sz val="13"/><name val="Calibri"/></font>'
+    + '<font><u/><sz val="11"/><color rgb="FF0563C1"/><name val="Calibri"/></font></fonts>'
     + '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'
     + '<fill><patternFill patternType="solid"><fgColor rgb="FFE5E7EB"/><bgColor indexed="64"/></patternFill></fill></fills>'
     + '<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border>'
     + '<border><left style="thin"><color rgb="FF000000"/></left><right style="thin"><color rgb="FF000000"/></right>'
     + '<top style="thin"><color rgb="FF000000"/></top><bottom style="thin"><color rgb="FF000000"/></bottom><diagonal/></border></borders>'
     + '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-    + '<cellXfs count="8">'
+    + '<cellXfs count="9">'
     + '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' // 0 default
     + '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>' // 1 title
     + '<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1">'
@@ -76,6 +85,7 @@ const STYLES = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     + '<xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1"/>' // 5 total
     + '<xf numFmtId="3" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyNumberFormat="1"/>' // 6
     + '<xf numFmtId="164" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyNumberFormat="1"/>' // 7
+    + '<xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/>' // 8 link
     + '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'
 
 // ---- zip (stored) ----------------------------------------------------------------------------------------------
@@ -164,7 +174,8 @@ export function buildXlsx(sheets: XlsxSheet[]): Blob {
         {
             name: 'xl/workbook.xml',
             data: enc.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-                + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'
+                + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+                + '<bookViews><workbookView showSheetTabs="1" tabRatio="800" activeTab="0" firstSheet="0"/></bookViews><sheets>'
                 + names.map((n, i) => `<sheet name="${esc(n)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')
                 + '</sheets></workbook>'),
         },
@@ -177,7 +188,7 @@ export function buildXlsx(sheets: XlsxSheet[]): Blob {
                 + '</Relationships>'),
         },
         { name: 'xl/styles.xml', data: enc.encode(STYLES) },
-        ...sheets.map((s, i) => ({ name: `xl/worksheets/sheet${i + 1}.xml`, data: enc.encode(sheetXml(s)) })),
+        ...sheets.map((s, i) => ({ name: `xl/worksheets/sheet${i + 1}.xml`, data: enc.encode(sheetXml(s, i, names)) })),
     ]
     return zip(files)
 }

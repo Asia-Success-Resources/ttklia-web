@@ -14,3 +14,33 @@ export interface BusEntryRow {
     /** YYYY-MM-DD HH:MM:SS, Malaysia time (as v2) */
     created_at: string
 }
+
+// Bus Operator Payout Report (GET bus/reports/bo-payout).
+export interface PayoutDay {
+    date?: string
+    trips: number
+    entered: number
+    fee_sen: number
+    tickets: number
+    sales_sen: number
+    terminal_fee_sen: number
+    commission_sen: number
+    payout_sen: number
+    total_payout_sen: number
+    entries: number
+}
+export interface PayoutTrip {
+    date: string
+    time: string
+    trip_no: string | null
+    plate_number: string | null
+    status: string
+    platform_charges: string
+    payment_status: string
+    entered: boolean
+    entry_at: string | null
+    entry_status: string | null
+    entry_message: string | null
+}
+export interface PayoutOperator { id: number; name: string; days: Required<PayoutDay>[]; totals: PayoutDay; trips: PayoutTrip[]; entries: BusEntryRow[] }
+export interface PayoutReport { from: string; to: string; company_id: number | null; operators: PayoutOperator[]; grand_totals: PayoutDay; other_entries: BusEntryRow[] }
