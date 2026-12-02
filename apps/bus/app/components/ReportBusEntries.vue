@@ -9,7 +9,7 @@ const statusClass = (status: string) =>
     status === 'Success'
         ? 'bg-success/10 text-success'
         : 'bg-error/10 text-error'
-const th = 'px-4 py-3 text-left font-medium text-muted whitespace-nowrap'
+const th = 'border border-accented px-4 py-3 text-left font-bold text-highlighted whitespace-nowrap'
 const td = 'px-4 py-3 text-highlighted whitespace-nowrap'
 </script>
 
