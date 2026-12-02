@@ -1,0 +1,214 @@
+<script setup lang="ts">
+import type { CashSessionDetail } from '~/types/sale'
+
+// View Session, as ttklia-v2 admin/bus/sessions/show.blade.php: Counter, Staff, Total Revenue and Transactions on top;
+// Time & Activity and Financial Breakdown on the left; the Session Receipt (80 mm SESSION SUMMARY) with Print Receipt
+// on the right; End Session (v2 forceEnd: a supervisor ends someone's open session) with the closing cash.
+// Ending a session at the counter comes here too, as v2 redirected to this page, so the summary can be printed.
+// GET /cash-sessions/{id}, POST /cash-sessions/{id}/close. Permission: bus.sessions.read (or the cashier's own session).
+const route = useRoute()
+const id = computed(() => String(route.params.id))
+useHead({ title: () => `View Session #${id.value}` })
+
+const api = useApi()
+const { slug } = useWorkspace()
+const { can } = useMe()
+const toast = useToast()
+const { resolveTo } = useOpsShell()
+const session = ref<CashSessionDetail | null>(null)
+const error = ref<string | null>(null)
+const generatedAt = ref('')
+
+const kl = (iso: string | null, opts: Intl.DateTimeFormatOptions): Record<string, string> => {
+    if (!iso) return {}
+    return Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kuala_Lumpur', ...opts }).formatToParts(new Date(iso)).map((x) => [x.type, x.value]))
+}
+/** v2 'h:ia d M Y': 09:15am 02 Dec 2026 */
+const longTime = (iso: string | null) => {
+    const p = kl(iso, { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h12' })
+    return p.day ? `${p.hour}:${p.minute}${String(p.dayPeriod).toLowerCase()} ${p.day} ${p.month} ${p.year}` : ''
+}
+const nowStamp = () => {
+    const p = kl(new Date().toISOString(), { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
+    return `${p.day} ${p.month} ${p.year} ${p.hour}:${p.minute}:${p.second}`
+}
+
+async function load() {
+    if (!slug.value) return
+    try {
+        session.value = (await api.get<{ data: CashSessionDetail }>(api.workspacePath(slug.value, `/cash-sessions/${id.value}`))).data
+        generatedAt.value = nowStamp()
+        error.value = null
+    } catch (e) {
+        error.value = toProblem(e)?.detail ?? 'Unable to load the session.'
+    }
+}
+onMounted(async () => {
+    await load()
+    // Coming from End Session at the counter: offer the summary print straight away, as v2 did.
+    if (route.query.print === '1' && session.value) setTimeout(printReceipt, 300)
+})
+
+const rm = (sen: number | null | undefined) => `RM ${((sen ?? 0) / 100).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+const transactions = computed(() => (session.value?.total_bookings ?? 0) + (session.value?.total_collections ?? 0) + (session.value?.total_codes ?? 0))
+const cashSales = computed(() => (session.value?.current_cash_sen ?? 0) - (session.value?.opening_float_sen ?? 0))
+const stats = computed<{ label: string; value: string; icon: string; tone: string; money?: boolean }[]>(() => {
+    const s = session.value
+    if (!s) return []
+    return [
+        { label: 'Counter', value: s.counter_name ?? '-', icon: 'i-bx-store', tone: 'bg-blue-500/10 text-blue-500' },
+        { label: 'Staff', value: s.user_name ?? '-', icon: 'i-bx-user', tone: 'bg-indigo-500/10 text-indigo-500' },
+        { label: 'Total Revenue', value: rm(s.total_sales_sen), icon: 'i-bx-dollar-circle', tone: 'bg-success/10 text-success', money: true },
+        { label: 'Transactions', value: String(transactions.value), icon: 'i-bx-receipt', tone: 'bg-orange-500/10 text-orange-500' },
+    ]
+})
+const open = computed(() => !!session.value && !session.value.closed_at)
+const canEnd = computed(() => open.value && (can('bus.sessions.write') || can('bus.counter.write') || can('bus.sales.write')))
+
+function printReceipt() {
+    generatedAt.value = nowStamp()
+    nextTick(() => window.print())
+}
+
+// End Session (v2 end-session modal)
+const endOpen = ref(false)
+const closingCash = ref<number | null>(null)
+const ending = ref(false)
+function openEnd() {
+    closingCash.value = session.value ? (session.value.current_cash_sen ?? 0) / 100 : null
+    endOpen.value = true
+}
+async function endSession() {
+    if (!session.value || closingCash.value === null || closingCash.value < 0) return
+    ending.value = true
+    try {
+        await api.post(api.workspacePath(slug.value ?? '', `/cash-sessions/${session.value.id}/close`), { counted_sen: Math.round(closingCash.value * 100) })
+        endOpen.value = false
+        toast.add({ title: 'Session ended', color: 'success' })
+        await load()
+        printReceipt()
+    } catch (e) {
+        toast.add({ title: toProblem(e)?.detail ?? 'Unable to end the session.', color: 'error' })
+    } finally {
+        ending.value = false
+    }
+}
+
+const card = 'rounded-xl border border-(--ops-border) bg-(--ops-card) shadow-sm'
+const dt = 'text-sm font-medium text-muted'
+const dd = 'mt-1 text-base font-semibold text-highlighted'
+</script>
+
+<template>
+    <div>
+        <div class="mb-6 flex flex-wrap items-center justify-between gap-3 print:hidden">
+            <OpsBreadcrumb :title="`View Session #${id}`" :parent="{ label: 'Sessions', to: resolveTo('/sessions') }" />
+            <UButton v-if="canEnd" label="End Session" icon="i-bx-arrow-out-right-square-half" color="error" @click="openEnd" />
+        </div>
+
+        <UAlert v-if="error" class="mb-6" color="error" variant="soft" :title="error" />
+
+        <template v-if="session">
+            <!-- Top stats -->
+            <div class="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 print:hidden">
+                <div v-for="s in stats" :key="s.label" :class="card" class="p-5">
+                    <div class="flex items-center gap-3">
+                        <div class="flex size-10 shrink-0 items-center justify-center rounded-lg" :class="s.tone"><UIcon :name="s.icon" class="size-5" /></div>
+                        <div>
+                            <p class="text-sm font-medium text-muted">{{ s.label }}</p>
+                            <p class="mt-0.5 text-lg font-bold" :class="s.money ? 'text-success' : 'text-highlighted'">{{ s.value }}</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 gap-6 lg:grid-cols-12 print:hidden">
+                <!-- Details -->
+                <div class="space-y-6 lg:col-span-7 xl:col-span-8">
+                    <div :class="card" class="p-6">
+                        <h3 class="mb-4 border-b border-default pb-2 text-lg font-semibold text-highlighted">Time &amp; Activity</h3>
+                        <dl class="grid grid-cols-1 gap-y-4 sm:grid-cols-2">
+                            <div><dt :class="dt">Started At</dt><dd :class="dd">{{ longTime(session.opened_at) }}</dd></div>
+                            <div><dt :class="dt">Ended At</dt><dd :class="dd">{{ session.closed_at ? longTime(session.closed_at) : 'Active' }}</dd></div>
+                            <div><dt :class="dt">Total Bookings</dt><dd :class="dd">{{ session.total_bookings ?? 0 }}</dd></div>
+                            <div><dt :class="dt">Total Collections</dt><dd :class="dd">{{ session.total_collections ?? 0 }}</dd></div>
+                            <div><dt :class="dt">Total Codes Sold</dt><dd :class="dd">{{ session.total_codes ?? 0 }}</dd></div>
+                            <div><dt :class="dt">Total Cancelled</dt><dd :class="dd">{{ session.total_cancelled ?? 0 }}</dd></div>
+                        </dl>
+                    </div>
+
+                    <div :class="card" class="p-6">
+                        <h3 class="mb-4 border-b border-default pb-2 text-lg font-semibold text-highlighted">Financial Breakdown</h3>
+                        <dl class="grid grid-cols-1 gap-y-4 sm:grid-cols-2">
+                            <div><dt :class="dt">Opening Cash</dt><dd :class="dd">{{ rm(session.opening_float_sen) }}</dd></div>
+                            <div><dt :class="dt">Cash Sales</dt><dd :class="dd">{{ rm(cashSales) }}</dd></div>
+                            <div><dt :class="dt">Card Sales</dt><dd :class="dd">{{ rm(session.card_sales_sen) }}</dd></div>
+                            <div><dt :class="dt">e-Wallet Sales</dt><dd :class="dd">{{ rm(session.ewallet_sales_sen) }}</dd></div>
+                        </dl>
+                        <div class="mt-6 rounded-lg bg-elevated p-4">
+                            <div class="flex items-center justify-between">
+                                <span class="text-base font-medium text-toned">Expected Current Cash (Including Float)</span>
+                                <span class="text-xl font-bold text-highlighted">{{ rm(session.closed_at ? session.expected_sen : session.current_cash_sen) }}</span>
+                            </div>
+                            <div v-if="session.closed_at" class="mt-3 flex items-center justify-between border-t border-default pt-3">
+                                <span class="text-base font-medium text-toned">Actual Closing Cash</span>
+                                <span class="text-xl font-bold" :class="(session.variance_sen ?? 0) === 0 ? 'text-success' : 'text-error'">{{ rm(session.counted_sen) }}</span>
+                            </div>
+                            <div v-if="session.closed_at && (session.variance_sen ?? 0) !== 0" class="mt-1 text-right text-sm text-error">
+                                {{ (session.variance_sen ?? 0) > 0 ? 'Over' : 'Short' }} by {{ rm(Math.abs(session.variance_sen ?? 0)) }}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Session receipt -->
+                <div class="lg:col-span-5 xl:col-span-4">
+                    <div :class="card" class="sticky top-24 p-6">
+                        <div class="mb-4 flex items-center justify-between border-b border-default pb-4">
+                            <h3 class="text-lg font-semibold text-highlighted">Session Receipt</h3>
+                            <UButton label="Print Receipt" icon="i-bx-printer" @click="printReceipt" />
+                        </div>
+                        <div class="flex justify-center overflow-hidden rounded-lg bg-elevated p-4">
+                            <div class="w-full max-w-[80mm] shrink-0 border border-default shadow-sm">
+                                <SessionSummaryReceipt :session="session" :generated-at="generatedAt" />
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <SessionSummaryReceipt :session="session" :generated-at="generatedAt" print />
+        </template>
+        <p v-else-if="!error" class="py-8 text-center text-sm text-muted">Loading…</p>
+
+        <!-- End Session (v2 end-session modal) -->
+        <UModal v-model:open="endOpen" title="End Session" :ui="{ overlay: 'bg-black/50', content: 'sm:max-w-2xl' }">
+            <template #body>
+                <div v-if="session" class="space-y-4">
+                    <UAlert color="warning" variant="soft" icon="i-bx-shield" :title="`You are ending this session. This session belongs to ${session.user_name ?? 'the cashier'}.`" />
+                    <div class="grid grid-cols-1 gap-6 sm:grid-cols-2">
+                        <div class="space-y-4">
+                            <div><p :class="dt">Total Bookings</p><p class="text-lg font-semibold text-highlighted">{{ session.total_bookings ?? 0 }}</p></div>
+                            <div><p :class="dt">Total Collections</p><p class="text-lg font-semibold text-highlighted">{{ session.total_collections ?? 0 }}</p></div>
+                            <div><p :class="dt">Total Codes Sold</p><p class="text-lg font-semibold text-highlighted">{{ session.total_codes ?? 0 }}</p></div>
+                            <div><p :class="dt">Total Cancelled</p><p class="text-lg font-semibold text-highlighted">{{ session.total_cancelled ?? 0 }}</p></div>
+                        </div>
+                        <div class="space-y-4 rounded-xl bg-elevated p-4">
+                            <div><p :class="dt">Opening Cash</p><p class="text-lg font-semibold text-highlighted">{{ rm(session.opening_float_sen) }}</p></div>
+                            <div><p :class="dt">Current Cash (Including Float)</p><p class="text-lg font-semibold text-primary">{{ rm(session.current_cash_sen) }}</p></div>
+                            <UFormField label="Closing Cash (RM)" required class="border-t border-default pt-4">
+                                <UInput v-model.number="closingCash" type="number" step="0.01" min="0" size="lg" class="w-full" />
+                            </UFormField>
+                        </div>
+                    </div>
+                </div>
+            </template>
+            <template #footer>
+                <div class="flex w-full justify-end gap-3">
+                    <UButton label="Cancel" color="neutral" variant="outline" @click="endOpen = false" />
+                    <UButton label="End Session & Close Register" color="error" :loading="ending" :disabled="closingCash === null || closingCash < 0" @click="endSession" />
+                </div>
+            </template>
+        </UModal>
+    </div>
+</template>

@@ -50,9 +50,12 @@ const money = computed<SaleStat[]>(() => [
 
 async function endSession() {
     if (closingCash.value === null) return
-    if (await counter.end(Math.round(closingCash.value * 100))) {
+    const closed = await counter.end(Math.round(closingCash.value * 100))
+    if (closed) {
         endOpen.value = false
         closingCash.value = null
+        // As v2: on to the session's page, where its summary prints.
+        await navigateTo(useOpsShell().resolveTo(`/sessions/${closed}?print=1`))
     }
 }
 

@@ -71,19 +71,20 @@ export function useCounterSession(kind: CounterKind) {
         }
     }
 
-    async function end(countedSen: number, reason?: string): Promise<boolean> {
+    /** Close the open session; the closed session's id, or null when it failed. */
+    async function end(countedSen: number, reason?: string): Promise<number | null> {
         const current = session.value
-        if (!current) return false
+        if (!current) return null
         busy.value = true
         error.value = null
         try {
             await api.post(path(`/cash-sessions/${current.id}/close`), { counted_sen: countedSen, reason })
             session.value = null
             await load()
-            return true
+            return current.id
         } catch (e) {
             error.value = message(e, 'Unable to end the session.')
-            return false
+            return null
         } finally {
             busy.value = false
         }

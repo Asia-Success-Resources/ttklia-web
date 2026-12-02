@@ -80,7 +80,11 @@ const endOpen = ref(false)
 
 async function endSession() {
     // Card and e-wallet only: nothing to count in the drawer.
-    if (await counter.end(0)) endOpen.value = false
+    const closed = await counter.end(0)
+    if (closed) {
+        endOpen.value = false
+        await navigateTo(useOpsShell().resolveTo(`/sessions/${closed}?print=1`))
+    }
 }
 const counts = computed<SaleStat[]>(() => [
     { label: 'Total Orders', value: session.value?.total_orders ?? null },

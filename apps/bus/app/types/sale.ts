@@ -49,3 +49,12 @@ export interface SaleCounter {
     name: string
     open_session: { user_name: string; opened_at: string } | null
 }
+
+/** One cash session as GET /cash-sessions/{id} returns it (the Session page and its receipt). */
+export interface CashSessionDetail extends SaleSession {
+    user_name: string | null
+    closed_at: string | null
+    expected_sen: Sen | null
+    counted_sen: Sen | null
+    variance_sen: Sen | null
+}

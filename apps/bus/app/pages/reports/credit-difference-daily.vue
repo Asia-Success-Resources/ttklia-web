@@ -50,7 +50,7 @@ const printReport = () => window.print()
 const n = (v: number) => v.toLocaleString('en-MY')
 const rm = (sen: number) => (sen / 100).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const dmy = (ymd: string) => ymd.split('-').reverse().join('/')
-const diffClass = (v: number) => (v > 0 ? 'text-error' : v < 0 ? 'text-warning' : '')
+const diffClass = (v: number) => (v !== 0 ? 'text-error' : '')
 const cols = (c: CreditDifferenceCells) => [n(c.trips), n(c.entries), n(c.differences), n(c.credit_count), rm(c.credit_sen), n(c.season), n(c.errors)]
 const rowKey = (r: CreditDifferenceRow) => r.company_id
 
