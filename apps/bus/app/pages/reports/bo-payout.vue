@@ -56,18 +56,18 @@ onMounted(() => {
 const rm = (sen: number) => (sen / 100).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const n = (v: number) => v.toLocaleString('en-MY')
 const dmy = (ymd: string) => ymd.split('-').reverse().join('/')
-const neg = (v: number) => (v < 0 ? 'text-red-500' : '')
+const neg = (v: number) => (v < 0 ? 'text-error' : '')
 const printReport = () => window.print()
 
 const card = 'mb-6 rounded-xl border border-(--ops-border) bg-(--ops-card)'
-const cardTitle = 'border-b border-gray-200 px-4 py-3 text-sm font-semibold text-gray-800 dark:border-gray-800 dark:text-white/90'
-const headRow = 'border-b border-gray-200 bg-gray-50 dark:border-gray-700 dark:bg-gray-800/50'
-const footRow = 'border-t border-gray-200 bg-gray-50 font-semibold dark:border-gray-700 dark:bg-gray-800/50'
-const bodyRow = 'border-b border-gray-100 dark:border-gray-800'
-const thLeft = 'px-4 py-3 text-left font-medium text-gray-600 dark:text-gray-400 whitespace-nowrap'
-const th = 'px-4 py-3 text-right font-medium text-gray-600 dark:text-gray-400 whitespace-nowrap'
-const tdLeft = 'px-4 py-3 text-gray-800 dark:text-white/80 whitespace-nowrap'
-const td = 'px-4 py-3 text-right tabular-nums text-gray-700 dark:text-gray-300 whitespace-nowrap'
+const cardTitle = 'border-b border-default px-4 py-3 text-sm font-semibold text-highlighted'
+const headRow = 'border-b border-default bg-elevated'
+const footRow = 'border-t border-default bg-elevated font-semibold'
+const bodyRow = 'border-b border-default'
+const thLeft = 'px-4 py-3 text-left font-medium text-muted whitespace-nowrap'
+const th = 'px-4 py-3 text-right font-medium text-muted whitespace-nowrap'
+const tdLeft = 'px-4 py-3 text-highlighted whitespace-nowrap'
+const td = 'px-4 py-3 text-right tabular-nums text-toned whitespace-nowrap'
 </script>
 
 <template>
@@ -91,12 +91,12 @@ const td = 'px-4 py-3 text-right tabular-nums text-gray-700 dark:text-gray-300 w
             <UAlert v-if="error" class="mx-4 mb-4" color="error" variant="soft" :title="error" />
         </div>
 
-        <p v-if="loading && !data" class="py-8 text-center text-sm text-gray-500">Loading…</p>
+        <p v-if="loading && !data" class="py-8 text-center text-sm text-muted">Loading…</p>
 
         <template v-if="data">
-            <p class="mb-4 text-sm text-gray-500">{{ dmy(data.from) }} – {{ dmy(data.to) }}</p>
+            <p class="mb-4 text-sm text-muted">{{ dmy(data.from) }} – {{ dmy(data.to) }}</p>
 
-            <div v-if="!data.operators.length" :class="card" class="px-4 py-6 text-center text-gray-400">No trips, bookings or bus entries found for this period.</div>
+            <div v-if="!data.operators.length" :class="card" class="px-4 py-6 text-center text-dimmed">No trips, bookings or bus entries found for this period.</div>
 
             <!-- All operators -->
             <div v-if="!data.company_id && data.operators.length" :class="card">
@@ -152,7 +152,7 @@ const td = 'px-4 py-3 text-right tabular-nums text-gray-700 dark:text-gray-300 w
             </div>
 
             <section v-for="op in data.operators" :id="`op-${op.id}`" :key="op.id" class="break-before-page">
-                <h3 class="mb-3 mt-8 text-lg font-semibold text-gray-800 dark:text-white/90">{{ op.name }}</h3>
+                <h3 class="mb-3 mt-8 text-lg font-semibold text-highlighted">{{ op.name }}</h3>
 
                 <!-- 1. Trips and platform fees -->
                 <div :class="card">
@@ -253,7 +253,7 @@ const td = 'px-4 py-3 text-right tabular-nums text-gray-700 dark:text-gray-300 w
                                 </tr>
                             </tfoot>
                         </table>
-                        <p class="px-4 py-3 text-xs text-gray-400">Total Payout = Payout − Platform Fees</p>
+                        <p class="px-4 py-3 text-xs text-dimmed">Total Payout = Payout − Platform Fees</p>
                     </div>
                 </div>
 

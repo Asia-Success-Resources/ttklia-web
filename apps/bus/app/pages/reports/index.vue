@@ -21,14 +21,14 @@ const reports = [
                 v-for="r in reports"
                 :key="r.to"
                 :to="r.to"
-                class="flex gap-4 rounded-xl border border-(--ops-border) bg-(--ops-card) p-5 transition hover:border-purple-400"
+                class="flex gap-4 rounded-xl border border-(--ops-border) bg-(--ops-card) p-5 transition hover:border-primary"
             >
-                <span class="flex size-11 shrink-0 items-center justify-center rounded-lg bg-purple-50 text-purple-600 dark:bg-purple-500/15 dark:text-purple-300">
+                <span class="flex size-11 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
                     <UIcon :name="r.icon" class="size-6" />
                 </span>
                 <span>
-                    <span class="block font-medium text-gray-800 dark:text-white/90">{{ r.name }}</span>
-                    <span class="mt-1 block text-sm text-gray-500">{{ r.desc }}</span>
+                    <span class="block font-medium text-highlighted">{{ r.name }}</span>
+                    <span class="mt-1 block text-sm text-muted">{{ r.desc }}</span>
                 </span>
             </NuxtLink>
         </div>
