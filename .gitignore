@@ -6,6 +6,8 @@ node_modules
 .cache
 dist
 logs
+# ...but not app pages named "logs" (bus Logs menu)
+!apps/*/app/pages/logs/
 *.log
 .DS_Store
 .idea

@@ -1,19 +1,16 @@
-/** One bus entry at the gate as the API describes it (Access BusEntry::describe; v2 bus_entry_logs columns). */
+/** One row of the bus entry gate's log (bus_entry_logs, v2's columns and wording; BusEntryLog::present). */
 export interface BusEntryRow {
     id: number
-    gate: string | null
     input: string | null
     plate_number: string | null
     company_name: string | null
-    trip_no: string | null
     trip_time: string | null
     express_type: string | null
     status: string
-    reason: string
     message: string
-    platform: string | null
-    platform_charges: number | null
+    /** "10.00", as v2 */
+    platform_charges: string | null
     payment_status: string | null
-    /** DD/MM/YYYY HH:mm:ss, Malaysia time */
+    /** YYYY-MM-DD HH:MM:SS, Malaysia time (as v2) */
     created_at: string
 }
