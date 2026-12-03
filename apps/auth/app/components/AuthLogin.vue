@@ -7,7 +7,10 @@ import type { WorkspaceRef } from '~~/../../layers/base/app/types/api'
 //    they send a signed-out user here;
 // 2. else to the app of [workspace]: bus terminals → bus.<domain>/?location=<slug>, taxi → taxi.<domain>/<slug>,
 //    global → admin, fleet → fleet, ride → teeko;
-// 3. with no workspace, or one the user holds no role in: the list of their workspaces to pick from.
+// 3. with no workspace: Admin (the global workspace) when they hold a global role (user, 3 Dec 2026: admin is the
+//    default workspace after login), else their only workspace;
+// 4. otherwise (several workspaces and no admin, or a workspace they hold no role in): the list of their workspaces,
+//    as cards in the Bus CTS "Choose location" style (apps/bus/pages/choose-location.vue).
 // Already signed in (the shared cookie is valid): straight on, without the form.
 const props = defineProps<{ workspace?: string | null }>()
 
@@ -74,7 +77,9 @@ function continueOn() {
     signedIn.value = true
     const back = returnAddress()
     if (back) return go(back)
-    const target = slug.value ? places.value.find((w) => w.slug === slug.value) : places.value.length === 1 ? places.value[0] : null
+    const target = slug.value
+        ? places.value.find((w) => w.slug === slug.value)
+        : places.value.find((w) => w.type === 'global') ?? (places.value.length === 1 ? places.value[0] : null)
     const address = target ? addressOf(target) : null
     if (address) return go(address)
 }
@@ -94,7 +99,7 @@ async function signOut() {
     await logout(route.fullPath)
 }
 
-const typeLabel: Record<string, string> = { global: 'Admin', bus_terminal: 'Bus terminal', taxi: 'Taxi', fleet: 'Fleet', ride: 'Teeko' }
+const typeLabel: Record<string, string> = { global: 'Admin', bus_terminal: 'Bus CTS Instance', taxi: 'Taxi', fleet: 'Fleet Management', ride: 'Teeko' }
 const typeIcon: Record<string, string> = { global: 'i-bx-cog', bus_terminal: 'i-bx-bus', taxi: 'i-bx-taxi', fleet: 'i-bx-car', ride: 'i-bx-map' }
 </script>
 
@@ -103,40 +108,78 @@ const typeIcon: Record<string, string> = { global: 'i-bx-cog', bus_terminal: 'i-
         <UIcon name="i-bx-loader-lines" class="size-8 animate-spin text-gray-400" />
     </div>
 
-    <!-- Signed in but not sent on: no workspace given, it is not one of theirs, or they hold several -->
-    <div v-else-if="signedIn" class="flex min-h-screen items-center justify-center bg-(--ops-body) px-4">
-        <div class="w-full max-w-lg rounded-2xl border border-(--ops-border) bg-(--ops-card) p-8">
-            <h1 class="text-2xl font-bold text-gray-800 dark:text-white/90">Choose where to go</h1>
-            <p class="mt-1 text-sm text-gray-500">Signed in as {{ me?.name }}.</p>
+    <!-- Signed in but not sent on: several workspaces and no admin, or a workspace that is not theirs. Laid out as the
+         Bus CTS "Choose location" page: header with logo and sign out, then a card per workspace. -->
+    <div v-else-if="signedIn" class="min-h-screen bg-(--app-body)">
+        <header class="flex items-center justify-between border-b border-(--app-border) bg-(--app-card) px-4 py-3 sm:px-6">
+            <div class="flex items-center gap-3">
+                <img src="/img/logo.png" alt="TTKLIA" class="size-8 object-contain">
+                <span class="text-sm font-semibold">TTKLIA</span>
+            </div>
+            <div class="flex items-center gap-3">
+                <span class="hidden text-sm text-gray-500 sm:inline">{{ me?.name || me?.email }}</span>
+                <UButton label="Sign out" icon="i-bx-arrow-out-right-square-half" color="neutral" variant="ghost" size="sm" @click="signOut" />
+            </div>
+        </header>
+
+        <main class="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+            <div class="mb-6">
+                <h2 class="text-xl font-semibold text-gray-800 dark:text-white/90">Dashboard</h2>
+                <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Select a workspace to get started.</p>
+            </div>
+
             <UAlert
                 v-if="slug && !places.some((w) => w.slug === slug)"
-                class="mt-4"
+                class="mb-6"
                 color="warning"
                 variant="soft"
                 icon="i-bx-alert-circle"
                 :title="`You have no access to ${wanted}.`"
                 description="Ask an admin to give you a role there, or open one of your workspaces below."
             />
-            <div class="mt-6 space-y-2">
+
+            <p v-if="!places.length" class="rounded-2xl border border-dashed border-(--app-border) p-6 text-center text-sm text-gray-500">
+                No workspaces available. Ask an admin to give you a role.
+            </p>
+
+            <div class="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
                 <button
                     v-for="w in places"
                     :key="w.slug"
                     type="button"
-                    class="flex w-full items-center gap-3 rounded-xl border border-(--ops-border) px-4 py-3 text-left hover:border-primary hover:bg-primary/5 disabled:opacity-50"
+                    class="group rounded-2xl border border-(--app-border) bg-(--app-card) p-5 text-left transition-all hover:border-blue-300 hover:shadow-md disabled:cursor-not-allowed disabled:opacity-50 dark:hover:border-blue-800"
                     :disabled="!addressOf(w)"
                     @click="go(addressOf(w)!)"
                 >
-                    <UIcon :name="typeIcon[w.type] ?? 'i-bx-buildings'" class="size-6 text-primary" />
-                    <span class="flex-1">
-                        <span class="block font-semibold text-gray-800 dark:text-white/90">{{ w.name }}</span>
-                        <span class="block text-xs text-gray-500">{{ typeLabel[w.type] ?? w.type }}</span>
-                    </span>
-                    <UIcon name="i-bx-chevron-right" class="size-5 text-gray-400" />
+                    <div class="mb-4 flex items-center gap-4">
+                        <div class="flex size-12 items-center justify-center rounded-xl bg-blue-50 text-blue-500 transition-colors group-hover:bg-blue-500 group-hover:text-white dark:bg-blue-500/10 dark:text-blue-400">
+                            <UIcon :name="typeIcon[w.type] ?? 'i-bx-buildings'" class="size-6" />
+                        </div>
+                        <div class="min-w-0">
+                            <h3 class="truncate text-sm font-semibold text-gray-800 transition-colors group-hover:text-blue-500 dark:text-white/90">{{ w.name }}</h3>
+                            <p class="text-xs text-gray-400 dark:text-gray-500">{{ typeLabel[w.type] ?? w.type }}</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center justify-between">
+                        <span
+                            v-if="w.type === 'global'"
+                            class="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-1 text-xs font-medium text-blue-600 dark:bg-blue-500/10 dark:text-blue-400"
+                        >
+                            <span class="size-1.5 rounded-full bg-blue-500" />
+                            Default · {{ w.code }}
+                        </span>
+                        <span
+                            v-else
+                            class="inline-flex items-center gap-1 rounded-full bg-green-50 px-2 py-1 text-xs font-medium text-green-600 dark:bg-green-500/10 dark:text-green-400"
+                        >
+                            <span class="size-1.5 rounded-full bg-green-500" />
+                            Active · {{ w.code }}
+                        </span>
+                        <UIcon name="i-bx-chevron-right" class="size-5 text-gray-400 transition-colors group-hover:text-blue-500" />
+                    </div>
                 </button>
-                <p v-if="!places.length" class="text-sm text-gray-500">You have no workspace yet. Ask an admin to give you a role.</p>
             </div>
-            <UButton class="mt-6" label="Sign out" color="neutral" variant="outline" icon="i-bx-arrow-out-right-square-half" @click="signOut" />
-        </div>
+        </main>
     </div>
 
     <OpsLoginForm v-else :subtitle="wanted ? `to ${wanted}` : undefined" @signed-in="continueOn">
