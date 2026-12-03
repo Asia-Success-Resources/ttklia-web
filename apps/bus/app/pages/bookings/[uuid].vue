@@ -295,7 +295,7 @@ const h3 = 'mb-4 border-b border-(--ops-border) pb-2 text-lg font-semibold text-
                                 @click="printer.print(b.uuid)"
                             />
                         </div>
-                        <div class="max-h-[600px] overflow-auto rounded-xl bg-gray-100 p-4 dark:bg-gray-800">
+                        <div class="max-h-[80vh] overflow-auto rounded-xl bg-gray-100 p-4 dark:bg-gray-800">
                             <BoardingPassPrint :tickets="b.bus_tickets" preview />
                         </div>
                     </div>
