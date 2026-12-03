@@ -9,8 +9,12 @@ export interface LimoRow {
     /** Genting's reservation number (RSVN); the board's name column. */
     client_reference: string | null
     status: LimoStatus
-    /** The daily trip sheet colour; null = shown by `status` (boardStatus). */
-    sheet_status: SheetStatus | null
+    /** Its status from the Limo statuses table (fleet_limo_statuses); null = shown by `status` (shownStatus). */
+    limo_status_id: number | null
+    limo_status_label: string | null
+    limo_status_color: string | null
+    /** Waiting Charge: shown in Remarks with the hours, as on the sheet. */
+    waiting_minutes: number | null
     cancellation?: string | null
     /** RFC 3339 UTC (doc 04); shown in Asia/Kuala_Lumpur. */
     pickup_at: string
@@ -41,56 +45,68 @@ export type LimoStatus =
     | 'pending_reservation' | 'on_hold' | 'confirmed' | 'assigned' | 'standby'
     | 'in_progress' | 'completed' | 'cancelled' | 'cannot_provide' | 'transferred'
 
-/** The daily trip sheet's colour legend (DAILY TRIP SYSTEM, A1:A11 of each day; user, 3 Dec 2026). */
-export type SheetStatus =
-    | 'pending_rsvn' | 'rsvn_urgent' | 'booking_ram' | 'key_in_idb' | 'standby' | 'transfer'
-    | 'cannot_provide' | 'waiting_charge' | 'cancel_no_charge' | 'cancel_with_charge' | 'cancel_charge'
-
-/** What a row shows: a sheet colour, or (no sheet colour) the trip's own progress. */
-export type BoardStatus = SheetStatus | 'confirmed' | 'assigned' | 'in_progress' | 'completed' | 'on_hold'
+/**
+ * Limo statuses are kept by staff on the Limo statuses page (GET /fleet/limo-statuses; user, 3 Dec 2026): a label and
+ * a colour, and what picking it does. Colour-only ones keep the booking's status; Standby moves it to standby; the
+ * closing ones go through their own actions (reason, charge, who takes the job).
+ */
+export type LimoStatusAction = 'none' | 'standby' | 'transfer' | 'cannot_provide' | 'cancel_no_charge' | 'cancel_half_charge' | 'cancel_with_charge'
+export interface LimoStatusOption {
+    id: number
+    label: string
+    color: string
+    action: LimoStatusAction
+    sort: number
+    /** Bookings using it (the statuses page). */
+    bookings?: number
+}
+export const LIMO_STATUS_ACTIONS: { value: LimoStatusAction; label: string; closing: boolean }[] = [
+    { value: 'none', label: 'Colour only', closing: false },
+    { value: 'standby', label: 'Standby (moves the booking to standby)', closing: false },
+    { value: 'transfer', label: 'Transfer (asks who takes the job)', closing: true },
+    { value: 'cannot_provide', label: 'Cannot provide (asks the reason)', closing: true },
+    { value: 'cancel_no_charge', label: 'Cancel, no charge', closing: true },
+    { value: 'cancel_half_charge', label: 'Cancel, 50% charge', closing: true },
+    { value: 'cancel_with_charge', label: 'Cancel, full charge', closing: true },
+]
 
 /**
- * The status picker: the sheet's labels with the sheet's own colours, then the trip's progress. `status` is the
- * booking status each one sets (null = a colour only, the status stays). The closing ones (transfer, cannot
- * provide, cancellations) go through their own actions (reason, charge, who takes the job).
+ * The trip's own progress (the workflow reads `status`, so these stay in code), and how a booking with no status
+ * colour shows. `offered`: in the status picker.
  */
-export const LIMO_STATUSES: { value: BoardStatus; label: string; color: string; sheet: boolean; offered?: boolean }[] = [
-    { value: 'pending_rsvn', label: 'Pending RSVN', color: '#4a86e8', sheet: true },
-    { value: 'rsvn_urgent', label: 'RSVN Required Urgent!!', color: '#6aa84f', sheet: true },
-    { value: 'key_in_idb', label: 'Sudah Key In IDB', color: '#e13d81', sheet: true },
-    { value: 'booking_ram', label: 'Booking RAM', color: '#9900ff', sheet: true },
-    { value: 'standby', label: 'Standby', color: '#ff9900', sheet: true },
-    { value: 'confirmed', label: 'Confirmed', color: '#579bfc', sheet: false },
-    { value: 'assigned', label: 'Assigned', color: '#66ccff', sheet: false },
-    { value: 'in_progress', label: 'In progress', color: '#0073ea', sheet: false },
-    { value: 'completed', label: 'Completed', color: '#00c875', sheet: false },
-    { value: 'waiting_charge', label: 'Waiting Charge', color: '#ffff00', sheet: true },
-    { value: 'transfer', label: 'Transfer', color: '#93c47d', sheet: true },
-    { value: 'cannot_provide', label: 'Cannot Provide', color: '#ff00ff', sheet: true },
-    { value: 'cancel_no_charge', label: 'Cancelation No Charge', color: '#ff0000', sheet: true },
-    { value: 'cancel_with_charge', label: 'Cancelation With Charge (full)', color: '#00ff00', sheet: true },
-    // Cancel Charge = 50% of the trip; With Charge = the full trip (user, 3 Dec 2026).
-    { value: 'cancel_charge', label: 'Cancel Charge (50%)', color: '#00ffff', sheet: true },
-    // Older bookings only; not offered.
-    { value: 'on_hold', label: 'On hold', color: '#784bd1', sheet: false, offered: false },
+export const TRIP_STATUSES: { value: LimoStatus; label: string; color: string; offered: boolean }[] = [
+    { value: 'confirmed', label: 'Confirmed', color: '#579bfc', offered: true },
+    { value: 'assigned', label: 'Assigned', color: '#66ccff', offered: true },
+    { value: 'in_progress', label: 'In progress', color: '#0073ea', offered: true },
+    { value: 'completed', label: 'Completed', color: '#00c875', offered: true },
+    // Older bookings only.
+    { value: 'pending_reservation', label: 'Pending RSVN', color: '#4a86e8', offered: false },
+    { value: 'on_hold', label: 'On hold', color: '#784bd1', offered: false },
+    { value: 'standby', label: 'Standby', color: '#ff9900', offered: false },
+    { value: 'cancelled', label: 'Cancelled', color: '#ff0000', offered: false },
+    { value: 'cannot_provide', label: 'Cannot provide', color: '#ff00ff', offered: false },
+    { value: 'transferred', label: 'Transferred', color: '#93c47d', offered: false },
 ]
-export const OFFERED_STATUSES = LIMO_STATUSES.filter((s) => s.offered !== false)
+export const OFFERED_TRIP_STATUSES = TRIP_STATUSES.filter((s) => s.offered)
 
-/** The status a booking shows: its sheet colour, else one matching its status. */
-export function boardStatus(row: { status: LimoStatus; sheet_status?: SheetStatus | null; cancellation?: string | null }): BoardStatus {
-    if (row.sheet_status) return row.sheet_status
-    switch (row.status) {
-        case 'pending_reservation': return 'pending_rsvn'
-        case 'transferred': return 'transfer'
-        case 'cancelled': return row.cancellation === 'with_charge' ? 'cancel_with_charge' : row.cancellation === 'half_charge' ? 'cancel_charge' : 'cancel_no_charge'
-        default: return row.status
+/** What a row shows: its status colour, else its trip status. `key` tells two apart (s12 = table status 12). */
+export function shownStatus(row: { status: string; limo_status_id?: number | null; limo_status_label?: string | null; limo_status_color?: string | null }) {
+    if (row.limo_status_id && row.limo_status_label) {
+        return { key: `s${row.limo_status_id}`, label: row.limo_status_label, color: row.limo_status_color ?? UNSET_STATUS_COLOR }
     }
+    const trip = TRIP_STATUSES.find((t) => t.value === row.status)
+    return { key: row.status, label: trip?.label ?? row.status.replace(/_/g, ' '), color: trip?.color ?? UNSET_STATUS_COLOR }
 }
-export const UNSET_STATUS_COLOR = '#797e93'
+export type ShownStatus = ReturnType<typeof shownStatus>
 
-export function limoStatus(value: string | null | undefined) {
-    return LIMO_STATUSES.find((s) => s.value === value)
+/** "WC 2 h" / "WC 30 min", as the sheet notes it in Remarks. */
+export function waitingText(minutes: number | null | undefined): string | null {
+    if (!minutes) return null
+    return minutes % 60 === 0 ? `WC ${minutes / 60} h` : minutes > 60 ? `WC ${Math.floor(minutes / 60)} h ${minutes % 60} min` : `WC ${minutes} min`
 }
+export const WAITING_COLOR = '#ffff00'
+
+export const UNSET_STATUS_COLOR = '#797e93'
 
 /** Black or white text, whichever has the higher WCAG contrast against the fill (as fleet-management). */
 export function statusTextColor(bg: string): string {

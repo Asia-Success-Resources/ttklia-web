@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { BoardStatus, LimoColumnKey, LimoRow, LimoStatus } from '~/utils/limoBoard'
+import type { LimoColumnKey, LimoRow, LimoStatus, LimoStatusOption } from '~/utils/limoBoard'
 
 // The limo board: the same table layout as fleet-management's limousine board, on `fleet_bookings` (doc 19).
 // A month list, then one coloured date group per pickup date, each a table with a frozen checkbox and RSVN column,
@@ -25,6 +25,7 @@ const props = withDefaults(
 
 const toast = useToast()
 const api = useFleetApi()
+const limoStatuses = useLimoStatuses()
 const { can } = useMe()
 const canWrite = computed(() => can('fleet.limo.write'))
 
@@ -57,6 +58,7 @@ async function loadMonths() {
 }
 onMounted(() => {
     list.load()
+    limoStatuses.load().catch((e) => failed('Statuses', e))
     loadMonths()
     zones.load()
     drivers.load()
@@ -223,10 +225,11 @@ function saveTime(row: LimoRow, value: string) {
     patch(row, { pickup_at: `${pickupDate(row.pickup_at)} ${value}` }, 'Time')
 }
 
-function statusStyle(value: string | null | undefined) {
-    const bg = limoStatus(value)?.color ?? UNSET_STATUS_COLOR
+function colorStyle(bg: string) {
     return { backgroundColor: bg, color: statusTextColor(bg) }
 }
+const CLOSED: LimoStatus[] = ['completed', 'cancelled', 'cannot_provide', 'transferred']
+const isClosed = (row: LimoRow) => CLOSED.includes(row.status)
 
 function timeRange(items: LimoRow[]): string {
     const times = items.map((i) => pickupTime(i.pickup_at)).sort()
@@ -236,12 +239,15 @@ function timeRange(items: LimoRow[]): string {
 
 function statusBreakdown(items: LimoRow[]) {
     if (items.length === 0) return [{ color: UNSET_STATUS_COLOR, percent: 100 }]
-    const counts = new Map<BoardStatus, number>()
-    for (const item of items) counts.set(boardStatus(item), (counts.get(boardStatus(item)) ?? 0) + 1)
-    const rank = (s: BoardStatus) => LIMO_STATUSES.findIndex((o) => o.value === s)
-    return [...counts.entries()]
-        .sort((a, b) => b[1] - a[1] || rank(a[0]) - rank(b[0]))
-        .map(([status, count]) => ({ color: limoStatus(status)?.color ?? UNSET_STATUS_COLOR, percent: (count / items.length) * 100 }))
+    const counts = new Map<string, { color: string; count: number }>()
+    for (const item of items) {
+        const shown = shownStatus(item)
+        const seen = counts.get(shown.key)
+        counts.set(shown.key, { color: shown.color, count: (seen?.count ?? 0) + 1 })
+    }
+    return [...counts.values()]
+        .sort((a, b) => b.count - a.count)
+        .map(({ color, count }) => ({ color, percent: (count / items.length) * 100 }))
 }
 
 // ---------------------------------------------------------------- popovers (status and pickers)
@@ -256,7 +262,11 @@ function place(menu: Menu, row: LimoRow, key: LimoColumnKey, event: MouseEvent) 
 function openStatusMenu(row: LimoRow, event: MouseEvent) {
     pickerMenu.row = null
     if (statusMenu.row === row) statusMenu.row = null
-    else place(statusMenu, row, 'status', event)
+    else {
+        place(statusMenu, row, 'status', event)
+        // Leave at least 12rem for the (scrolling) list when the cell is near the bottom of the window.
+        statusMenu.y = Math.max(8, Math.min(statusMenu.y, window.innerHeight - 208))
+    }
 }
 function openPickerMenu(row: LimoRow, key: LimoColumnKey, event: MouseEvent) {
     statusMenu.row = null
@@ -266,40 +276,65 @@ function openPickerMenu(row: LimoRow, key: LimoColumnKey, event: MouseEvent) {
 
 const reasonAction = useReasonAction()
 /**
- * The sheet's colours save at once (and move the booking status where one matches); cancel and cannot provide ask
- * for the reason, a cancellation with charge and a transfer open the booking; assigned comes from picking a driver.
+ * A colour-only status saves at once (Standby also moves the booking to standby); cancel and cannot provide ask for the
+ * reason, a cancellation with a charge and a transfer open the booking; assigned comes from picking a driver.
  */
-function setStatus(status: BoardStatus) {
+function setTableStatus(option: LimoStatusOption) {
     const row = statusMenu.row
     statusMenu.row = null
-    if (!row || boardStatus(row) === status) return
+    if (!row || row.limo_status_id === option.id) return
+    switch (option.action) {
+        case 'transfer':
+            navigateTo(`/limo/${row.uuid}?action=transfer`)
+            return
+        case 'cancel_with_charge':
+        case 'cancel_half_charge':
+            navigateTo(`/limo/${row.uuid}?action=cancel${option.action === 'cancel_half_charge' ? '&charge=half' : ''}`)
+            return
+        case 'cancel_no_charge':
+        case 'cannot_provide': {
+            const cancel = option.action === 'cancel_no_charge'
+            reasonAction.ask({
+                title: `${option.label}: ${row.client_reference ?? row.reference}`,
+                submitLabel: cancel ? 'Cancel booking' : 'Mark cannot provide',
+                run: async (reason) => {
+                    await api.post(`/fleet/bookings/${row.uuid}/${cancel ? 'cancel' : 'cannot-provide'}`, cancel ? { reason, cancellation: 'no_charge' } : { reason })
+                    toast.add({ title: option.label, color: 'success' })
+                    await list.load()
+                },
+            })
+            return
+        }
+        default:
+            patch(row, { limo_status_id: option.id }, 'Status')
+    }
+}
+function setTripStatus(status: LimoStatus) {
+    const row = statusMenu.row
+    statusMenu.row = null
+    if (!row || (row.status === status && !row.limo_status_id)) return
     if (status === 'assigned') {
         toast.add({ title: 'Pick a driver to assign the job', color: 'info', icon: 'i-bx-info-circle' })
         return
     }
-    if (status === 'transfer') {
-        navigateTo(`/limo/${row.uuid}?action=transfer`)
+    patch(row, { status }, 'Status')
+}
+
+/** Waiting Charge (WC): hours on the trip, shown in Remarks as on the sheet. A closed booking still takes it. */
+const waitingHours = ref('')
+watch(() => statusMenu.row, (row) => {
+    waitingHours.value = row?.waiting_minutes ? String(row.waiting_minutes / 60) : ''
+})
+function saveWaiting(clear = false) {
+    const row = statusMenu.row
+    if (!row) return
+    const hours = clear ? 0 : Number(waitingHours.value)
+    if (!clear && (!Number.isFinite(hours) || hours < 0 || hours > 24)) {
+        toast.add({ title: 'Waiting charge: enter the hours (0.5, 1, 2…)', color: 'warning' })
         return
     }
-    if (status === 'cancel_with_charge' || status === 'cancel_charge') {
-        navigateTo(`/limo/${row.uuid}?action=cancel${status === 'cancel_charge' ? '&charge=half' : ''}`)
-        return
-    }
-    if (status === 'cancel_no_charge' || status === 'cannot_provide') {
-        const cancel = status === 'cancel_no_charge'
-        reasonAction.ask({
-            title: cancel ? `Cancel ${row.client_reference ?? row.reference}` : `Cannot provide ${row.client_reference ?? row.reference}`,
-            submitLabel: cancel ? 'Cancel booking' : 'Mark cannot provide',
-            run: async (reason) => {
-                await api.post(`/fleet/bookings/${row.uuid}/${cancel ? 'cancel' : 'cannot-provide'}`, cancel ? { reason, cancellation: 'no_charge' } : { reason })
-                toast.add({ title: cancel ? 'Booking cancelled (no charge)' : 'Marked cannot provide', color: 'success' })
-                await list.load()
-            },
-        })
-        return
-    }
-    const option = LIMO_STATUSES.find((o) => o.value === status)
-    patch(row, option?.sheet ? { sheet_status: status } : { status }, 'Status')
+    statusMenu.row = null
+    patch(row, { waiting_minutes: hours ? Math.round(hours * 60) : null }, 'Waiting charge')
 }
 
 const pickerNoun = computed(() => (pickerMenu.key === 'driverName' ? 'driver' : 'zone'))
@@ -513,12 +548,12 @@ function deletePicked() {
                                                 type="button"
                                                 class="flex size-full items-center justify-center px-2 text-center text-[13px] font-medium"
                                                 :class="{ 'outline-2 -outline-offset-2 outline-(--gm-action) outline': statusMenu.row === row }"
-                                                :style="statusStyle(boardStatus(row))"
+                                                :style="colorStyle(shownStatus(row).color)"
                                                 title="Change status"
                                                 :disabled="!canWrite"
                                                 @click="openStatusMenu(row, $event)"
                                             >
-                                                {{ limoStatus(boardStatus(row))?.label ?? row.status }}
+                                                {{ shownStatus(row).label }}
                                             </button>
                                         </div>
 
@@ -555,8 +590,32 @@ function deletePicked() {
                                             >
                                         </div>
 
+                                        <!-- Remarks: yellow with the hours when there is a waiting charge, as on the sheet -->
+                                        <div
+                                            v-else-if="col.key === 'remarks'"
+                                            :style="{ width: `${col.width}px`, ...(row.waiting_minutes ? colorStyle(WAITING_COLOR) : {}) }"
+                                            class="flex shrink-0 items-center justify-center gap-1 border-l border-(--gm-board-border) px-1 text-[13px]"
+                                        >
+                                            <button
+                                                v-if="row.waiting_minutes"
+                                                type="button"
+                                                class="shrink-0 rounded-sm bg-black/15 px-1.5 py-0.5 text-[12px] font-semibold"
+                                                title="Waiting charge: change it from the status"
+                                                :disabled="!canWrite"
+                                                @click="openStatusMenu(row, $event)"
+                                            >{{ waitingText(row.waiting_minutes) }}</button>
+                                            <span
+                                                class="min-w-0 flex-1 truncate px-1 text-center outline-none"
+                                                :contenteditable="canWrite"
+                                                spellcheck="false"
+                                                @keydown.enter.prevent="commitEdit($event, row, col.key, col.label)"
+                                                @keydown.esc="($event.target as HTMLElement).blur()"
+                                                @blur="revertEdit($event, cellValue(row, col.key))"
+                                            >{{ cellValue(row, col.key) }}</span>
+                                        </div>
+
                                         <!-- Editable text -->
-                                        <div v-else :style="{ width: `${col.width}px` }" class="flex shrink-0 items-center justify-center border-l border-(--gm-board-border) text-[13px]">
+                                        <div v-else:style="{ width: `${col.width}px` }" class="flex shrink-0 items-center justify-center border-l border-(--gm-board-border) text-[13px]">
                                             <span
                                                 class="w-full truncate px-2 text-center outline-none"
                                                 :contenteditable="canWrite"
@@ -639,18 +698,57 @@ function deletePicked() {
         <Teleport to="body">
             <template v-if="statusMenu.row">
                 <div class="fixed inset-0 z-[100]" @click="statusMenu.row = null" />
-                <div class="fixed z-[101] flex w-[260px] -translate-x-1/2 flex-col gap-2 rounded-lg bg-(--gm-board-popover) p-5 shadow-[0_8px_24px_var(--gm-board-shadow)]" :style="{ left: `${statusMenu.x}px`, top: `${statusMenu.y}px` }">
+                <div class="fixed z-[101] flex w-[260px] -translate-x-1/2 flex-col rounded-lg bg-(--gm-board-popover) shadow-[0_8px_24px_var(--gm-board-shadow)]" :style="{ left: `${statusMenu.x}px`, top: `${statusMenu.y}px` }">
                     <div class="absolute -top-1.5 left-1/2 size-3 -translate-x-1/2 rotate-45 bg-(--gm-board-popover)" />
-                    <button
-                        v-for="option in OFFERED_STATUSES"
-                        :key="option.value"
-                        type="button"
-                        class="relative min-h-8 rounded-sm px-3 py-1 text-[14px] font-medium transition hover:brightness-110"
-                        :style="statusStyle(option.value)"
-                        @click="setStatus(option.value)"
-                    >
-                        {{ option.label }}
-                    </button>
+                    <!-- Scrolls when the list is taller than the room left below the cell -->
+                    <div class="relative flex flex-col gap-2 overflow-y-auto overscroll-contain p-5" :style="{ maxHeight: `max(12rem, calc(100dvh - ${statusMenu.y}px - 1rem))` }">
+                        <template v-if="!isClosed(statusMenu.row)">
+                            <button
+                                v-for="option in limoStatuses.statuses.value"
+                                :key="option.id"
+                                type="button"
+                                class="relative min-h-8 rounded-sm px-3 py-1 text-[14px] font-medium transition hover:brightness-110"
+                                :style="colorStyle(option.color)"
+                                @click="setTableStatus(option)"
+                            >
+                                {{ option.label }}
+                            </button>
+                            <p class="mt-1 text-[11px] font-semibold uppercase tracking-wide text-(--gm-board-placeholder)">Trip</p>
+                            <button
+                                v-for="option in OFFERED_TRIP_STATUSES"
+                                :key="option.value"
+                                type="button"
+                                class="relative min-h-8 rounded-sm px-3 py-1 text-[14px] font-medium transition hover:brightness-110"
+                                :style="colorStyle(option.color)"
+                                @click="setTripStatus(option.value)"
+                            >
+                                {{ option.label }}
+                            </button>
+                        </template>
+                        <p v-else class="text-[13px] text-(--gm-board-text-muted)">
+                            This booking is {{ shownStatus(statusMenu.row).label.toLowerCase() }}. Only the waiting charge can change.
+                        </p>
+
+                        <!-- Waiting Charge: not a status. On the sheet it marks Remarks, with the hours. -->
+                        <div class="mt-1 border-t border-(--gm-board-border) pt-3">
+                            <p class="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-(--gm-board-placeholder)">Waiting charge (WC)</p>
+                            <form class="flex items-center gap-1.5" @submit.prevent="saveWaiting()">
+                                <input
+                                    v-model="waitingHours"
+                                    type="number"
+                                    min="0"
+                                    max="24"
+                                    step="0.5"
+                                    placeholder="Hours"
+                                    aria-label="Waiting hours"
+                                    class="w-20 rounded-sm bg-(--gm-board-row) px-2 py-1 text-[13px] outline-none focus:ring-2 focus:ring-(--gm-focus)"
+                                >
+                                <span class="text-[12px] text-(--gm-board-text-muted)">h</span>
+                                <button type="submit" class="ml-auto rounded-sm px-2 py-1 text-[13px] font-medium text-black" :style="{ backgroundColor: WAITING_COLOR }">Save</button>
+                                <button v-if="statusMenu.row.waiting_minutes" type="button" class="rounded-sm px-2 py-1 text-[13px] text-(--gm-board-text-muted) hover:text-white" @click="saveWaiting(true)">Clear</button>
+                            </form>
+                        </div>
+                    </div>
                 </div>
             </template>
 

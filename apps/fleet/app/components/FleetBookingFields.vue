@@ -40,7 +40,7 @@ const d = props.data
     <OpsFormField label="Client" :error="props.fieldError('client_organisation_id')">
         <USelectMenu v-model="d.client_organisation_id" :items="[{ label: 'No client (walk-in)', value: undefined }, ...props.options.clients.value]" value-key="value" class="w-full" />
     </OpsFormField>
-    <OpsFormField label="RSVN (client reservation no.)" :error="props.fieldError('client_reference')"><UInput v-model="d.client_reference" class="w-full" /></OpsFormField>
+    <OpsFormField label="RSVN (client reservation no.)" required :error="props.fieldError('client_reference')"><UInput v-model="d.client_reference" class="w-full" /></OpsFormField>
     <OpsFormField label="Pickup" required :error="props.fieldError('pickup_at')"><UInput v-model="d.pickup_at" type="datetime-local" class="w-full" /></OpsFormField>
     <OpsFormField label="Return (or by the hour)" :error="props.fieldError('return_at') ?? props.fieldError('hours')">
         <div class="flex gap-2">

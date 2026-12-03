@@ -2,11 +2,10 @@
 // One limo booking (doc 19): its details and charges, the cars and drivers on it (assign: only free drivers and
 // vehicles with no issue keeping them off the road; take off), the client's changes and the WhatsApp message it came
 // from. Actions: edit, move between the open statuses, cancel (with or without a charge), cannot provide, transfer
-// to a third party, delete (a booking no driver has worked). The status is the daily trip sheet's colour list
-// (utils/limoBoard LIMO_STATUSES). GET/PATCH/DELETE /fleet/bookings/{uuid}, POST …/cancel, …/cannot-provide, …/transfer,
+// to a third party, delete (a booking no driver has worked). The status comes from the Limo statuses table
+// (GET /fleet/limo-statuses), or the trip's own progress. GET/PATCH/DELETE /fleet/bookings/{uuid}, POST …/cancel, …/cannot-provide, …/transfer,
 // POST /fleet/assignments, …/{id}/release. Permission: fleet.limo.read / write (doc 27).
-import { LIMO_STATUSES, OFFERED_STATUSES, boardStatus, limoStatus, statusTextColor } from '~/utils/limoBoard'
-import type { BoardStatus, LimoStatus, SheetStatus } from '~/utils/limoBoard'
+import type { LimoStatus, LimoStatusOption } from '~/utils/limoBoard'
 
 interface Assignment {
     id: number
@@ -54,7 +53,9 @@ interface Booking extends Record<string, unknown> {
     sst_sen: number
     total_sen: number
     cancellation: string | null
-    sheet_status: SheetStatus | null
+    limo_status_id: number | null
+    limo_status_label: string | null
+    limo_status_color: string | null
     cancellation_charge_sen: number | null
     cancel_reason: string | null
     transferred_to_name: string | null
@@ -85,7 +86,9 @@ async function load() {
         error.value = fleetError(e, 'Unable to load the booking.')
     }
 }
+const limoStatuses = useLimoStatuses()
 onMounted(async () => {
+    limoStatuses.load().catch(() => {})
     await load()
     if (route.query.action === 'transfer') openTransfer()
     if (route.query.action === 'cancel') openCancel(route.query.charge === 'half' ? 'half_charge' : 'with_charge')
@@ -93,10 +96,7 @@ onMounted(async () => {
 
 const closed = computed(() => ['completed', 'cancelled', 'cannot_provide', 'transferred'].includes(booking.value?.status ?? ''))
 const activeAssignments = computed(() => (booking.value?.assignments ?? []).filter((a) => !['released', 'declined'].includes(a.status)))
-const chip = (status: string) => {
-    const bg = limoStatus(status)?.color ?? '#797e93'
-    return { backgroundColor: bg, color: statusTextColor(bg) }
-}
+const chip = (bg: string) => ({ backgroundColor: bg, color: statusTextColor(bg) })
 
 const fields = computed(() => {
     const b = booking.value
@@ -113,7 +113,7 @@ const fields = computed(() => {
         { label: 'Vehicle', value: `${b.vehicle_class}${b.vehicles_needed > 1 ? ` × ${b.vehicles_needed}` : ''}` },
         { label: 'Flight', value: b.flight_no },
         { label: 'Requests', value: b.requirements.map((r) => REQUIREMENTS.find((x) => x.value === r)?.label ?? r).join(', ') || null },
-        { label: 'Remarks', value: b.remarks },
+        { label: 'Remarks', value: [waitingText(b.waiting_minutes), b.remarks].filter(Boolean).join(' · ') || null },
         { label: 'Source', value: statusLabel(b.source) },
         { label: 'Keyed by', value: b.created_by_name },
     ]
@@ -128,23 +128,25 @@ const charges = computed(() => {
 })
 
 // ---------------------------------------------------------------- status and edits
-const shown = computed<BoardStatus | null>(() => (booking.value ? boardStatus({ ...booking.value, status: booking.value.status as LimoStatus }) : null))
-async function setStatus(value: BoardStatus) {
-    const option = LIMO_STATUSES.find((o) => o.value === value)
+const shown = computed(() => (booking.value ? shownStatus(booking.value) : null))
+async function setStatus(body: Record<string, unknown>, label: string) {
     try {
-        await api.patch(`/fleet/bookings/${uuid.value}`, option?.sheet ? { sheet_status: value } : { status: value })
-        toast.add({ title: `Status: ${option?.label ?? value}`, color: 'success' })
+        await api.patch(`/fleet/bookings/${uuid.value}`, body)
+        toast.add({ title: `Status: ${label}`, color: 'success' })
         await load()
     } catch (e) {
         toast.add({ title: fleetError(e), color: 'error' })
     }
 }
-// The closing colours have their own buttons (Transfer, Cannot provide, Cancel); assigned comes from Assign.
-// A closed booking can still be marked Waiting Charge or Cancel Charge.
-const CLOSING: BoardStatus[] = ['transfer', 'cannot_provide', 'cancel_no_charge', 'cancel_charge', 'cancel_with_charge', 'assigned']
-const statusItems = computed(() => OFFERED_STATUSES
-    .filter((s) => s.value !== shown.value && (closed.value ? s.value === 'waiting_charge' : !CLOSING.includes(s.value)))
-    .map((s) => ({ label: s.label, onSelect: () => setStatus(s.value) })))
+// The closing statuses have their own buttons (Transfer, Cannot provide, Cancel); assigned comes from Assign.
+const statusItems = computed(() => [
+    limoStatuses.statuses.value
+        .filter((s: LimoStatusOption) => (s.action === 'none' || s.action === 'standby') && s.id !== booking.value?.limo_status_id)
+        .map((s: LimoStatusOption) => ({ label: s.label, onSelect: () => setStatus({ limo_status_id: s.id }, s.label) })),
+    OFFERED_TRIP_STATUSES
+        .filter((t) => t.value !== 'assigned' && !(t.value === booking.value?.status && !booking.value?.limo_status_id))
+        .map((t) => ({ label: t.label, onSelect: () => setStatus({ status: t.value as LimoStatus }, t.label) })),
+])
 
 const deleting = ref(false)
 async function removeBooking() {
@@ -287,7 +289,8 @@ const changeLabel = (k: string) => k.replace(/_/g, ' ')
         <template #actions>
             <UAlert v-if="error" class="w-full" color="error" variant="soft" icon="i-bx-alert-circle" :title="error" />
             <template v-if="booking">
-                <span class="rounded-md px-3 py-1.5 text-sm font-medium" :style="chip(shown ?? booking.status)">{{ limoStatus(shown)?.label ?? booking.status }}</span>
+                <span v-if="shown" class="rounded-md px-3 py-1.5 text-sm font-medium" :style="chip(shown.color)">{{ shown.label }}</span>
+                <span v-if="booking.waiting_minutes" class="rounded-md px-3 py-1.5 text-sm font-medium" :style="chip(WAITING_COLOR)" title="Waiting charge">{{ waitingText(booking.waiting_minutes) }}</span>
                 <template v-if="canWrite && !closed">
                     <UButton label="Edit" icon="i-bx-edit" color="success" variant="soft" @click="openEdit" />
                     <UButton label="Assign" icon="i-bx-user-plus" color="primary" variant="soft" @click="openAssign" />
@@ -295,10 +298,10 @@ const changeLabel = (k: string) => k.replace(/_/g, ' ')
                     <UButton label="Transfer" icon="i-bx-share" color="neutral" variant="outline" @click="openTransfer" />
                     <UButton label="Cannot provide" icon="i-bx-block" color="warning" variant="soft" @click="cannotProvide" />
                     <UButton label="Cancel" icon="i-bx-x" color="error" variant="soft" @click="openCancel()" />
+                    <UButton label="Charges" icon="i-bx-receipt" color="neutral" variant="outline" @click="openExtra" />
                 </template>
                 <template v-if="canWrite && closed">
                     <UButton label="Charges" icon="i-bx-receipt" color="neutral" variant="outline" @click="openExtra" />
-                    <UDropdownMenu :items="statusItems"><UButton label="Mark" icon="i-bx-purchase-tag" color="neutral" variant="outline" trailing-icon="i-bx-chevron-down" /></UDropdownMenu>
                 </template>
                 <UButton v-if="canWrite" label="Delete" icon="i-bx-trash" color="error" variant="ghost" @click="deleting = true" />
                 <UButton label="Back to the board" icon="i-bx-arrow-left-stroke" color="neutral" variant="ghost" to="/limo" />
@@ -415,7 +418,7 @@ const changeLabel = (k: string) => k.replace(/_/g, ' ')
     </OpsFormModal>
 
     <OpsFormModal v-model:open="extra.open" title="Charges After the Job" :saving="extra.saving" :error="extra.error" submit-label="Save Charges" @submit="saveExtra">
-        <OpsFormField label="Waiting (minutes)" :error="extraError('waiting_minutes')"><UInput v-model="extra.data.waiting_minutes" type="number" min="0" class="w-full" /></OpsFormField>
+        <OpsFormField label="Waiting charge, WC (minutes)" :error="extraError('waiting_minutes')"><UInput v-model="extra.data.waiting_minutes" type="number" min="0" class="w-full" /></OpsFormField>
         <OpsFormField label="Waiting charge (RM)" :error="extraError('waiting_charge_sen')"><UInput v-model="extra.data.waiting_rm" type="number" min="0" step="0.01" class="w-full" /></OpsFormField>
         <OpsFormField label="Extra charge (RM)" :error="extraError('extra_charge_sen')"><UInput v-model="extra.data.extra_rm" type="number" min="0" step="0.01" class="w-full" /></OpsFormField>
         <OpsFormField label="Toll (RM)" :error="extraError('toll_sen')"><UInput v-model="extra.data.toll_rm" type="number" min="0" step="0.01" class="w-full" /></OpsFormField>

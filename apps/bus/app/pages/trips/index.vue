@@ -7,9 +7,11 @@ import type { OpsListFilter } from '~/types/list'
 // Every trip is listed, disabled ones too, with its status: "Disabled" is a cancelled trip or one still to run with its
 // sale closed (API `display_status`). A parent trip with sub trips shows "N zones" (green: none disabled, yellow: some,
 // red: all) and its ID arrow opens the legs underneath, each with its own status (API `legs`).
-// The status is v2's dropdown (On Time, Disabled, Delayed, Boarding, Departing) for staff with bus.trips.write:
-// PATCH …/bus/trips/{uuid}/status. A trip that left or was cancelled only shows its status.
-// Filter: Future Only (default Yes), Trips (default parent trips only), System Provider, Date, Operator, Zone, Status.
+// Rows and status badges are colour coded by status (legend above the table). The status is read only: it comes from
+// the operator through its system provider, so staff cannot change it here (user, 3 Dec 2026).
+// "Future only" is a switch beside Filter (default on): on = the next 48 hours, off = the last 48 hours (the API pulls
+// 48 hours at most, user 3 Dec 2026); a Date filter shows that day instead. Filter: Trips (default parent trips only), System Provider,
+// Date, Operator, Zone, Status.
 // GET /api/ops/w/{workspace}/bus/trips (ttklia-api). Permission: bus.trips.read (doc 27). Times in Malaysia time.
 useHead({ title: 'Trips' })
 
@@ -37,14 +39,7 @@ interface Row extends Record<string, unknown> {
 
 const { resolveTo } = useOpsShell()
 const options = useBusOptions()
-const api = useApi()
-const toast = useToast()
-const { slug } = useWorkspace()
-const { can } = useMe()
-const canWrite = computed(() => can('bus.trips.write'))
-
 const statusOf = (r: Row) => r.display_status ?? r.status
-const CLOSED = ['departed', 'cleared', 'cancelled']
 
 const opened = ref(new Set<number>())
 function toggle(id: number) {
@@ -61,39 +56,18 @@ function zonesColor(r: Row): 'error' | 'warning' | 'success' {
     return legs.length && off === legs.length ? 'error' : off > 0 ? 'warning' : 'success'
 }
 
-const saving = ref<string | null>(null)
-async function changeStatus(row: Row, status: string) {
-    if (status === statusOf(row)) return
-    saving.value = row.uuid
-    try {
-        await api.patch(api.workspacePath(slug.value ?? '', `/bus/trips/${row.uuid}/status`), { status })
-        toast.add({ title: `Trip ${row.id} is now ${tripStatusLabels[status] ?? status}`, color: 'success' })
-        await list.load(list.pagination.value?.current_page ?? 1)
-    } catch (e) {
-        const p = toProblem(e)
-        toast.add({ title: 'Failed to update status.', description: p?.detail ?? p?.title, color: 'error' })
-    } finally {
-        saving.value = null
-    }
+// Colour coding: the row takes a tint of its status colour (tripStatusColor), the badge the full colour.
+const ROW_TINT: Record<string, string> = {
+    success: 'bg-success/5', warning: 'bg-warning/15', info: 'bg-info/10', error: 'bg-error/10', neutral: 'bg-elevated',
 }
+const LEGEND = [
+    { label: 'On Time', status: 'scheduled' }, { label: 'Delayed', status: 'delayed' }, { label: 'Boarding / Departing', status: 'boarding' },
+    { label: 'Departed', status: 'departed' }, { label: 'Disabled', status: 'disabled' },
+]
 
 function statusCell(r: Row) {
     const s = statusOf(r)
-    if (canWrite.value && !CLOSED.includes(r.status)) {
-        const known = tripStatusChoices.some((c) => c.value === s)
-        return h(resolveComponent('USelect'), {
-            modelValue: s,
-            items: known ? tripStatusChoices : [...tripStatusChoices, { label: tripStatusLabels[s] ?? s, value: s, disabled: true }],
-            size: 'xs',
-            color: tripStatusColor(s),
-            variant: 'soft',
-            loading: saving.value === r.uuid,
-            disabled: saving.value === r.uuid,
-            class: 'w-32',
-            'onUpdate:modelValue': (v: string) => changeStatus(r, v),
-        })
-    }
-    return h(resolveComponent('UBadge'), { label: tripStatusLabels[s] ?? s, variant: 'soft', color: tripStatusColor(s) })
+    return h(resolveComponent('UBadge'), { label: tripStatusLabels[s] ?? s, variant: 'solid', color: tripStatusColor(s), class: 'min-w-20 justify-center' })
 }
 
 const columns: TableColumn<Row>[] = [
@@ -138,7 +112,6 @@ const columns: TableColumn<Row>[] = [
 ]
 
 const filters = computed<OpsListFilter[]>(() => [
-    { key: 'future', label: 'Future Only', items: [{ label: 'Yes', value: '1' }, { label: 'No', value: '0' }], emptyLabel: 'Yes' },
     { key: 'parent_only', label: 'Trips', items: [{ label: 'Show Parent Trips Only', value: '1' }, { label: 'All', value: '0' }], emptyLabel: 'Show Parent Trips Only' },
     { key: 'system_provider_id', label: 'System Provider', items: options.systemProviders.value },
     { key: 'date', label: 'Date', type: 'date' },
@@ -149,18 +122,23 @@ const filters = computed<OpsListFilter[]>(() => [
 const filterValues = ref<Record<string, string | undefined>>({})
 
 const search = ref('')
+const futureOnly = ref(true)
 const list = useApiList<Row>({
     search,
     path: '/bus/trips',
     workspaceScoped: true,
     // v2 defaults: future trips only, parent trips only.
-    query: () => ({ direction: 'departure', future: '1', parent_only: '1', ...chosen(filterValues.value) }),
+    query: () => ({ direction: 'departure', parent_only: '1', ...chosen(filterValues.value), future: futureOnly.value ? '1' : '0' }),
 })
 
 // The table's rows: each parent, then (when opened) its legs (v2: the parent's own zone, then the sub trips).
 const tableRows = computed<Row[]>(() => list.rows.value.flatMap((r) =>
     opened.value.has(r.id) && r.legs?.length ? [r, ...r.legs.map((l) => ({ ...l, _leg: true, _parentId: r.id }))] : [r]))
-const tableMeta = { class: { tr: (row: { original: Row }) => (row.original._leg ? 'bg-gray-100 dark:bg-white/5' : '') } }
+const tableMeta = { class: { tr: (row: { original: Row }) => ROW_TINT[tripStatusColor(statusOf(row.original))] ?? '' } }
+watch(futureOnly, () => {
+    opened.value = new Set()
+    list.load()
+})
 
 onMounted(() => {
     list.load()
@@ -182,7 +160,15 @@ onMounted(() => {
         @filter="opened = new Set(); list.load()"
         @page="opened = new Set(); list.load($event)"
     >
+        <template #actions>
+            <USwitch v-model="futureOnly" label="Future only" :description="filterValues.date ? undefined : futureOnly ? 'Next 48 hours' : 'Last 48 hours'" />
+        </template>
         <template #table>
+            <div class="flex flex-wrap items-center gap-2 px-5 py-3 text-xs text-muted">
+                <span>Status:</span>
+                <UBadge v-for="l in LEGEND" :key="l.status" :label="l.label" :color="tripStatusColor(l.status)" variant="solid" size="sm" />
+                <span class="ml-auto">Set by the operator's system provider</span>
+            </div>
             <UTable :data="tableRows" :columns="columns" :loading="list.pending.value" :meta="tableMeta" empty="There are no trips found." />
         </template>
     </OpsListPage>

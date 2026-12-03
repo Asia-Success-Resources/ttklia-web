@@ -211,6 +211,12 @@ export default defineAppConfig({
                         "permission": "fleet.settings_notifications.read"
                         },
                         {
+                        "label": "Limo statuses",
+                        "to": "/limo/statuses",
+                        "icon": "i-bx-palette",
+                        "permission": "fleet.settings.read"
+                        },
+                        {
                         "label": "Driver commission",
                         "to": "/driver-commissions",
                         "icon": "i-bx-coins",

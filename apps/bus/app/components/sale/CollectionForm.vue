@@ -8,7 +8,8 @@ import type { SaleSeat } from './SeatMap.vue'
 //   seat and customer. No Location, no trips.
 // - Override on (the toggle appears once date, operator and reference are filled in): Location appears and the operator's trips
 //   that day load as soon as date, operator and location are set (grouped by operator); pick a trip, then
-//   one seat on the plan, or with no trip picked type Trip No, Seat No and Time (v2 storeOverrideCollection).
+//   one seat on the plan, or with no trip picked type Trip No, Seat No and Time, all three required (user, 3 Dec
+//   2026: an override with no trip no. is no use) (v2 storeOverrideCollection).
 // The collection is paid by card when it is confirmed (v2 saveCollection): POST /orders, type collection.
 const emit = defineEmits<{ created: [] }>()
 
@@ -87,7 +88,7 @@ const destination = computed(() => fetched.value?.trip?.destination ?? location.
 
 const canConfirm = computed(() => {
     if (!operator.value || !reference.value.trim()) return false
-    if (override.value && !tripId.value) return !!manualSeatNo.value.trim() && !!manualTime.value && !!location.value
+    if (override.value && !tripId.value) return !!manualTripNo.value.trim() && !!manualSeatNo.value.trim() && !!manualTime.value && !!location.value
     if (manual.value) return !!tripId.value && selectedSeats.value.length === 1
     return !!fetched.value?.trip && !!fetched.value.seat_no
 })
@@ -178,7 +179,7 @@ async function createCollection() {
             seat_no: fetched.value?.seat_no ?? (manualTrip ? manualSeatNo.value.trim() : selectedSeats.value[0]),
             contact_name: fetched.value?.customer_name ?? undefined,
             ...(manualTrip
-                ? { override: true, trip_no: manualTripNo.value || undefined, time: manualTime.value, date: date.value, zone_id: location.value?.id }
+                ? { override: true, trip_no: manualTripNo.value.trim(), time: manualTime.value, date: date.value, zone_id: location.value?.id }
                 : { trip_uuid: fetched.value?.trip?.uuid ?? tripId.value }),
         })
         // As v2: the collection is paid when it is made, so its boarding pass prints straight away (browser print
@@ -249,7 +250,7 @@ async function createCollection() {
 
                     <div v-if="override && !tripId" class="mt-6 border-t border-(--ops-border) pt-6">
                         <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                            <UFormField label="Trip No">
+                            <UFormField label="Trip No" required>
                                 <UInput v-model="manualTripNo" placeholder="Enter trip number" size="lg" class="w-full" />
                             </UFormField>
                             <UFormField label="Seat No (1 Seat)" required>

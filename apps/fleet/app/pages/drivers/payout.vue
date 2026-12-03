@@ -4,7 +4,6 @@
 // lists each trip: time, booking / trip no., RSVN, from → to, the car that day (for reference), job status,
 // commission and the limo waiting pay (fleet settings: RM 8 once the wait reaches 30 min). Export CSV per driver.
 // GET /fleet/driver-payouts?from&to, …/{driverId}?from&to. Permission: fleet.reports_drivers.read (doc 27).
-import { limoStatus } from '~/utils/limoBoard'
 
 useHead({ title: 'Driver payout' })
 
@@ -20,7 +19,7 @@ interface Trip {
     to: string | null
     vehicle_plate: string | null
     job_status: string
-    sheet_status: string | null
+    limo_status_label: string | null
     waiting_minutes: number | null
     commission_sen: number
     commission_source: 'keyed' | 'rule' | 'none'
@@ -177,7 +176,7 @@ function exportCsv() {
                                     <td class="px-3 py-2 text-gray-500">{{ t.vehicle_plate ?? '-' }}</td>
                                     <td class="px-3 py-2">
                                         <span class="capitalize">{{ t.job_status.replace(/_/g, ' ') }}</span>
-                                        <p v-if="t.sheet_status" class="text-xs text-gray-500">{{ limoStatus(t.sheet_status)?.label ?? t.sheet_status }}</p>
+                                        <p v-if="t.limo_status_label" class="text-xs text-gray-500">{{ t.limo_status_label }}</p>
                                     </td>
                                     <td class="px-3 py-2 text-right tabular-nums" :title="sourceNote[t.commission_source]">
                                         {{ money(t.commission_sen) }}<span v-if="t.commission_source === 'none'" class="ml-1 text-warning">!</span>
