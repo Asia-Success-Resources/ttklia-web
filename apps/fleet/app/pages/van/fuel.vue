@@ -31,6 +31,7 @@ const api = useFleetApi()
 const toast = useToast()
 const { can } = useMe()
 const canWrite = computed(() => can('fleet.van_fuel.write'))
+const del = useDeleteAction()
 
 const search = ref('')
 const date = ref(todayYmd())
@@ -76,7 +77,10 @@ const columns: TableColumn<Row>[] = [
     { accessorKey: 'fuel_cost_sen', header: 'Fuel cost', cell: ({ row }) => formatSen(row.original.fuel_cost_sen) },
     { accessorKey: 'fuel_limit_sen', header: 'Card limit', cell: ({ row }) => h('span', { class: 'font-semibold' }, formatSen(row.original.fuel_limit_sen)) },
     { accessorKey: 'toll_sen', header: 'Toll', cell: ({ row }) => formatSen(row.original.toll_sen) },
-    actionsColumn<Row>((row) => (canWrite.value ? [{ label: 'Change distances', icon: 'i-bx-edit', onSelect: () => open(null, row) }] : [])),
+    actionsColumn<Row>((row) => (canWrite.value ? [
+        { label: 'Change distances', icon: 'i-bx-edit', onSelect: () => open(null, row) },
+        { label: 'Delete', icon: 'i-bx-trash', color: 'error' as const, onSelect: () => del.ask({ title: 'Delete this fuel cost', message: 'The trip goes back to the list of trips with no fuel cost.', done: 'Fuel cost deleted', run: async () => { await api.del(`/fleet/van-trip-costs/${row.id}`); await Promise.all([list.load(), trips.load()]) } }) },
+    ] : [])),
 ]
 </script>
 
@@ -113,5 +117,6 @@ const columns: TableColumn<Row>[] = [
             <OpsFormField label="Drop-off → base (km, empty: same)" :error="fieldError('dropoff_to_base_km')"><UInput v-model="form.data.dropoff_to_base_km" type="number" min="0" step="0.1" class="w-full" /></OpsFormField>
             <p class="text-xs text-gray-500 sm:col-span-2">{{ fieldError('van_trip_id') }}</p>
         </OpsFormModal>
+        <OpsDeleteModal :action="del" />
     </div>
 </template>

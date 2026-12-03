@@ -68,6 +68,22 @@ async function saveDoc() {
     }
 }
 const today = todayYmd()
+
+// Delete: a vehicle that has done jobs is retired instead (its trips keep pointing at it); the API says which.
+const del = useDeleteAction()
+function askDelete() {
+    const v = vehicle.value
+    if (!v) return
+    del.ask({
+        title: `Delete ${v.plate_no}`,
+        message: 'A vehicle that has never done a job is deleted. One that has done jobs is set to Retired instead, so its trips keep their car.',
+        run: async () => {
+            const res = await api.del<{ data: { result: string } }>(`/vehicles/${v.id}`)
+            del.state.done = res.data.result === 'retired' ? `${v.plate_no} retired (it has done jobs)` : `${v.plate_no} deleted`
+            await navigateTo('/vehicles')
+        },
+    })
+}
 </script>
 
 <template>
@@ -75,6 +91,7 @@ const today = todayYmd()
         <template #actions>
             <UAlert v-if="error" class="w-full" color="error" variant="soft" :title="error" />
             <UButton label="Report issue" icon="i-bx-spanner" color="warning" variant="soft" :to="`/vehicles/issues?vehicle=${id}`" />
+            <UButton v-if="canWrite && vehicle" label="Delete" icon="i-bx-trash" color="error" variant="ghost" @click="askDelete" />
             <UButton label="Back" icon="i-bx-arrow-left-stroke" color="neutral" variant="ghost" to="/vehicles" />
         </template>
         <template #body>
@@ -118,6 +135,7 @@ const today = todayYmd()
             </div>
         </template>
     </OpsDetailPage>
+    <OpsDeleteModal :action="del" />
 
     <OpsFormModal v-model:open="form.open" :title="form.data.id ? 'Renew Document' : 'Add Document'" :saving="form.saving" :error="form.error" submit-label="Save" @submit="saveDoc">
         <OpsFormField label="Document" required :error="fieldError('type')"><USelect v-model="form.data.type" :items="DOC_TYPES" :disabled="!!form.data.id" class="w-full" /></OpsFormField>

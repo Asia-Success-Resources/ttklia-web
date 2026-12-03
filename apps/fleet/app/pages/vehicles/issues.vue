@@ -25,6 +25,7 @@ const api = useFleetApi()
 const toast = useToast()
 const { can } = useMe()
 const canWrite = computed(() => can('fleet.vehicles_issues.write'))
+const del = useDeleteAction()
 const options = useFleetOptions()
 
 const search = ref('')
@@ -72,9 +73,9 @@ const columns: TableColumn<Row>[] = [
     { accessorKey: 'blocks_use', header: 'Off the road', cell: ({ row }) => (row.original.blocks_use ? h('span', { class: 'font-medium text-error' }, 'Yes') : 'No') },
     { accessorKey: 'reported_by_name', header: 'Reported by' },
     { accessorKey: 'status', header: 'Status' },
-    actionsColumn<Row>((row) => (canWrite.value && row.status === 'open' ? [
-        { label: 'Edit', icon: 'i-bx-edit', onSelect: () => open(row) },
-        { label: 'Fixed', icon: 'i-bx-check', onSelect: () => fix(row) },
+    actionsColumn<Row>((row) => (canWrite.value ? [
+        ...(row.status === 'open' ? [{ label: 'Edit', icon: 'i-bx-edit', onSelect: () => open(row) }, { label: 'Fixed', icon: 'i-bx-check', onSelect: () => fix(row) }] : []),
+        { label: 'Delete', icon: 'i-bx-trash', color: 'error' as const, onSelect: () => del.ask({ title: `Delete issue on ${row.plate_no}`, message: 'For an issue reported by mistake. A real issue that is fixed should be marked Fixed instead.', done: 'Issue deleted', run: async () => { await api.del(`/fleet/vehicle-issues/${row.id}`); await list.load() } }) },
     ] : [])),
 ]
 </script>
@@ -106,4 +107,5 @@ const columns: TableColumn<Row>[] = [
             <OpsStatusToggle v-model="form.data.blocks_use" active-label="Not to be assigned until fixed" inactive-label="Can still be used" />
         </OpsFormField>
     </OpsFormModal>
+    <OpsDeleteModal :action="del" />
 </template>

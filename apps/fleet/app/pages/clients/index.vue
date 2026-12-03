@@ -30,6 +30,13 @@ const list = useApiList<Row>({ search, path: '/clients', workspaceScoped: true, 
 onMounted(() => list.load())
 watch(type, () => list.load())
 const reload = () => list.load(list.pagination.value?.current_page ?? 1)
+const del = useDeleteAction()
+const askDelete = (row: Row) => del.ask({
+    title: `Delete ${row.name}`,
+    message: 'Only for a client added by mistake. A client with bookings, routes or accounts can\'t be deleted: set it suspended instead.',
+    done: `${row.name} deleted`,
+    run: async () => { await api.del(`/clients/${row.id}`); await reload() },
+})
 
 const editing = ref<Row | null>(null)
 const { form, fieldError, show, submit } = useFormModal(() => ({ type: 'corporate_client', name: '', ssm_no: '', tin: '', contact_email: '', contact_phone: '', credit_rm: '', status: 'active' }))
@@ -59,6 +66,7 @@ const columns: TableColumn<Row>[] = [
     actionsColumn<Row>((row) => [
         ...(row.type === 'corporate_client' ? [{ label: 'Statement', icon: 'i-bx-file-detail', onSelect: () => navigateTo(`/clients/${row.id}/statement`) }] : []),
         ...(canWrite.value ? [{ label: 'Edit', icon: 'i-bx-edit', onSelect: () => open(row) }] : []),
+        ...(canWrite.value ? [{ label: 'Delete', icon: 'i-bx-trash', color: 'error' as const, onSelect: () => askDelete(row) }] : []),
     ]),
 ]
 </script>
@@ -81,4 +89,5 @@ const columns: TableColumn<Row>[] = [
         <OpsFormField label="Credit limit (RM)" :error="fieldError('credit_limit_sen')"><UInput v-model="form.data.credit_rm" type="number" min="0" step="0.01" class="w-full" /></OpsFormField>
         <OpsFormField label="Status" :error="fieldError('status')"><USelect v-model="form.data.status" :items="[{ label: 'Active', value: 'active' }, { label: 'Suspended', value: 'suspended' }]" class="w-full" /></OpsFormField>
     </OpsFormModal>
+    <OpsDeleteModal :action="del" />
 </template>
