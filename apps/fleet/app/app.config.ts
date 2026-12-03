@@ -205,6 +205,12 @@ export default defineAppConfig({
                         "permission": "fleet.settings_notifications.read"
                         },
                         {
+                        "label": "Driver commission",
+                        "to": "/driver-commissions",
+                        "icon": "i-bx-coins",
+                        "permission": "fleet.settings.read"
+                        },
+                        {
                         "label": "Settings",
                         "to": "/settings",
                         "icon": "i-bx-cog",

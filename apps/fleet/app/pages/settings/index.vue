@@ -14,6 +14,8 @@ interface Settings {
     van_booking_expiry_minutes: number
     van_advance_trip_days: number
     charter_sst_percent: number
+    waiting_charge_per_hour_rm: number
+    waiting_commission_per_hour_rm: number
     gmh_holding_area: Point[] | null
     teeko_genting_area: Point[] | null
 }
@@ -43,6 +45,8 @@ const form = reactive<Settings>({
     van_booking_expiry_minutes: 15,
     van_advance_trip_days: 1,
     charter_sst_percent: 0,
+    waiting_charge_per_hour_rm: 80,
+    waiting_commission_per_hour_rm: 6,
     gmh_holding_area: null,
     teeko_genting_area: null,
 })
@@ -76,6 +80,8 @@ async function save() {
             van_booking_expiry_minutes: Number(form.van_booking_expiry_minutes),
             van_advance_trip_days: Number(form.van_advance_trip_days),
             charter_sst_percent: Number(form.charter_sst_percent),
+            waiting_charge_per_hour_rm: Number(form.waiting_charge_per_hour_rm),
+            waiting_commission_per_hour_rm: Number(form.waiting_commission_per_hour_rm),
             gmh_holding_area: form.gmh_holding_area?.length ? form.gmh_holding_area : null,
             teeko_genting_area: form.teeko_genting_area?.length ? form.teeko_genting_area : null,
         })
@@ -109,6 +115,7 @@ const err = (k: string) => errors.value[k]?.[0] ?? Object.entries(errors.value).
                 <UCard>
                     <template #header><h5 class="font-semibold">Booking</h5></template>
                     <USwitch v-model="form.commission_includes_toll" label="Driver commission includes toll fare" description="When on, the toll fare is included in the driver commission calculation." />
+                    <p class="mt-3 text-sm text-gray-500">The commission per zone, vehicle and charter is on <NuxtLink to="/driver-commissions" class="underline">Driver commission</NuxtLink>.</p>
                 </UCard>
 
                 <UCard>
@@ -155,6 +162,18 @@ const err = (k: string) => errors.value[k]?.[0] ?? Object.entries(errors.value).
                 </UCard>
 
                 <UCard>
+                    <template #header><h5 class="font-semibold">Waiting Time</h5></template>
+                    <div class="grid gap-5 md:grid-cols-4">
+                        <UFormField label="Waiting charge per hour (RM)" :error="err('waiting_charge_per_hour_rm')" help="Charged to the client for each hour of waiting.">
+                            <UInput v-model="form.waiting_charge_per_hour_rm" type="number" min="0" step="0.01" class="w-full" />
+                        </UFormField>
+                        <UFormField label="Driver waiting commission per hour (RM)" :error="err('waiting_commission_per_hour_rm')" help="Added to the driver commission for each hour of waiting.">
+                            <UInput v-model="form.waiting_commission_per_hour_rm" type="number" min="0" step="0.01" class="w-full" />
+                        </UFormField>
+                    </div>
+                </UCard>
+
+                <UCard>
                     <template #header><h5 class="font-semibold">Genting (GMH) Driver Holding Area</h5></template>
                     <p class="mb-3 text-sm text-gray-500">Drivers inside this area are in the GMH queue zone.</p>
                     <FleetAreaMap v-if="!loading" v-model="form.gmh_holding_area" color="#dc2626" />
@@ -182,7 +201,7 @@ const err = (k: string) => errors.value[k]?.[0] ?? Object.entries(errors.value).
                     <span class="text-gray-500">
                         Dispatch {{ h.dispatch_enabled ? 'on' : 'off' }} · Toll in commission {{ h.commission_includes_toll ? 'yes' : 'no' }} ·
                         Penalty RM {{ h.van_penalty_fee_rm.toFixed(2) }} after {{ h.van_penalty_minutes }} min · Expiry {{ h.van_booking_expiry_minutes }} min ·
-                        Trips {{ h.van_advance_trip_days }} day(s) ahead · Charter SST {{ h.charter_sst_percent }}%
+                        Trips {{ h.van_advance_trip_days }} day(s) ahead · Charter SST {{ h.charter_sst_percent }}% · Waiting RM {{ h.waiting_charge_per_hour_rm.toFixed(2) }}/h, driver RM {{ h.waiting_commission_per_hour_rm.toFixed(2) }}/h
                     </span>
                 </li>
             </ul>

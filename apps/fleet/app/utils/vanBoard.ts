@@ -101,13 +101,13 @@ export type VanColumnKey =
 export const VAN_COLUMNS: { key: VanColumnKey; label: string; width: number; type: VanColumnType; group?: string; info?: boolean }[] = [
     { key: 'status', label: 'Status', width: 220, type: 'status', info: true },
     { key: 'customers', label: 'Customer', width: 220, type: 'readonly' },
+    { key: 'pickupPoint', label: 'Pick Up Point', width: 240, type: 'readonly' },
     { key: 'hpNo', label: 'Driver Phone', width: 160, type: 'readonly' },
     { key: 'driverName', label: 'Driver Name', width: 200, type: 'picker' },
     { key: 'vehicleNumber', label: 'Vehicle Number', width: 160, type: 'readonly' },
     { key: 'pickupTime', label: 'Pick Up', width: 140, type: 'time', group: 'Time' },
     { key: 'returnTime', label: 'Return', width: 140, type: 'time', group: 'Time' },
     { key: 'route', label: 'Route', width: 160, type: 'picker' },
-    { key: 'pickupPoint', label: 'Pick Up Point', width: 240, type: 'readonly' },
     { key: 'remarks', label: 'Remarks', width: 240, type: 'text' },
     { key: 'pax', label: 'Pax', width: 90, type: 'number' },
 ]

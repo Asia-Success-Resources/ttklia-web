@@ -18,3 +18,10 @@
     --color-brand-900: #262e89;
     --color-brand-950: #161950;
 }
+
+/* Dropdown lists, menus and popovers (Nuxt UI / Reka) open in their own layer at the end of <body>, with no z-index of
+   their own. The popup forms (OpsFormModal) and the board pickers sit at z-index 100-101, so a list opened inside one
+   rendered behind it and looked empty. Keep floating content above them. */
+[data-reka-popper-content-wrapper] {
+    z-index: 200 !important;
+}
