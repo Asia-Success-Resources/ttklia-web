@@ -9,6 +9,9 @@ export interface LimoRow {
     /** Genting's reservation number (RSVN); the board's name column. */
     client_reference: string | null
     status: LimoStatus
+    /** The daily trip sheet colour; null = shown by `status` (boardStatus). */
+    sheet_status: SheetStatus | null
+    cancellation?: string | null
     /** RFC 3339 UTC (doc 04); shown in Asia/Kuala_Lumpur. */
     pickup_at: string
     from_text: string
@@ -38,23 +41,50 @@ export type LimoStatus =
     | 'pending_reservation' | 'on_hold' | 'confirmed' | 'assigned' | 'standby'
     | 'in_progress' | 'completed' | 'cancelled' | 'cannot_provide' | 'transferred'
 
+/** The daily trip sheet's colour legend (DAILY TRIP SYSTEM, A1:A11 of each day; user, 3 Dec 2026). */
+export type SheetStatus =
+    | 'pending_rsvn' | 'rsvn_urgent' | 'booking_ram' | 'key_in_idb' | 'standby' | 'transfer'
+    | 'cannot_provide' | 'waiting_charge' | 'cancel_no_charge' | 'cancel_with_charge' | 'cancel_charge'
+
+/** What a row shows: a sheet colour, or (no sheet colour) the trip's own progress. */
+export type BoardStatus = SheetStatus | 'confirmed' | 'assigned' | 'in_progress' | 'completed' | 'on_hold'
+
 /**
- * `fleet_bookings.status`, in the order the picker shows them, with fleet-management's board colours
- * (the same values as the `--gm-group-*` and `--gm-status-*` palette in layers/base theme.css).
- * TODO(pending: ops): fleet-management let ops set each status colour; these are a starting set.
+ * The status picker: the sheet's labels with the sheet's own colours, then the trip's progress. `status` is the
+ * booking status each one sets (null = a colour only, the status stays). The closing ones (transfer, cannot
+ * provide, cancellations) go through their own actions (reason, charge, who takes the job).
  */
-export const LIMO_STATUSES: { value: LimoStatus; label: string; color: string }[] = [
-    { value: 'pending_reservation', label: 'Pending RSVN', color: '#fdab3d' },
-    { value: 'on_hold', label: 'On hold', color: '#784bd1' },
-    { value: 'confirmed', label: 'Confirmed', color: '#579bfc' },
-    { value: 'assigned', label: 'Assigned', color: '#66ccff' },
-    { value: 'standby', label: 'Standby', color: '#ff642e' },
-    { value: 'in_progress', label: 'In progress', color: '#0073ea' },
-    { value: 'completed', label: 'Completed', color: '#00c875' },
-    { value: 'cancelled', label: 'Cancelled', color: '#e2445c' },
-    { value: 'cannot_provide', label: 'Cannot provide', color: '#797e93' },
-    { value: 'transferred', label: 'Transferred', color: '#037f4c' },
+export const LIMO_STATUSES: { value: BoardStatus; label: string; color: string; sheet: boolean; offered?: boolean }[] = [
+    { value: 'pending_rsvn', label: 'Pending RSVN', color: '#4a86e8', sheet: true },
+    { value: 'rsvn_urgent', label: 'RSVN Required Urgent!!', color: '#6aa84f', sheet: true },
+    { value: 'key_in_idb', label: 'Sudah Key In IDB', color: '#e13d81', sheet: true },
+    { value: 'booking_ram', label: 'Booking RAM', color: '#9900ff', sheet: true },
+    { value: 'standby', label: 'Standby', color: '#ff9900', sheet: true },
+    { value: 'confirmed', label: 'Confirmed', color: '#579bfc', sheet: false },
+    { value: 'assigned', label: 'Assigned', color: '#66ccff', sheet: false },
+    { value: 'in_progress', label: 'In progress', color: '#0073ea', sheet: false },
+    { value: 'completed', label: 'Completed', color: '#00c875', sheet: false },
+    { value: 'waiting_charge', label: 'Waiting Charge', color: '#ffff00', sheet: true },
+    { value: 'transfer', label: 'Transfer', color: '#93c47d', sheet: true },
+    { value: 'cannot_provide', label: 'Cannot Provide', color: '#ff00ff', sheet: true },
+    { value: 'cancel_no_charge', label: 'Cancelation No Charge', color: '#ff0000', sheet: true },
+    { value: 'cancel_with_charge', label: 'Cancelation With Charge', color: '#00ff00', sheet: true },
+    { value: 'cancel_charge', label: 'Cancel Charge', color: '#00ffff', sheet: true },
+    // Older bookings only; not offered.
+    { value: 'on_hold', label: 'On hold', color: '#784bd1', sheet: false, offered: false },
 ]
+export const OFFERED_STATUSES = LIMO_STATUSES.filter((s) => s.offered !== false)
+
+/** The status a booking shows: its sheet colour, else one matching its status. */
+export function boardStatus(row: { status: LimoStatus; sheet_status?: SheetStatus | null; cancellation?: string | null }): BoardStatus {
+    if (row.sheet_status) return row.sheet_status
+    switch (row.status) {
+        case 'pending_reservation': return 'pending_rsvn'
+        case 'transferred': return 'transfer'
+        case 'cancelled': return row.cancellation === 'with_charge' ? 'cancel_with_charge' : 'cancel_no_charge'
+        default: return row.status
+    }
+}
 export const UNSET_STATUS_COLOR = '#797e93'
 
 export function limoStatus(value: string | null | undefined) {

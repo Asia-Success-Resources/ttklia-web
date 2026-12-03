@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { LimoColumnKey, LimoRow, LimoStatus } from '~/utils/limoBoard'
+import type { BoardStatus, LimoColumnKey, LimoRow, LimoStatus } from '~/utils/limoBoard'
 
 // The limo board: the same table layout as fleet-management's limousine board, on `fleet_bookings` (doc 19).
 // A month list, then one coloured date group per pickup date, each a table with a frozen checkbox and RSVN column,
@@ -236,9 +236,9 @@ function timeRange(items: LimoRow[]): string {
 
 function statusBreakdown(items: LimoRow[]) {
     if (items.length === 0) return [{ color: UNSET_STATUS_COLOR, percent: 100 }]
-    const counts = new Map<LimoStatus, number>()
-    for (const item of items) counts.set(item.status, (counts.get(item.status) ?? 0) + 1)
-    const rank = (s: LimoStatus) => LIMO_STATUSES.findIndex((o) => o.value === s)
+    const counts = new Map<BoardStatus, number>()
+    for (const item of items) counts.set(boardStatus(item), (counts.get(boardStatus(item)) ?? 0) + 1)
+    const rank = (s: BoardStatus) => LIMO_STATUSES.findIndex((o) => o.value === s)
     return [...counts.entries()]
         .sort((a, b) => b[1] - a[1] || rank(a[0]) - rank(b[0]))
         .map(([status, count]) => ({ color: limoStatus(status)?.color ?? UNSET_STATUS_COLOR, percent: (count / items.length) * 100 }))
@@ -265,33 +265,41 @@ function openPickerMenu(row: LimoRow, key: LimoColumnKey, event: MouseEvent) {
 }
 
 const reasonAction = useReasonAction()
-/** Open statuses save at once; cancel and cannot provide ask for the reason; assigned comes from picking a driver. */
-function setStatus(status: LimoStatus) {
+/**
+ * The sheet's colours save at once (and move the booking status where one matches); cancel and cannot provide ask
+ * for the reason, a cancellation with charge and a transfer open the booking; assigned comes from picking a driver.
+ */
+function setStatus(status: BoardStatus) {
     const row = statusMenu.row
     statusMenu.row = null
-    if (!row || row.status === status) return
+    if (!row || boardStatus(row) === status) return
     if (status === 'assigned') {
         toast.add({ title: 'Pick a driver to assign the job', color: 'info', icon: 'i-bx-info-circle' })
         return
     }
-    if (status === 'transferred') {
+    if (status === 'transfer') {
         navigateTo(`/limo/${row.uuid}?action=transfer`)
         return
     }
-    if (status === 'cancelled' || status === 'cannot_provide') {
-        const cancel = status === 'cancelled'
+    if (status === 'cancel_with_charge') {
+        navigateTo(`/limo/${row.uuid}?action=cancel`)
+        return
+    }
+    if (status === 'cancel_no_charge' || status === 'cannot_provide') {
+        const cancel = status === 'cancel_no_charge'
         reasonAction.ask({
             title: cancel ? `Cancel ${row.client_reference ?? row.reference}` : `Cannot provide ${row.client_reference ?? row.reference}`,
             submitLabel: cancel ? 'Cancel booking' : 'Mark cannot provide',
             run: async (reason) => {
                 await api.post(`/fleet/bookings/${row.uuid}/${cancel ? 'cancel' : 'cannot-provide'}`, cancel ? { reason, cancellation: 'no_charge' } : { reason })
-                toast.add({ title: cancel ? 'Booking cancelled (no charge; add a charge on the booking)' : 'Marked cannot provide', color: 'success' })
+                toast.add({ title: cancel ? 'Booking cancelled (no charge)' : 'Marked cannot provide', color: 'success' })
                 await list.load()
             },
         })
         return
     }
-    patch(row, { status }, 'Status')
+    const option = LIMO_STATUSES.find((o) => o.value === status)
+    patch(row, option?.sheet ? { sheet_status: status } : { status }, 'Status')
 }
 
 const pickerNoun = computed(() => (pickerMenu.key === 'driverName' ? 'driver' : 'zone'))
@@ -323,6 +331,51 @@ async function setPicker(id: number) {
         failed('Driver', e)
     }
     await list.load()
+}
+
+// ---------------------------------------------------------------- select and delete (basic CRUD, 3 Dec 2026)
+const picked = ref(new Set<string>())
+const pickKey = (row: LimoRow) => String(row.uuid)
+const isPicked = (row: LimoRow) => picked.value.has(pickKey(row))
+function togglePick(row: LimoRow) {
+    const next = new Set(picked.value)
+    if (next.has(pickKey(row))) next.delete(pickKey(row))
+    else next.add(pickKey(row))
+    picked.value = next
+}
+function toggleGroup(items: LimoRow[]) {
+    const next = new Set(picked.value)
+    const all = items.length > 0 && items.every(isPicked)
+    for (const r of items) {
+        if (all) next.delete(pickKey(r))
+        else next.add(pickKey(r))
+    }
+    picked.value = next
+}
+const canDelete = computed(() => can('fleet.limo.write'))
+const del = useDeleteAction()
+function deletePicked() {
+    const rows = list.rows.value.filter(isPicked)
+    if (!rows.length) return
+    del.ask({
+        title: `Delete ${rows.length} booking${rows.length === 1 ? '' : 's'}`,
+        message: 'For duplicates and rows keyed in by mistake. Anything a driver has already done stays (cancel it instead).',
+        done: `${rows.length} deleted`,
+        run: async () => {
+            const failed: string[] = []
+            for (const r of rows) {
+                try {
+                    await api.del(`/fleet/bookings/${r.uuid}`)
+                    picked.value.delete(pickKey(r))
+                } catch (e) {
+                    failed.push(`${r.client_reference ?? r.reference}: ${fleetError(e)}`)
+                }
+            }
+            picked.value = new Set(picked.value)
+            await list.load()
+            if (failed.length) throw { data: { detail: `Not deleted: ${failed.join(' · ')}` } }
+        },
+    })
 }
 </script>
 
@@ -406,7 +459,7 @@ async function setPicker(id: number) {
                                 <div class="sticky top-0 z-40 flex items-stretch bg-(--gm-board-header) text-[13px] text-(--gm-board-text-soft) shadow-[0_1px_0_var(--gm-board-border-strong)]" style="height: 42px">
                                     <div :style="{ width: `${CHECKBOX_WIDTH}px` }" class="sticky left-0 z-30 flex shrink-0 items-center justify-center overflow-hidden rounded-tl-md bg-(--gm-board-header)">
                                         <div class="absolute bottom-0 left-0 top-0 w-1.5" :style="{ backgroundColor: group.color }" />
-                                        <input type="checkbox" class="size-4 rounded border border-(--gm-board-checkbox) bg-transparent accent-(--gm-focus)" aria-label="Select all">
+                                        <input type="checkbox" class="size-4 rounded border border-(--gm-board-checkbox) bg-transparent accent-(--gm-focus)" aria-label="Select all" :checked="group.items.length > 0 && group.items.every(isPicked)" @change="toggleGroup(group.items)">
                                     </div>
                                     <div :style="{ width: `${NAME_WIDTH}px`, left: `${CHECKBOX_WIDTH}px` }" class="sticky z-30 flex shrink-0 items-center justify-center border-l border-(--gm-board-border-strong) bg-(--gm-board-header)">
                                         <span class="font-medium">Reservation Number (RSVN)</span>
@@ -431,7 +484,7 @@ async function setPicker(id: number) {
                                 >
                                     <div :style="{ width: `${CHECKBOX_WIDTH}px` }" class="sticky left-0 z-30 flex shrink-0 items-center justify-center bg-(--gm-board-row) group-hover/row:bg-(--gm-board-row-hover)">
                                         <div class="absolute bottom-0 left-0 top-0 w-1.5" :style="{ backgroundColor: group.color }" />
-                                        <input type="checkbox" class="size-4 rounded border border-(--gm-board-checkbox) bg-transparent accent-(--gm-focus) opacity-70 group-hover/row:opacity-100" :aria-label="`Select ${row.client_reference ?? row.reference}`">
+                                        <input type="checkbox" class="size-4 rounded border border-(--gm-board-checkbox) bg-transparent accent-(--gm-focus) opacity-70 group-hover/row:opacity-100" :aria-label="`Select ${row.client_reference ?? row.reference}`" :checked="isPicked(row)" @change="togglePick(row)">
                                     </div>
                                     <div :style="{ width: `${NAME_WIDTH}px`, left: `${CHECKBOX_WIDTH}px` }" class="sticky z-30 flex shrink-0 items-center border-l border-(--gm-board-border) bg-(--gm-board-row) pr-2 group-hover/row:bg-(--gm-board-row-hover)">
                                         <span
@@ -460,12 +513,12 @@ async function setPicker(id: number) {
                                                 type="button"
                                                 class="flex size-full items-center justify-center px-2 text-center text-[13px] font-medium"
                                                 :class="{ 'outline-2 -outline-offset-2 outline-(--gm-action) outline': statusMenu.row === row }"
-                                                :style="statusStyle(row.status)"
+                                                :style="statusStyle(boardStatus(row))"
                                                 title="Change status"
                                                 :disabled="!canWrite"
                                                 @click="openStatusMenu(row, $event)"
                                             >
-                                                {{ limoStatus(row.status)?.label ?? row.status }}
+                                                {{ limoStatus(boardStatus(row))?.label ?? row.status }}
                                             </button>
                                         </div>
 
@@ -589,7 +642,7 @@ async function setPicker(id: number) {
                 <div class="fixed z-[101] flex w-[260px] -translate-x-1/2 flex-col gap-2 rounded-lg bg-(--gm-board-popover) p-5 shadow-[0_8px_24px_var(--gm-board-shadow)]" :style="{ left: `${statusMenu.x}px`, top: `${statusMenu.y}px` }">
                     <div class="absolute -top-1.5 left-1/2 size-3 -translate-x-1/2 rotate-45 bg-(--gm-board-popover)" />
                     <button
-                        v-for="option in LIMO_STATUSES"
+                        v-for="option in OFFERED_STATUSES"
                         :key="option.value"
                         type="button"
                         class="relative min-h-8 rounded-sm px-3 py-1 text-[14px] font-medium transition hover:brightness-110"
@@ -630,6 +683,13 @@ async function setPicker(id: number) {
                 </div>
             </template>
         </Teleport>
+        <!-- Selected rows -->
+        <div v-if="picked.size" class="fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-lg bg-(--gm-board-popover) px-4 py-2 text-sm shadow-[0_8px_24px_var(--gm-board-shadow)]">
+            <span>{{ picked.size }} selected</span>
+            <UButton v-if="canDelete" label="Delete" icon="i-bx-trash" color="error" size="sm" @click="deletePicked" />
+            <UButton label="Clear" color="neutral" variant="ghost" size="sm" @click="picked = new Set()" />
+        </div>
+        <OpsDeleteModal :action="del" />
     </div>
 </template>
 

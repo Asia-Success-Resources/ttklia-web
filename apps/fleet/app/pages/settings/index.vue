@@ -16,6 +16,8 @@ interface Settings {
     charter_sst_percent: number
     waiting_charge_per_hour_rm: number
     waiting_commission_per_hour_rm: number
+    limo_waiting_pay_after_minutes: number
+    limo_waiting_pay_rm: number
     gmh_holding_area: Point[] | null
     teeko_genting_area: Point[] | null
 }
@@ -47,6 +49,8 @@ const form = reactive<Settings>({
     charter_sst_percent: 0,
     waiting_charge_per_hour_rm: 80,
     waiting_commission_per_hour_rm: 6,
+    limo_waiting_pay_after_minutes: 30,
+    limo_waiting_pay_rm: 8,
     gmh_holding_area: null,
     teeko_genting_area: null,
 })
@@ -82,6 +86,8 @@ async function save() {
             charter_sst_percent: Number(form.charter_sst_percent),
             waiting_charge_per_hour_rm: Number(form.waiting_charge_per_hour_rm),
             waiting_commission_per_hour_rm: Number(form.waiting_commission_per_hour_rm),
+            limo_waiting_pay_after_minutes: Number(form.limo_waiting_pay_after_minutes),
+            limo_waiting_pay_rm: Number(form.limo_waiting_pay_rm),
             gmh_holding_area: form.gmh_holding_area?.length ? form.gmh_holding_area : null,
             teeko_genting_area: form.teeko_genting_area?.length ? form.teeko_genting_area : null,
         })
@@ -170,6 +176,12 @@ const err = (k: string) => errors.value[k]?.[0] ?? Object.entries(errors.value).
                         <UFormField label="Driver waiting commission per hour (RM)" :error="err('waiting_commission_per_hour_rm')" help="Added to the driver commission for each hour of waiting.">
                             <UInput v-model="form.waiting_commission_per_hour_rm" type="number" min="0" step="0.01" class="w-full" />
                         </UFormField>
+                        <UFormField label="Limo: driver waiting pay per trip (RM)" :error="err('limo_waiting_pay_rm')" help="Paid to the driver once per limo trip when the wait reaches the minutes below (or the booking is marked Waiting Charge). Shown in Driver payout.">
+                            <UInput v-model="form.limo_waiting_pay_rm" type="number" min="0" step="0.01" class="w-full" />
+                        </UFormField>
+                        <UFormField label="Limo: waiting pay from (minutes)" :error="err('limo_waiting_pay_after_minutes')" help="A shorter wait earns nothing; any longer wait earns the same pay.">
+                            <UInput v-model="form.limo_waiting_pay_after_minutes" type="number" min="0" step="1" class="w-full" />
+                        </UFormField>
                     </div>
                 </UCard>
 
@@ -201,7 +213,7 @@ const err = (k: string) => errors.value[k]?.[0] ?? Object.entries(errors.value).
                     <span class="text-gray-500">
                         Dispatch {{ h.dispatch_enabled ? 'on' : 'off' }} · Toll in commission {{ h.commission_includes_toll ? 'yes' : 'no' }} ·
                         Penalty RM {{ h.van_penalty_fee_rm.toFixed(2) }} after {{ h.van_penalty_minutes }} min · Expiry {{ h.van_booking_expiry_minutes }} min ·
-                        Trips {{ h.van_advance_trip_days }} day(s) ahead · Charter SST {{ h.charter_sst_percent }}% · Waiting RM {{ h.waiting_charge_per_hour_rm.toFixed(2) }}/h, driver RM {{ h.waiting_commission_per_hour_rm.toFixed(2) }}/h
+                        Trips {{ h.van_advance_trip_days }} day(s) ahead · Charter SST {{ h.charter_sst_percent }}% · Waiting RM {{ h.waiting_charge_per_hour_rm.toFixed(2) }}/h, driver RM {{ h.waiting_commission_per_hour_rm.toFixed(2) }}/h · Limo waiting RM {{ (h.limo_waiting_pay_rm ?? 8).toFixed(2) }} from {{ h.limo_waiting_pay_after_minutes ?? 30 }} min
                     </span>
                 </li>
             </ul>

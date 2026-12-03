@@ -2,9 +2,11 @@
 // One limo booking (doc 19): its details and charges, the cars and drivers on it (assign: only free drivers and
 // vehicles with no issue keeping them off the road; take off), the client's changes and the WhatsApp message it came
 // from. Actions: edit, move between the open statuses, cancel (with or without a charge), cannot provide, transfer
-// to a third party. GET/PATCH /fleet/bookings/{uuid}, POST …/cancel, …/cannot-provide, …/transfer,
+// to a third party, delete (a booking no driver has worked). The status is the daily trip sheet's colour list
+// (utils/limoBoard LIMO_STATUSES). GET/PATCH/DELETE /fleet/bookings/{uuid}, POST …/cancel, …/cannot-provide, …/transfer,
 // POST /fleet/assignments, …/{id}/release. Permission: fleet.limo.read / write (doc 27).
-import { LIMO_STATUSES, limoStatus, statusTextColor } from '~/utils/limoBoard'
+import { LIMO_STATUSES, OFFERED_STATUSES, boardStatus, limoStatus, statusTextColor } from '~/utils/limoBoard'
+import type { BoardStatus, LimoStatus, SheetStatus } from '~/utils/limoBoard'
 
 interface Assignment {
     id: number
@@ -52,6 +54,7 @@ interface Booking extends Record<string, unknown> {
     sst_sen: number
     total_sen: number
     cancellation: string | null
+    sheet_status: SheetStatus | null
     cancellation_charge_sen: number | null
     cancel_reason: string | null
     transferred_to_name: string | null
@@ -85,6 +88,7 @@ async function load() {
 onMounted(async () => {
     await load()
     if (route.query.action === 'transfer') openTransfer()
+    if (route.query.action === 'cancel') showCancel({ cancellation: 'with_charge' })
 })
 
 const closed = computed(() => ['completed', 'cancelled', 'cannot_provide', 'transferred'].includes(booking.value?.status ?? ''))
@@ -124,17 +128,34 @@ const charges = computed(() => {
 })
 
 // ---------------------------------------------------------------- status and edits
-async function setStatus(status: string) {
+const shown = computed<BoardStatus | null>(() => (booking.value ? boardStatus({ ...booking.value, status: booking.value.status as LimoStatus }) : null))
+async function setStatus(value: BoardStatus) {
+    const option = LIMO_STATUSES.find((o) => o.value === value)
     try {
-        await api.patch(`/fleet/bookings/${uuid.value}`, { status })
-        toast.add({ title: `Status: ${limoStatus(status)?.label ?? status}`, color: 'success' })
+        await api.patch(`/fleet/bookings/${uuid.value}`, option?.sheet ? { sheet_status: value } : { status: value })
+        toast.add({ title: `Status: ${option?.label ?? value}`, color: 'success' })
         await load()
     } catch (e) {
         toast.add({ title: fleetError(e), color: 'error' })
     }
 }
-const statusItems = computed(() => LIMO_STATUSES.filter((s) => ['pending_reservation', 'on_hold', 'confirmed', 'standby', 'in_progress', 'completed'].includes(s.value) && s.value !== booking.value?.status)
+// The closing colours have their own buttons (Transfer, Cannot provide, Cancel); assigned comes from Assign.
+// A closed booking can still be marked Waiting Charge or Cancel Charge.
+const CLOSING: BoardStatus[] = ['transfer', 'cannot_provide', 'cancel_no_charge', 'cancel_with_charge', 'assigned']
+const statusItems = computed(() => OFFERED_STATUSES
+    .filter((s) => s.value !== shown.value && (closed.value ? ['waiting_charge', 'cancel_charge'].includes(s.value) : !CLOSING.includes(s.value)))
     .map((s) => ({ label: s.label, onSelect: () => setStatus(s.value) })))
+
+const deleting = ref(false)
+async function removeBooking() {
+    try {
+        await api.del(`/fleet/bookings/${uuid.value}`)
+        toast.add({ title: `Booking ${booking.value?.reference ?? ''} deleted`, color: 'success' })
+        await navigateTo('/limo')
+    } catch (e) {
+        toast.add({ title: fleetError(e), color: 'error' })
+    }
+}
 
 const { form: edit, fieldError: editError, show: showEdit, submit: submitEdit } = useFormModal(emptyBooking)
 function openEdit() {
@@ -251,7 +272,7 @@ const changeLabel = (k: string) => k.replace(/_/g, ' ')
         <template #actions>
             <UAlert v-if="error" class="w-full" color="error" variant="soft" icon="i-bx-alert-circle" :title="error" />
             <template v-if="booking">
-                <span class="rounded-md px-3 py-1.5 text-sm font-medium" :style="chip(booking.status)">{{ limoStatus(booking.status)?.label ?? booking.status }}</span>
+                <span class="rounded-md px-3 py-1.5 text-sm font-medium" :style="chip(shown ?? booking.status)">{{ limoStatus(shown)?.label ?? booking.status }}</span>
                 <template v-if="canWrite && !closed">
                     <UButton label="Edit" icon="i-bx-edit" color="success" variant="soft" @click="openEdit" />
                     <UButton label="Assign" icon="i-bx-user-plus" color="primary" variant="soft" @click="openAssign" />
@@ -260,7 +281,11 @@ const changeLabel = (k: string) => k.replace(/_/g, ' ')
                     <UButton label="Cannot provide" icon="i-bx-block" color="warning" variant="soft" @click="cannotProvide" />
                     <UButton label="Cancel" icon="i-bx-x" color="error" variant="soft" @click="showCancel()" />
                 </template>
-                <UButton v-if="canWrite && closed" label="Charges" icon="i-bx-receipt" color="neutral" variant="outline" @click="openExtra" />
+                <template v-if="canWrite && closed">
+                    <UButton label="Charges" icon="i-bx-receipt" color="neutral" variant="outline" @click="openExtra" />
+                    <UDropdownMenu :items="statusItems"><UButton label="Mark" icon="i-bx-purchase-tag" color="neutral" variant="outline" trailing-icon="i-bx-chevron-down" /></UDropdownMenu>
+                </template>
+                <UButton v-if="canWrite" label="Delete" icon="i-bx-trash" color="error" variant="ghost" @click="deleting = true" />
                 <UButton label="Back to the board" icon="i-bx-arrow-left-stroke" color="neutral" variant="ghost" to="/limo" />
             </template>
         </template>
@@ -383,4 +408,7 @@ const changeLabel = (k: string) => k.replace(/_/g, ' ')
     </OpsFormModal>
 
     <OpsReasonModal :action="reasonAction" />
+    <OpsModal v-model:open="deleting" :title="`Delete booking ${booking?.reference ?? ''}`" confirm-label="Delete" danger @confirm="removeBooking">
+        <p class="text-sm">Delete this booking for good? Use this for a duplicate or a booking keyed in by mistake; otherwise cancel it. A booking a driver has already done can't be deleted.</p>
+    </OpsModal>
 </template>

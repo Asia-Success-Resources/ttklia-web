@@ -431,6 +431,51 @@ function limoCover(row: VanRow): string {
     const on = (way: VanLeg) => limos.filter((d) => d.leg === 'both' || d.leg === way).length
     return `Limos for ${row.pax_count ?? 0} pax (${LIMO_PAX} each): ${on('outbound')}/${need} to Genting, ${on('return')}/${need} return`
 }
+
+// ---------------------------------------------------------------- select and delete (basic CRUD, 3 Dec 2026)
+const picked = ref(new Set<string>())
+const pickKey = (row: VanRow) => String(row.id)
+const isPicked = (row: VanRow) => picked.value.has(pickKey(row))
+function togglePick(row: VanRow) {
+    const next = new Set(picked.value)
+    if (next.has(pickKey(row))) next.delete(pickKey(row))
+    else next.add(pickKey(row))
+    picked.value = next
+}
+function toggleGroup(items: VanRow[]) {
+    const next = new Set(picked.value)
+    const all = items.length > 0 && items.every(isPicked)
+    for (const r of items) {
+        if (all) next.delete(pickKey(r))
+        else next.add(pickKey(r))
+    }
+    picked.value = next
+}
+const canDelete = computed(() => canWrite.value)
+const del = useDeleteAction()
+function deletePicked() {
+    const rows = list.rows.value.filter(isPicked)
+    if (!rows.length) return
+    del.ask({
+        title: `Delete ${rows.length} trip${rows.length === 1 ? '' : 's'}`,
+        message: 'For duplicates and rows keyed in by mistake. Anything a driver has already done stays (cancel it instead).',
+        done: `${rows.length} deleted`,
+        run: async () => {
+            const failed: string[] = []
+            for (const r of rows) {
+                try {
+                    await api.del(`/fleet/van-trips/${r.id}`)
+                    picked.value.delete(pickKey(r))
+                } catch (e) {
+                    failed.push(`${r.trip_no}: ${fleetError(e)}`)
+                }
+            }
+            picked.value = new Set(picked.value)
+            await list.load()
+            if (failed.length) throw { data: { detail: `Not deleted: ${failed.join(' · ')}` } }
+        },
+    })
+}
 </script>
 
 <template>
@@ -511,7 +556,7 @@ function limoCover(row: VanRow): string {
                                 <div class="sticky top-0 z-40 flex items-stretch bg-(--gm-board-header) text-[13px] text-(--gm-board-text-soft) shadow-[0_1px_0_var(--gm-board-border-strong)]" style="height: 42px">
                                     <div :style="{ width: `${CHECKBOX_WIDTH}px` }" class="sticky left-0 z-30 flex shrink-0 items-center justify-center overflow-hidden rounded-tl-md bg-(--gm-board-header)">
                                         <div class="absolute bottom-0 left-0 top-0 w-1.5" :style="{ backgroundColor: group.color }" />
-                                        <input type="checkbox" class="size-4 rounded border border-(--gm-board-checkbox) bg-transparent accent-(--gm-focus)" aria-label="Select all">
+                                        <input type="checkbox" class="size-4 rounded border border-(--gm-board-checkbox) bg-transparent accent-(--gm-focus)" aria-label="Select all" :checked="group.items.length > 0 && group.items.every(isPicked)" @change="toggleGroup(group.items)">
                                     </div>
                                     <div :style="{ width: `${VAN_NAME_WIDTH}px`, left: `${CHECKBOX_WIDTH}px` }" class="sticky z-30 flex shrink-0 items-center justify-center border-l border-(--gm-board-border-strong) bg-(--gm-board-header)">
                                         <span class="font-medium">Trip No</span>
@@ -539,7 +584,7 @@ function limoCover(row: VanRow): string {
                                 >
                                     <div :style="{ width: `${CHECKBOX_WIDTH}px` }" class="sticky left-0 z-30 flex shrink-0 items-center justify-center bg-(--gm-board-row) group-hover/row:bg-(--gm-board-row-hover)">
                                         <div class="absolute bottom-0 left-0 top-0 w-1.5" :style="{ backgroundColor: group.color }" />
-                                        <input type="checkbox" class="size-4 rounded border border-(--gm-board-checkbox) bg-transparent accent-(--gm-focus) opacity-70 group-hover/row:opacity-100" :aria-label="`Select ${row.trip_no}`">
+                                        <input type="checkbox" class="size-4 rounded border border-(--gm-board-checkbox) bg-transparent accent-(--gm-focus) opacity-70 group-hover/row:opacity-100" :aria-label="`Select ${row.trip_no}`" :checked="isPicked(row)" @change="togglePick(row)">
                                     </div>
                                     <div :style="{ width: `${VAN_NAME_WIDTH}px`, left: `${CHECKBOX_WIDTH}px` }" class="sticky z-30 flex shrink-0 select-none items-center justify-center border-l border-(--gm-board-border) bg-(--gm-board-row) text-[13px] group-hover/row:bg-(--gm-board-row-hover)">
                                         <span class="truncate px-2">{{ row.trip_no }}</span>
@@ -872,6 +917,13 @@ function limoCover(row: VanRow): string {
                 </div>
             </template>
         </Teleport>
+        <!-- Selected rows -->
+        <div v-if="picked.size" class="fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-lg bg-(--gm-board-popover) px-4 py-2 text-sm shadow-[0_8px_24px_var(--gm-board-shadow)]">
+            <span>{{ picked.size }} selected</span>
+            <UButton v-if="canDelete" label="Delete" icon="i-bx-trash" color="error" size="sm" @click="deletePicked" />
+            <UButton label="Clear" color="neutral" variant="ghost" size="sm" @click="picked = new Set()" />
+        </div>
+        <OpsDeleteModal :action="del" />
     </div>
 </template>
 

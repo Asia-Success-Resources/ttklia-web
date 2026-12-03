@@ -128,6 +128,12 @@ export default defineAppConfig({
                         "to": "/drivers/expiry",
                         "icon": "i-bx-alarm-exclamation",
                         "permission": "fleet.drivers_expiry.read"
+                        },
+                        {
+                        "label": "Driver payout",
+                        "to": "/drivers/payout",
+                        "icon": "i-bx-money-withdraw",
+                        "permission": "fleet.reports_drivers.read"
                         }
                 ]
                 },
