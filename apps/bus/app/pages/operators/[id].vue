@@ -201,7 +201,10 @@ const tabColumns: Record<TabKey, TableColumn<Any>[]> = {
         {
             accessorKey: 'status',
             header: 'Status',
-            cell: ({ row }) => badge(tripStatusLabels[row.original.status as string] ?? str(row.original.status), tripStatusColor(row.original.status as string)),
+            cell: ({ row }) => {
+                const s = String(row.original.display_status ?? row.original.status ?? '')
+                return badge(tripStatusLabels[s] ?? str(s), tripStatusColor(s))
+            },
         },
         { id: 'view', header: '', cell: ({ row }) => viewLink(resolveTo(`/trips/${row.original.uuid}`)) },
     ],

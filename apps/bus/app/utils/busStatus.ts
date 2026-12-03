@@ -1,12 +1,20 @@
 // Status words as ttklia-v2's bus screens show them, on v3's statuses.
 
-/** v2 Trip::STATUS_ARRAY on v3's trip statuses (doc 21): "On Time" is a scheduled trip, "Disabled" a cancelled one. */
+/**
+ * v2 Trip::STATUS_ARRAY on v3's trip statuses (doc 21): "On Time" is a scheduled trip, "Disabled" a cancelled one or
+ * one still to run with its sale closed (the API's `display_status` "disabled").
+ */
 export const tripStatusLabels: Record<string, string> = {
-    scheduled: 'On Time', delayed: 'Delayed', boarding: 'Boarding', final_call: 'Final Call', departing: 'Departing',
+    scheduled: 'On Time', disabled: 'Disabled', delayed: 'Delayed', boarding: 'Boarding', final_call: 'Final Call', departing: 'Departing',
     departed: 'Departed', cancelled: 'Disabled', expected: 'Expected', bus_arrived: 'Bus Arrived', alighting: 'Alighting', cleared: 'Cleared',
 }
 export const tripStatusColor = (s: string) =>
-    s === 'cancelled' ? 'error' : s === 'delayed' ? 'warning' : ['boarding', 'final_call', 'departing'].includes(s) ? 'info' : s === 'departed' ? 'neutral' : 'success'
+    s === 'cancelled' || s === 'disabled' ? 'error' : s === 'delayed' ? 'warning' : ['boarding', 'final_call', 'departing'].includes(s) ? 'info' : s === 'departed' ? 'neutral' : 'success'
+/** v2's status dropdown on the trip list (PATCH …/bus/trips/{uuid}/status). */
+export const tripStatusChoices = [
+    { label: 'On Time', value: 'scheduled' }, { label: 'Disabled', value: 'disabled' }, { label: 'Delayed', value: 'delayed' },
+    { label: 'Boarding', value: 'boarding' }, { label: 'Departing', value: 'departing' },
+]
 
 /** v2 Booking::STATUS_ARRAY on v3's order statuses. */
 export const orderStatusLabels: Record<string, string> = { paid: 'Success', open: 'Pending', cancelled: 'Cancelled', refunded: 'Refunded', expired: 'Expired' }

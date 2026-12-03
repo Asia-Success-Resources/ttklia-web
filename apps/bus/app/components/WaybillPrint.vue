@@ -19,12 +19,13 @@ export interface Waybill {
     printed_at: string
 }
 
-defineProps<{ waybill: Waybill | null }>()
+// `inline`: shown in place on the page (the trip page's preview, as v2), not the print-only copy.
+defineProps<{ waybill: Waybill | null; inline?: boolean }>()
 </script>
 
 <template>
-    <Teleport to="body">
-        <div v-if="waybill" id="wb-print">
+    <Teleport to="body" :disabled="inline">
+        <div v-if="waybill" :id="inline ? undefined : 'wb-print'">
             <div class="wb">
                 <div class="wb-center">
                     <img src="/img/logo.png" alt="" class="wb-logo">
