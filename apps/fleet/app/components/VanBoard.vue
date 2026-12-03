@@ -262,6 +262,7 @@ function place(menu: Menu, row: VanRow, key: VanColumnKey, event: MouseEvent) {
 // Customer details: the trip's van seat bookings (fleet_bookings van_seat on this van_trip_id), read from the
 // van seats list (GET /fleet/bookings?van_trip_id=, permission fleet.van_seats.read).
 interface CustomerBooking {
+    uuid: string
     reference: string
     guest_name: string | null
     guest_phone: string | null
@@ -288,7 +289,14 @@ const customerRows = computed(() =>
 )
 
 async function openCustomers(row: VanRow) {
-    Object.assign(customers, { open: true, loading: true, error: '', trip: row, rows: [] })
+    Object.assign(customers, { open: true, trip: row })
+    paxForm.open = false
+    await loadCustomers()
+}
+async function loadCustomers() {
+    const row = customers.trip
+    if (!row) return
+    Object.assign(customers, { loading: true, error: '', rows: [] })
     try {
         const res = await api.get<{ data: CustomerBooking[] }>('/fleet/bookings', {
             service: 'van_seat', van_trip_id: row.id, sort: 'pickup_asc', limit: 100,
@@ -298,6 +306,38 @@ async function openCustomers(row: VanRow) {
         customers.error = fleetError(e, 'Unable to load the customers')
     } finally {
         customers.loading = false
+    }
+}
+
+// Add or edit a booking's passengers from the popup, with the public form's fields (pages/book.vue): one contact
+// number and 1 to 10 passengers (name on the IC, Genting card or IC number). POST /fleet/van-trips/{id}/bookings,
+// PUT /fleet/bookings/{uuid}/passengers; the trip's pax follows. Permission: fleet.van_trips.write
+type PaxEntry = { name: string; id_no: string }
+const paxForm = reactive({ open: false, saving: false, uuid: null as string | null, reference: '', phone: '', passengers: [] as PaxEntry[], errors: {} as Record<string, string[]>, error: '' })
+const paxErr = (key: string) => paxForm.errors[key]?.[0]
+function openPaxForm(b?: CustomerBooking) {
+    const list = b?.passengers?.length
+        ? b.passengers.map((p) => ({ name: p.name ?? '', id_no: p.id_no ?? '' }))
+        : b ? [{ name: b.guest_name ?? '', id_no: idNo(b.remarks) === '-' ? '' : idNo(b.remarks) }] : [{ name: '', id_no: '' }]
+    Object.assign(paxForm, { open: true, saving: false, uuid: b?.uuid ?? null, reference: b?.reference ?? '', phone: b?.guest_phone ?? b?.passengers?.[0]?.phone ?? '', passengers: list, errors: {}, error: '' })
+}
+const addPax = () => paxForm.passengers.length < 10 && paxForm.passengers.push({ name: '', id_no: '' })
+const removePax = (i: number) => paxForm.passengers.length > 1 && paxForm.passengers.splice(i, 1)
+async function savePax() {
+    if (!customers.trip) return
+    Object.assign(paxForm, { saving: true, errors: {}, error: '' })
+    const body = { phone: paxForm.phone, passengers: paxForm.passengers.map((p) => ({ name: p.name, id_no: p.id_no })) }
+    try {
+        if (paxForm.uuid) await api.put(`/fleet/bookings/${paxForm.uuid}/passengers`, body)
+        else await api.post(`/fleet/van-trips/${customers.trip.id}/bookings`, body)
+        toast.add({ title: paxForm.uuid ? 'Passengers updated' : 'Booking added', color: 'success' })
+        paxForm.open = false
+        await Promise.all([loadCustomers(), list.load()])
+    } catch (e) {
+        paxForm.errors = (e as { data?: { errors?: Record<string, string[]> } })?.data?.errors ?? {}
+        paxForm.error = Object.keys(paxForm.errors).length ? '' : fleetError(e)
+    } finally {
+        paxForm.saving = false
     }
 }
 
@@ -543,6 +583,17 @@ function limoCover(row: VanRow): string {
                                         >
                                             <span class="truncate px-2">{{ vanCellValue(row, col.key) || '-' }}</span>
                                         </div>
+                                        <!-- No bookings yet: staff can open the popup to add one -->
+                                        <div
+                                            v-else-if="col.type === 'readonly' && col.key === 'customers' && canWrite && row.status !== 'cancelled'"
+                                            :style="{ width: `${col.width}px` }"
+                                            class="group/cust flex shrink-0 cursor-pointer select-none items-center justify-center border-l border-(--gm-board-border) text-[13px] text-(--gm-board-text-muted) hover:text-(--gm-action)"
+                                            title="Add passengers"
+                                            @click="openCustomers(row)"
+                                        >
+                                            <span class="hidden items-center gap-1 group-hover/cust:flex"><UIcon name="i-bx-user-plus" /> Add</span>
+                                            <span class="group-hover/cust:hidden">-</span>
+                                        </div>
                                         <div
                                             v-else-if="col.type === 'readonly' && col.key === 'pickupPoint' && row.pickup_point_name"
                                             :style="{ width: `${col.width}px` }"
@@ -665,12 +716,47 @@ function limoCover(row: VanRow): string {
 
         <UModal v-model:open="customers.open" :title="`Passengers: ${customers.trip?.trip_no ?? ''}`" :description="customers.trip ? `${customers.trip.route_name ?? ''} · ${customers.trip.service_date} · ${passengerCount} passenger${passengerCount === 1 ? '' : 's'}` : undefined">
             <template #body>
-                <div v-if="customers.loading" class="py-6 text-center text-sm text-gray-500">Loading…</div>
+                <!-- Add or edit: the public booking form's fields -->
+                <form v-if="paxForm.open" class="space-y-4" @submit.prevent="savePax">
+                    <p class="text-sm font-semibold">{{ paxForm.uuid ? `Edit passengers · ${paxForm.reference}` : 'New booking on this trip' }}</p>
+                    <UFormField label="Contact No" description="One number for this booking" required :error="paxErr('phone')">
+                        <UInput v-model="paxForm.phone" type="tel" inputmode="tel" placeholder="012-345 6789" class="w-full" />
+                    </UFormField>
+                    <div v-for="(p, i) in paxForm.passengers" :key="i" class="space-y-3 rounded-lg border border-(--ops-border) p-4">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-sm font-semibold">Passenger {{ i + 1 }}</h3>
+                            <UButton v-if="paxForm.passengers.length > 1" icon="i-bx-trash" color="error" variant="ghost" size="xs" label="Remove" @click="removePax(i)" />
+                        </div>
+                        <UFormField label="Name" description="The name on the IC" required :error="paxErr(`passengers.${i}.name`)">
+                            <UInput v-model="p.name" class="w-full" />
+                        </UFormField>
+                        <UFormField label="Genting Card No / IC No" required :error="paxErr(`passengers.${i}.id_no`)">
+                            <UInput v-model="p.id_no" class="w-full" />
+                        </UFormField>
+                    </div>
+                    <UButton v-if="paxForm.passengers.length < 10" icon="i-bx-user-plus" label="Add passenger" variant="outline" block @click="addPax" />
+                    <p v-if="paxErr('passengers')" class="text-sm text-error">{{ paxErr('passengers') }}</p>
+                    <UAlert v-if="paxForm.error" color="error" variant="soft" :title="paxForm.error" />
+                    <div class="flex justify-end gap-2">
+                        <UButton label="Back" color="neutral" variant="ghost" :disabled="paxForm.saving" @click="paxForm.open = false" />
+                        <UButton type="submit" :label="paxForm.uuid ? 'Save passengers' : 'Add booking'" :loading="paxForm.saving" />
+                    </div>
+                </form>
+                <div v-else-if="customers.loading" class="py-6 text-center text-sm text-gray-500">Loading…</div>
                 <UAlert v-else-if="customers.error" color="error" variant="soft" :title="customers.error" />
-                <div v-else-if="customerRows.length === 0" class="py-6 text-center text-sm text-gray-500">No online bookings on this trip.</div>
+                <div v-else-if="customerRows.length === 0" class="space-y-3 py-6 text-center text-sm text-gray-500">
+                    <p>No bookings on this trip yet.</p>
+                    <UButton v-if="canWrite && customers.trip?.status !== 'cancelled'" icon="i-bx-user-plus" label="Add booking" @click="openPaxForm()" />
+                </div>
                 <div v-else class="space-y-4">
+                    <div v-if="canWrite && customers.trip?.status !== 'cancelled'" class="flex justify-end">
+                        <UButton icon="i-bx-user-plus" label="Add booking" size="sm" @click="openPaxForm()" />
+                    </div>
                     <div v-for="b in customers.rows" :key="b.reference">
-                        <p class="mb-1 text-sm font-semibold">{{ b.guest_name || '-' }} <span class="font-normal text-gray-500">· {{ b.reference }} · {{ (b.passengers?.length || 1) }} passenger{{ (b.passengers?.length || 1) === 1 ? '' : 's' }}</span></p>
+                        <div class="mb-1 flex items-center justify-between gap-2">
+                            <p class="text-sm font-semibold">{{ b.guest_name || '-' }} <span class="font-normal text-gray-500">· {{ b.reference }} · {{ b.guest_phone || '-' }} · {{ (b.passengers?.length || 1) }} passenger{{ (b.passengers?.length || 1) === 1 ? '' : 's' }}</span></p>
+                            <UButton v-if="canWrite" icon="i-bx-edit" label="Edit" size="xs" color="neutral" variant="ghost" @click="openPaxForm(b)" />
+                        </div>
                         <table class="min-w-full text-sm">
                             <thead class="text-left text-[11px] uppercase tracking-wider text-gray-500">
                                 <tr><th class="w-10 px-3 py-1.5">No</th><th class="px-3 py-1.5">Name</th><th class="px-3 py-1.5">Genting Card / IC</th></tr>
