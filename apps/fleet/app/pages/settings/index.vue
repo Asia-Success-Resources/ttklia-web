@@ -61,7 +61,9 @@ async function load() {
 }
 onMounted(load)
 
-const zoneItems = computed(() => meta.value.zones.map((z) => ({ label: z.name, value: z.id, description: z.code })))
+const zoneItems = computed(() => meta.value.zones.map((z) => ({ label: z.name, value: z.id })))
+const zoneName = (id: number) => meta.value.zones.find((z) => z.id === id)?.name ?? `Zone ${id}`
+const removeZone = (id: number) => (form.toll_zone_ids = form.toll_zone_ids.filter((z) => z !== id))
 
 async function save() {
     saving.value = true
@@ -111,8 +113,19 @@ const err = (k: string) => errors.value[k]?.[0] ?? Object.entries(errors.value).
 
                 <UCard>
                     <template #header><h5 class="font-semibold">Toll Fare</h5></template>
-                    <UFormField label="Genting zones" :error="err('toll_zone_ids')" help="Toll only applies when one end of the booking is one of these zones. The toll class is set on each vehicle.">
-                        <USelectMenu v-model="form.toll_zone_ids" :items="zoneItems" value-key="value" multiple placeholder="Choose zones" class="w-full md:w-2/3" />
+                    <!-- As v2: a multi-select of every fleet zone by name, the chosen ones shown as removable chips. -->
+                    <UFormField label="Genting Zones" :error="err('toll_zone_ids')" help="Toll only applies when one end of the booking is one of these zones." class="md:w-1/3">
+                        <USelectMenu v-model="form.toll_zone_ids" :items="zoneItems" value-key="value" multiple placeholder="Choose zones" class="w-full">
+                            <template #default>
+                                <div v-if="form.toll_zone_ids.length" class="flex flex-wrap gap-1 py-0.5">
+                                    <UBadge v-for="id in form.toll_zone_ids" :key="id" color="neutral" variant="soft" class="gap-1">
+                                        {{ zoneName(id) }}
+                                        <UIcon v-if="canWrite" name="i-bx-x" class="cursor-pointer" @click.stop="removeZone(id)" @pointerdown.stop />
+                                    </UBadge>
+                                </div>
+                                <span v-else class="text-gray-400">Choose zones</span>
+                            </template>
+                        </USelectMenu>
                     </UFormField>
                 </UCard>
 
