@@ -18,6 +18,8 @@ export interface DriverRow extends Record<string, unknown> {
     is_gm_driver: boolean
     is_public_driver: boolean
     driver_source: 'gm' | 'public'
+    /** Today's car plate, set by ops for the day (a driver is not tied to one car); null = none set today. */
+    car_today: string | null
 }
 
 /** Filter by driver source (doc 36). */

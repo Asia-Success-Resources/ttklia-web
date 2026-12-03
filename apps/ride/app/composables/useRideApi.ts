@@ -11,6 +11,8 @@ export function useRideApi() {
         get: <T>(p: string, query?: Record<string, string | number | boolean | undefined>) => api.get<T>(path(p), query),
         post: <T>(p: string, body?: unknown) => api.post<T>(path(p), body as never),
         patch: <T>(p: string, body?: unknown) => api.patch<T>(path(p), body as never),
+        put: <T>(p: string, body?: unknown) => api.put<T>(path(p), body as never),
+        del: <T>(p: string, body?: unknown) => api.del<T>(path(p), body as never),
         path,
     }
 }

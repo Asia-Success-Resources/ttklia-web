@@ -6,7 +6,9 @@ import type { DriverRow } from '~/utils/rideDrivers'
 // and PSV expiry, rating and status. Applications are approved or rejected (with a reason) here.
 // Each driver has a driver source (doc 36): GM Driver, Public Driver or both; a GM Driver's accept beats a Public
 // Driver's on the same booking.
-// GET /ops/w/{workspace}/drivers, POST …/{id}/approve, …/{id}/reject, PATCH …/{id}/source. Permission: ride.drivers.read / write (doc 27).
+// A driver is not tied to one car: ops set today's car (it ends at the end of the day) until the driver app picks it.
+// GET /ops/w/{workspace}/drivers, POST …/{id}/approve, …/{id}/reject, PATCH …/{id}/source, GET/PUT/DELETE …/{id}/car.
+// Permission: ride.drivers.read / write (doc 27).
 useHead({ title: 'Drivers' })
 
 const api = useRideApi()
@@ -57,6 +59,32 @@ async function saveSource() {
         await reload()
     }
 }
+// Today's car: a plate typed in or picked from the plates the driver drove lately.
+const carForm = useFormModal(() => ({ id: 0, name: '', plate_no: '', current: null as string | null, recent: [] as string[] }))
+async function editCar(row: DriverRow) {
+    carForm.show({ id: row.id, name: row.name && row.name !== '-' ? row.name : 'Driver', plate_no: row.car_today ?? '', current: row.car_today })
+    try {
+        const d = (await api.get<{ data: { plate_no: string | null; recent: string[] } }>(`/drivers/${row.id}/car`)).data
+        carForm.form.data.recent = d.recent
+    } catch {
+        // The plate can still be typed in.
+    }
+}
+async function saveCar() {
+    const ok = await carForm.submit((d) => api.put(`/drivers/${d.id}/car`, { plate_no: d.plate_no }))
+    if (ok) {
+        toast.add({ title: 'Car set for today', color: 'success' })
+        await reload()
+    }
+}
+async function clearCar() {
+    const ok = await carForm.submit((d) => api.del(`/drivers/${d.id}/car`))
+    if (ok) {
+        toast.add({ title: 'Car cleared', color: 'success' })
+        await reload()
+    }
+}
+
 const sourceBadges = (r: DriverRow) =>
     h('div', { class: 'flex gap-1' }, [
         r.is_gm_driver ? h(resolveComponent('UBadge'), { color: 'primary', variant: 'soft', size: 'sm' }, () => 'GM') : null,
@@ -70,6 +98,7 @@ const columns: TableColumn<DriverRow>[] = [
     { accessorKey: 'phone_e164', header: 'Phone', cell: ({ row }) => row.original.phone_e164 ?? '—' },
     { accessorKey: 'tier', header: 'Tier', cell: ({ row }) => tierLabel(row.original.tier) },
     { accessorKey: 'driver_source', header: 'Source', cell: ({ row }) => sourceBadges(row.original) },
+    { accessorKey: 'car_today', header: 'Car today', cell: ({ row }) => row.original.car_today ?? h('span', { class: 'text-gray-400' }, 'Not set') },
     { accessorKey: 'languages', header: 'Languages', cell: ({ row }) => row.original.languages.map((l) => l.toUpperCase()).join(', ') || '—' },
     { accessorKey: 'licence_expires_on', header: 'Licence expiry', cell: ({ row }) => expiry(row.original.licence_expires_on) },
     { accessorKey: 'psv_expires_on', header: 'PSV expiry', cell: ({ row }) => expiry(row.original.psv_expires_on) },
@@ -78,6 +107,7 @@ const columns: TableColumn<DriverRow>[] = [
     actionsColumn<DriverRow>((row) => [
         ...(canWrite.value && ['applied', 'suspended'].includes(row.status) ? [{ label: 'Approve', icon: 'i-bx-check-circle', onSelect: () => approve(row) }] : []),
         ...(canWrite.value && row.status === 'applied' ? [{ label: 'Reject', icon: 'i-bx-x-circle', color: 'error' as const, onSelect: () => reject(row) }] : []),
+        ...(canWrite.value && row.status === 'approved' ? [{ label: "Set today's car", icon: 'i-bx-car', onSelect: () => editCar(row) }] : []),
         ...(canWrite.value ? [{ label: 'Driver source', icon: 'i-bx-user-check', onSelect: () => editSource(row) }] : []),
     ]),
 ]
@@ -106,5 +136,18 @@ const columns: TableColumn<DriverRow>[] = [
         <OpsFormField label="GM Driver" :error="sourceForm.fieldError('is_gm_driver')"><OpsStatusToggle v-model="sourceForm.form.data.is_gm_driver" active-label="Yes" inactive-label="No" /></OpsFormField>
         <OpsFormField label="Public Driver" :error="sourceForm.fieldError('is_public_driver')"><OpsStatusToggle v-model="sourceForm.form.data.is_public_driver" active-label="Yes" inactive-label="No" /></OpsFormField>
         <p class="col-span-full text-sm text-gray-500">A GM Driver gets a booking over a Public Driver who accepted the same booking, every time. A driver with both counts as GM. GM-only drivers get Genting trips only.</p>
+    </OpsFormModal>
+    <OpsFormModal v-model:open="carForm.form.open" :title="`Today's car: ${carForm.form.data.name}`" :saving="carForm.form.saving" :error="carForm.form.error" submit-label="Set for today" @submit="saveCar">
+        <OpsFormField label="Plate number" :error="carForm.fieldError('plate_no')">
+            <UInput v-model="carForm.form.data.plate_no" placeholder="WXY1234" maxlength="20" class="w-full uppercase" />
+        </OpsFormField>
+        <div v-if="carForm.form.data.recent.length" class="col-span-full flex flex-wrap items-center gap-2">
+            <span class="text-sm text-gray-500">Drove lately:</span>
+            <UButton v-for="p in carForm.form.data.recent" :key="p" size="xs" color="neutral" :variant="carForm.form.data.plate_no === p ? 'solid' : 'soft'" @click="carForm.form.data.plate_no = p">{{ p }}</UButton>
+        </div>
+        <p class="col-span-full text-sm text-gray-500">The car holds until the end of today. Tomorrow the driver has no car until one is set again. A new plate is added as a car.</p>
+        <div v-if="carForm.form.data.current" class="col-span-full">
+            <UButton size="sm" color="error" variant="soft" icon="i-bx-x" :disabled="carForm.form.saving" @click="clearCar">Clear {{ carForm.form.data.current }}</UButton>
+        </div>
     </OpsFormModal>
 </template>
