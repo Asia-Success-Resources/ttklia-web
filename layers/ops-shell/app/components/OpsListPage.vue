@@ -8,7 +8,8 @@ import type { OpsListFilter } from '../types/ops'
 // With `ops.v2ListHeader` (bus) the search box, Filter, Export, Import and "Create {item}" all sit on the title row,
 // as ttklia-v2's generic index (vebase) does; a page with its own #search slot keeps that on a row below.
 // `filters` adds v2's Filter button: a panel of dropdowns with Apply and Reset (v-model:filter-values; `filter` on apply).
-// `showTo` / `editTo` add v2's Actions column (show and edit icons, "show_and_edit").
+// `showTo` / `editTo` add v2's Actions column (show and edit icons, "show_and_edit"); `deletable` adds a trash icon
+// there that emits `delete` (the page confirms).
 // With `ops.listDetails` (bus) a table with no `showTo` still gets the View icon: it opens a side panel with every
 // column of that row, so each list has a way to see a record in full (user, 2 Dec 2026).
 // Slots: #actions, #search, #table, #export.
@@ -32,13 +33,14 @@ const props = withDefaults(
         filters?: OpsListFilter[]
         showTo?: (row: T) => string | undefined
         editTo?: (row: T) => string | undefined
+        deletable?: (row: T) => boolean
     }>(),
     {
         loading: false, pagination: null, createTo: undefined, createLabel: 'Create', canImport: false, canExport: true,
-        note: undefined, statusOptions: () => [], filters: () => [], showTo: undefined, editTo: undefined,
+        note: undefined, statusOptions: () => [], filters: () => [], showTo: undefined, editTo: undefined, deletable: undefined,
     },
 )
-const emit = defineEmits<{ page: [page: number]; export: []; import: []; status: [row: T, status: string]; filter: [] }>()
+const emit = defineEmits<{ page: [page: number]; export: []; import: []; status: [row: T, status: string]; filter: []; delete: [row: T] }>()
 const search = defineModel<string>('search', { default: '' })
 const filterValues = defineModel<Record<string, string | undefined>>('filterValues', { default: () => ({}) })
 const slots = useSlots()
@@ -111,7 +113,7 @@ const tableColumns = computed<TableColumn<T>[]>(() => {
         return column
     }) as TableColumn<T>[]
     const panel = listDetails.value && !props.showTo
-    if (props.showTo || props.editTo || panel) {
+    if (props.showTo || props.editTo || props.deletable || panel) {
         const icon = (name: string) => h(resolveComponent('UIcon'), { name, class: 'size-5' })
         const link = (to: string | undefined, name: string, label: string) =>
             to ? h(resolveComponent('NuxtLink'), { to, 'aria-label': label, title: label, class: 'text-gray-500 hover:text-primary' }, () => icon(name)) : null
@@ -124,6 +126,9 @@ const tableColumns = computed<TableColumn<T>[]>(() => {
             cell: ({ row }) => h('div', { class: 'flex items-center gap-3' }, [
                 view(row.original),
                 link(props.editTo?.(row.original), 'i-bx-edit', 'Edit'),
+                props.deletable?.(row.original)
+                    ? h('button', { type: 'button', 'aria-label': 'Delete', title: 'Delete', class: 'text-gray-500 hover:text-error', onClick: () => emit('delete', row.original) }, [icon('i-bx-trash')])
+                    : null,
             ]),
         })
     }

@@ -12,7 +12,8 @@ import type { TableColumn, TabsItem } from '@nuxt/ui'
 // /bus/trips, /seat-layouts, /vehicles and /bus/bookings. Permission: bus.operators.read (doc 27).
 // Ticket sales switch (v3, not in v2): PATCH …/bus/companies/{id}/sales {open}; off = its tickets cannot be sold at the
 // counter, kiosks, app or web. Shown to bus.operators.write.
-// TODO: v2's Edit and Edit Pricing buttons come with the company form and the pricing page.
+// Edit (CompanyFormModal, PATCH …/{id}), Edit Pricing (/operators/pricing/{id}) and Delete (GET …/{id}/delete, then
+// DELETE …/{id}; refused for a company with sales, gate, APAD or credit history) for bus.operators.write.
 useHead({ title: 'Company' })
 
 interface Company {
@@ -22,6 +23,12 @@ interface Company {
     logo_url: string | null
     system_provider: string | null
     status: string
+    system_provider_id: number | null
+    trip_source: string
+    seat_authority: string
+    sell_online: boolean
+    show_in_kiosk: boolean
+    platform_charge_override_rm: string | null
     sales_open: boolean
     sales_paused_at: string | null
     sales_paused_by: string | null
@@ -138,6 +145,29 @@ async function setSales(open: boolean) {
         salesSaving.value = false
     }
 }
+
+// --- Edit and Delete ---
+const editing = ref(false)
+const deleting = reactive({ open: false, plan: null as { can_delete: boolean; reason: string | null; trips: number; routes: number; fare_rules: number } | null })
+async function askDelete() {
+    try {
+        deleting.plan = (await api.get<{ data: NonNullable<typeof deleting.plan> }>(path(`/bus/companies/${id}/delete`))).data
+        deleting.open = true
+    } catch (e) {
+        toast.add({ title: toProblem(e)?.detail ?? 'Unable to check this company', color: 'error' })
+    }
+}
+async function confirmDelete() {
+    if (!deleting.plan?.can_delete) return
+    try {
+        await api.del(path(`/bus/companies/${id}`))
+        toast.add({ title: `${company.value?.name ?? 'Company'} deleted`, color: 'success' })
+        await navigateTo(resolveTo('/operators'))
+    } catch (e) {
+        toast.add({ title: toProblem(e)?.detail ?? 'Unable to delete', color: 'error' })
+    }
+}
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 
 // --- Tabs (v2: Routes, Trips, Bus Types, Buses, Bookings, each with its count) ---
 const tabs = computed<TabsItem[]>(() => {
@@ -287,6 +317,11 @@ const card = 'rounded-2xl border border-(--ops-border) bg-(--ops-card)'
                     </div>
                 </div>
                 <div class="flex flex-wrap gap-2">
+                    <template v-if="canManage && company">
+                        <UButton label="Edit" icon="i-bx-edit" @click="editing = true" />
+                        <UButton label="Edit Pricing" icon="i-bx-purchase-tag" color="neutral" variant="outline" :to="resolveTo(`/operators/pricing/${id}`)" />
+                        <UButton label="Delete" icon="i-bx-trash" color="error" variant="soft" @click="askDelete" />
+                    </template>
                     <UButton label="Back" icon="i-bx-arrow-left" color="neutral" variant="outline" :to="resolveTo('/operators')" />
                 </div>
             </div>
@@ -373,7 +408,10 @@ const card = 'rounded-2xl border border-(--ops-border) bg-(--ops-card)'
 
         <!-- Custom Pricing -->
         <div v-if="company?.pricing.zones.length" :class="card" class="mb-6 p-6">
-            <h3 class="mb-4 border-b border-(--ops-border) pb-2 text-base font-semibold text-gray-800 dark:text-white/90">Custom Pricing</h3>
+            <div class="mb-4 flex items-center justify-between border-b border-(--ops-border) pb-2">
+                <h3 class="text-base font-semibold text-gray-800 dark:text-white/90">Custom Pricing</h3>
+                <UButton v-if="canManage" label="Edit Pricing" icon="i-bx-edit" size="xs" variant="link" :to="resolveTo(`/operators/pricing/${id}`)" />
+            </div>
             <div class="overflow-x-auto">
                 <table class="w-full text-sm">
                     <thead>
@@ -408,5 +446,20 @@ const card = 'rounded-2xl border border-(--ops-border) bg-(--ops-card)'
                 <OpsPagination v-if="active.pagination.value && active.pagination.value.total > 0" :meta="active.pagination.value" :loading="active.pending.value" @page="active.load" />
             </div>
         </div>
+
+        <CompanyFormModal v-model:open="editing" :company="company ? { ...company, system_provider_id: company.system_provider_id ?? 0, platform_charge_override_rm: company.platform_charge_override_rm ?? '' } : null" @saved="loadCompany" />
+        <OpsModal
+            v-model:open="deleting.open"
+            :title="`Delete ${company?.name ?? 'company'}`"
+            :confirm-label="deleting.plan?.can_delete ? 'Delete' : 'OK'"
+            :danger="!!deleting.plan?.can_delete"
+            @confirm="confirmDelete"
+        >
+            <template v-if="deleting.plan?.can_delete">
+                <p class="text-sm">This removes the company from this terminal, with {{ plural(deleting.plan.trips, 'trip') }}, {{ plural(deleting.plan.routes, 'route') }} and {{ plural(deleting.plan.fare_rules, 'fare rule') }}. It cannot be undone.</p>
+                <p class="mt-2 text-sm text-gray-500">Its organisation, operator users and buses stay.</p>
+            </template>
+            <p v-else class="text-sm">This company can't be deleted: {{ deleting.plan?.reason }}</p>
+        </OpsModal>
     </div>
 </template>
