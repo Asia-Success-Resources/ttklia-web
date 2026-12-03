@@ -1,11 +1,20 @@
-// Reprint of a paid booking's boarding passes from the browser, as ttklia-v2 printed them (bookings/show.blade.php:
-// window.print() of an 80 mm receipt per seat). POST /api/ops/w/{workspace}/orders/{uuid}/reprint returns the passes
+// Reprint of a paid booking's boarding passes from the browser, in the kiosk's layout (user, 3 Dec 2026: the v3
+// system uses the kiosk style, not v2's receipt): utils/boardingPass.ts draws each pass exactly as the kiosk agent
+// prints it, one per seat on the 80 mm roll. POST /api/ops/w/{workspace}/orders/{uuid}/reprint returns the passes
 // (the same data the kiosk prints) and logs the reprint (audit_logs order.reprint).
-// <BoardingPassPrint /> must be on the page: it renders the passes into the print-only area.
+// <BoardingPassPrint /> must be on the page: it holds the print-only area.
 // TODO: print through the counter agent (doc 08) once counters have one; until then the browser's print dialog.
 
+/** One pass as GET /orders/{uuid}/receipt and the reprint give it (`bus_tickets`; ticket-print's Ticket). */
 export interface PrintedTicket {
     terminal_name: string
+    terminal_short?: string
+    hotline?: string
+    pickup_time?: string
+    origin?: string
+    destination?: string
+    lounge?: string
+    terms?: string
     pickup: string
     drop: string
     ticket_no: string
@@ -39,6 +48,8 @@ export function useBoardingPassPrint() {
     const toast = useToast()
     const passes = useState<Reprint | null>('boarding-pass-print', () => null)
     const printing = useState<string | null>('boarding-pass-printing', () => null)
+    /** The passes drawn for printing (PNG data URLs, turned for the roll), shown by <BoardingPassPrint />. */
+    const images = useState<string[]>('boarding-pass-images', () => [])
 
     async function print(uuid: string) {
         if (printing.value) return
@@ -51,9 +62,10 @@ export function useBoardingPassPrint() {
                 return
             }
             passes.value = data
+            images.value = await boardingPassImages(data.bus_tickets)
             await nextTick()
-            // Let the QR codes paint before the print dialog takes its snapshot.
-            await new Promise((resolve) => requestAnimationFrame(() => resolve(null)))
+            // Let the images decode before the print dialog takes its snapshot.
+            await Promise.all([...document.querySelectorAll<HTMLImageElement>('#bp-print img')].map((img) => img.decode().catch(() => null)))
             window.print()
         } catch (e) {
             const problem = toProblem(e)
@@ -63,5 +75,5 @@ export function useBoardingPassPrint() {
         }
     }
 
-    return { passes, printing, print }
+    return { passes, images, printing, print }
 }
