@@ -281,8 +281,8 @@ function setStatus(status: BoardStatus) {
         navigateTo(`/limo/${row.uuid}?action=transfer`)
         return
     }
-    if (status === 'cancel_with_charge') {
-        navigateTo(`/limo/${row.uuid}?action=cancel`)
+    if (status === 'cancel_with_charge' || status === 'cancel_charge') {
+        navigateTo(`/limo/${row.uuid}?action=cancel${status === 'cancel_charge' ? '&charge=half' : ''}`)
         return
     }
     if (status === 'cancel_no_charge' || status === 'cannot_provide') {

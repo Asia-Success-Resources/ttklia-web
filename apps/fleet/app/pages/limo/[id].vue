@@ -88,7 +88,7 @@ async function load() {
 onMounted(async () => {
     await load()
     if (route.query.action === 'transfer') openTransfer()
-    if (route.query.action === 'cancel') showCancel({ cancellation: 'with_charge' })
+    if (route.query.action === 'cancel') openCancel(route.query.charge === 'half' ? 'half_charge' : 'with_charge')
 })
 
 const closed = computed(() => ['completed', 'cancelled', 'cannot_provide', 'transferred'].includes(booking.value?.status ?? ''))
@@ -141,9 +141,9 @@ async function setStatus(value: BoardStatus) {
 }
 // The closing colours have their own buttons (Transfer, Cannot provide, Cancel); assigned comes from Assign.
 // A closed booking can still be marked Waiting Charge or Cancel Charge.
-const CLOSING: BoardStatus[] = ['transfer', 'cannot_provide', 'cancel_no_charge', 'cancel_with_charge', 'assigned']
+const CLOSING: BoardStatus[] = ['transfer', 'cannot_provide', 'cancel_no_charge', 'cancel_charge', 'cancel_with_charge', 'assigned']
 const statusItems = computed(() => OFFERED_STATUSES
-    .filter((s) => s.value !== shown.value && (closed.value ? ['waiting_charge', 'cancel_charge'].includes(s.value) : !CLOSING.includes(s.value)))
+    .filter((s) => s.value !== shown.value && (closed.value ? s.value === 'waiting_charge' : !CLOSING.includes(s.value)))
     .map((s) => ({ label: s.label, onSelect: () => setStatus(s.value) })))
 
 const deleting = ref(false)
@@ -188,10 +188,25 @@ async function saveExtra() {
 }
 
 // ---------------------------------------------------------------- closing
+// Three kinds (user, 3 Dec 2026), as the sheet's colours: No Charge (RM0), Cancel Charge (50% of the trip), With Charge
+// (the full trip). The charge fills in from the trip price; staff can change it.
+const CANCEL_SHARE: Record<string, number> = { no_charge: 0, half_charge: 50, with_charge: 100 }
+const CANCEL_KINDS = [
+    { label: 'No charge', value: 'no_charge' },
+    { label: 'Cancel charge (50%)', value: 'half_charge' },
+    { label: 'With charge (full trip)', value: 'with_charge' },
+]
 const { form: cancel, fieldError: cancelError, show: showCancel, submit: submitCancel } = useFormModal(() => ({ reason: '', cancellation: 'no_charge', charge_rm: '' }))
+const chargeFor = (kind: string) => toRm(Math.round((booking.value?.price_sen ?? 0) * (CANCEL_SHARE[kind] ?? 0) / 100))
+function openCancel(kind = 'no_charge') {
+    showCancel({ cancellation: kind, charge_rm: chargeFor(kind) })
+}
+watch(() => cancel.data.cancellation, (kind) => {
+    cancel.data.charge_rm = chargeFor(kind)
+})
 async function saveCancel() {
     if (await submitCancel((d) => api.post(`/fleet/bookings/${uuid.value}/cancel`, {
-        reason: d.reason, cancellation: d.cancellation, cancellation_charge_sen: d.cancellation === 'with_charge' ? toSen(d.charge_rm) : null,
+        reason: d.reason, cancellation: d.cancellation, cancellation_charge_sen: d.cancellation === 'no_charge' ? null : toSen(d.charge_rm),
     }))) {
         toast.add({ title: 'Booking cancelled', color: 'success' })
         await load()
@@ -279,7 +294,7 @@ const changeLabel = (k: string) => k.replace(/_/g, ' ')
                     <UDropdownMenu :items="statusItems"><UButton label="Status" icon="i-bx-arrow-left-right" color="neutral" variant="outline" trailing-icon="i-bx-chevron-down" /></UDropdownMenu>
                     <UButton label="Transfer" icon="i-bx-share" color="neutral" variant="outline" @click="openTransfer" />
                     <UButton label="Cannot provide" icon="i-bx-block" color="warning" variant="soft" @click="cannotProvide" />
-                    <UButton label="Cancel" icon="i-bx-x" color="error" variant="soft" @click="showCancel()" />
+                    <UButton label="Cancel" icon="i-bx-x" color="error" variant="soft" @click="openCancel()" />
                 </template>
                 <template v-if="canWrite && closed">
                     <UButton label="Charges" icon="i-bx-receipt" color="neutral" variant="outline" @click="openExtra" />
@@ -349,7 +364,7 @@ const changeLabel = (k: string) => k.replace(/_/g, ' ')
                     <div v-for="[label, sen] in charges" :key="label" class="flex justify-between py-1"><span class="text-gray-500">{{ label }}</span><span>{{ formatSen(sen) }}</span></div>
                     <div class="mt-2 flex justify-between border-t border-(--ops-border) pt-2 font-semibold"><span>Total</span><span>{{ formatSen(booking.total_sen) }}</span></div>
                     <template v-if="booking.status === 'cancelled'">
-                        <div class="mt-3 flex justify-between"><span class="text-gray-500">Cancellation</span><span>{{ booking.cancellation === 'with_charge' ? formatSen(booking.cancellation_charge_sen ?? 0) : 'No charge' }}</span></div>
+                        <div class="mt-3 flex justify-between"><span class="text-gray-500">Cancellation</span><span>{{ booking.cancellation === 'no_charge' || !booking.cancellation ? 'No charge' : `${booking.cancellation === 'half_charge' ? 'Cancel charge (50%)' : 'Full trip'} · ${formatSen(booking.cancellation_charge_sen ?? 0)}` }}</span></div>
                     </template>
                     <div v-if="booking.transferred_to_name" class="mt-3 flex justify-between"><span class="text-gray-500">Transferred to</span><span>{{ booking.transferred_to_name }}{{ booking.third_party_cost_sen ? ` · ${formatSen(booking.third_party_cost_sen)}` : '' }}</span></div>
                     <p v-if="booking.cancel_reason" class="mt-3 text-gray-500">Reason: {{ booking.cancel_reason }}</p>
@@ -382,9 +397,9 @@ const changeLabel = (k: string) => k.replace(/_/g, ' ')
 
     <OpsFormModal v-model:open="cancel.open" title="Cancel Booking" :saving="cancel.saving" :error="cancel.error" submit-label="Cancel Booking" @submit="saveCancel">
         <OpsFormField label="Charge" required full :error="cancelError('cancellation')">
-            <URadioGroup v-model="cancel.data.cancellation" :items="[{ label: 'No charge', value: 'no_charge' }, { label: 'With charge', value: 'with_charge' }]" orientation="horizontal" />
+            <URadioGroup v-model="cancel.data.cancellation" :items="CANCEL_KINDS" orientation="horizontal" />
         </OpsFormField>
-        <OpsFormField v-if="cancel.data.cancellation === 'with_charge'" label="Cancellation charge (RM)" required :error="cancelError('cancellation_charge_sen')">
+        <OpsFormField v-if="cancel.data.cancellation !== 'no_charge'" label="Cancellation charge (RM)" required :error="cancelError('cancellation_charge_sen')">
             <UInput v-model="cancel.data.charge_rm" type="number" min="0" step="0.01" class="w-full" />
         </OpsFormField>
         <OpsFormField label="Reason" required full :error="cancelError('reason')"><UTextarea v-model="cancel.data.reason" :rows="2" class="w-full" /></OpsFormField>

@@ -68,8 +68,9 @@ export const LIMO_STATUSES: { value: BoardStatus; label: string; color: string; 
     { value: 'transfer', label: 'Transfer', color: '#93c47d', sheet: true },
     { value: 'cannot_provide', label: 'Cannot Provide', color: '#ff00ff', sheet: true },
     { value: 'cancel_no_charge', label: 'Cancelation No Charge', color: '#ff0000', sheet: true },
-    { value: 'cancel_with_charge', label: 'Cancelation With Charge', color: '#00ff00', sheet: true },
-    { value: 'cancel_charge', label: 'Cancel Charge', color: '#00ffff', sheet: true },
+    { value: 'cancel_with_charge', label: 'Cancelation With Charge (full)', color: '#00ff00', sheet: true },
+    // Cancel Charge = 50% of the trip; With Charge = the full trip (user, 3 Dec 2026).
+    { value: 'cancel_charge', label: 'Cancel Charge (50%)', color: '#00ffff', sheet: true },
     // Older bookings only; not offered.
     { value: 'on_hold', label: 'On hold', color: '#784bd1', sheet: false, offered: false },
 ]
@@ -81,7 +82,7 @@ export function boardStatus(row: { status: LimoStatus; sheet_status?: SheetStatu
     switch (row.status) {
         case 'pending_reservation': return 'pending_rsvn'
         case 'transferred': return 'transfer'
-        case 'cancelled': return row.cancellation === 'with_charge' ? 'cancel_with_charge' : 'cancel_no_charge'
+        case 'cancelled': return row.cancellation === 'with_charge' ? 'cancel_with_charge' : row.cancellation === 'half_charge' ? 'cancel_charge' : 'cancel_no_charge'
         default: return row.status
     }
 }
