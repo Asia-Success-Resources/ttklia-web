@@ -1,20 +1,178 @@
 <script setup lang="ts">
-// Settings: form (no table). Permission: fleet.settings.write (doc 27).
-// TODO(api): doc 04 has no endpoint for this screen yet; the list stays empty until it does.
+// Fleet Settings, copied from v2 fleet (gm) Settings: dispatch, booking commission, Genting toll zones, van service,
+// car charter SST and the two Genting areas drawn on a map. Fuel is on Fuel rates, a vehicle's toll class on the
+// vehicle. GET/POST /fleet/settings (each save is a new version from now). Permission: fleet.settings.read / write.
 useHead({ title: 'Settings' })
 
-const state = reactive<Record<string, string>>({
+type Point = { lat: number; lng: number }
+interface Settings {
+    dispatch_enabled: boolean
+    commission_includes_toll: boolean
+    toll_zone_ids: number[]
+    van_penalty_fee_rm: number
+    van_penalty_minutes: number
+    van_booking_expiry_minutes: number
+    van_advance_trip_days: number
+    charter_sst_percent: number
+    gmh_holding_area: Point[] | null
+    teeko_genting_area: Point[] | null
+}
+interface Payload {
+    settings: Settings
+    is_default: boolean
+    valid_from: string | null
+    zones: { id: number; code: string; name: string }[]
+    history: ({ id: number; valid_from: string } & Settings)[]
+}
 
-})
+const api = useFleetApi()
+const toast = useToast()
+const { can } = useMe()
+const canWrite = computed(() => can('fleet.settings.write'))
+
+const loading = ref(true)
 const saving = ref(false)
+const errors = ref<Record<string, string[]>>({})
+const meta = ref<Pick<Payload, 'is_default' | 'valid_from' | 'zones' | 'history'>>({ is_default: true, valid_from: null, zones: [], history: [] })
+const form = reactive<Settings>({
+    dispatch_enabled: true,
+    commission_includes_toll: false,
+    toll_zone_ids: [],
+    van_penalty_fee_rm: 0,
+    van_penalty_minutes: 0,
+    van_booking_expiry_minutes: 15,
+    van_advance_trip_days: 1,
+    charter_sst_percent: 0,
+    gmh_holding_area: null,
+    teeko_genting_area: null,
+})
+
+async function load() {
+    loading.value = true
+    try {
+        const res = await api.get<{ data: Payload }>('/fleet/settings')
+        Object.assign(form, res.data.settings)
+        meta.value = { is_default: res.data.is_default, valid_from: res.data.valid_from, zones: res.data.zones, history: res.data.history }
+    } catch (e) {
+        toast.add({ title: fleetError(e, 'Could not load the settings'), color: 'error' })
+    } finally {
+        loading.value = false
+    }
+}
+onMounted(load)
+
+const zoneItems = computed(() => meta.value.zones.map((z) => ({ label: z.name, value: z.id, description: z.code })))
 
 async function save() {
-    // TODO(api): no write endpoint for this form in doc 04 yet.
+    saving.value = true
+    errors.value = {}
+    try {
+        await api.post('/fleet/settings', {
+            ...form,
+            van_penalty_fee_rm: Number(form.van_penalty_fee_rm),
+            van_penalty_minutes: Number(form.van_penalty_minutes),
+            van_booking_expiry_minutes: Number(form.van_booking_expiry_minutes),
+            van_advance_trip_days: Number(form.van_advance_trip_days),
+            charter_sst_percent: Number(form.charter_sst_percent),
+            gmh_holding_area: form.gmh_holding_area?.length ? form.gmh_holding_area : null,
+            teeko_genting_area: form.teeko_genting_area?.length ? form.teeko_genting_area : null,
+        })
+        toast.add({ title: 'Settings updated', color: 'success' })
+        await load()
+    } catch (e) {
+        errors.value = (e as { data?: { errors?: Record<string, string[]> } })?.data?.errors ?? {}
+        toast.add({ title: fleetError(e), color: 'error' })
+    } finally {
+        saving.value = false
+    }
 }
+const err = (k: string) => errors.value[k]?.[0] ?? Object.entries(errors.value).find(([f]) => f.startsWith(`${k}.`))?.[1]?.[0]
 </script>
 
 <template>
-    <OpsFormPage title="Settings" :saving="saving" @submit="save">
-            <p class="text-sm text-gray-500">No settings defined in the data model yet.</p>
-    </OpsFormPage>
+    <div>
+        <OpsBreadcrumb title="Fleet Settings" />
+        <p class="mb-4 text-sm text-gray-500">
+            <template v-if="meta.is_default">Using the default settings: nothing has been saved yet.</template>
+            <template v-else-if="meta.valid_from">In force since {{ formatDateTime(meta.valid_from) }}.</template>
+        </p>
+
+        <form class="space-y-5" @submit.prevent="save">
+            <fieldset :disabled="!canWrite || loading" class="space-y-5">
+                <UCard>
+                    <template #header><h5 class="font-semibold">Dispatch</h5></template>
+                    <USwitch v-model="form.dispatch_enabled" label="Dispatch enabled" description="When off, jobs are not offered to drivers automatically." />
+                </UCard>
+
+                <UCard>
+                    <template #header><h5 class="font-semibold">Booking</h5></template>
+                    <USwitch v-model="form.commission_includes_toll" label="Driver commission includes toll fare" description="When on, the toll fare is included in the driver commission calculation." />
+                </UCard>
+
+                <UCard>
+                    <template #header><h5 class="font-semibold">Toll Fare</h5></template>
+                    <UFormField label="Genting zones" :error="err('toll_zone_ids')" help="Toll only applies when one end of the booking is one of these zones. The toll class is set on each vehicle.">
+                        <USelectMenu v-model="form.toll_zone_ids" :items="zoneItems" value-key="value" multiple placeholder="Choose zones" class="w-full md:w-2/3" />
+                    </UFormField>
+                </UCard>
+
+                <UCard>
+                    <template #header><h5 class="font-semibold">Van Service</h5></template>
+                    <div class="grid gap-5 md:grid-cols-4">
+                        <UFormField label="Driver penalty fee (RM)" :error="err('van_penalty_fee_rm')" help="Charged to the driver per no-show or cancellation penalty.">
+                            <UInput v-model="form.van_penalty_fee_rm" type="number" min="0" step="0.01" class="w-full" />
+                        </UFormField>
+                        <UFormField label="Penalty threshold (minutes)" :error="err('van_penalty_minutes')" help="Minutes after the trip departs before the penalty applies.">
+                            <UInput v-model="form.van_penalty_minutes" type="number" min="0" step="1" class="w-full" />
+                        </UFormField>
+                        <UFormField label="Booking expiry (minutes)" :error="err('van_booking_expiry_minutes')" help="Minutes before an unpaid booking expires.">
+                            <UInput v-model="form.van_booking_expiry_minutes" type="number" min="1" step="1" class="w-full" />
+                        </UFormField>
+                        <UFormField label="Advance trip generation (days)" :error="err('van_advance_trip_days')" help="How many days ahead van trips are generated (0 = today only).">
+                            <UInput v-model="form.van_advance_trip_days" type="number" min="0" step="1" class="w-full" />
+                        </UFormField>
+                    </div>
+                </UCard>
+
+                <UCard>
+                    <template #header><h5 class="font-semibold">Car Charter</h5></template>
+                    <UFormField label="Car charter SST (%)" :error="err('charter_sst_percent')" help="SST applied to the car charter subtotal (0 = no tax)." class="md:w-1/4">
+                        <UInput v-model="form.charter_sst_percent" type="number" min="0" max="100" step="0.01" class="w-full" />
+                    </UFormField>
+                </UCard>
+
+                <UCard>
+                    <template #header><h5 class="font-semibold">Genting (GMH) Driver Holding Area</h5></template>
+                    <p class="mb-3 text-sm text-gray-500">Drivers inside this area are in the GMH queue zone.</p>
+                    <FleetAreaMap v-if="!loading" v-model="form.gmh_holding_area" color="#dc2626" />
+                    <p v-if="err('gmh_holding_area')" class="mt-2 text-sm text-red-600">{{ err('gmh_holding_area') }}</p>
+                </UCard>
+
+                <UCard>
+                    <template #header><h5 class="font-semibold">Teeko Genting Pickup/Dropoff Area</h5></template>
+                    <p class="mb-3 text-sm text-gray-500">Where Teeko picks up and drops off passengers at Genting.</p>
+                    <FleetAreaMap v-if="!loading" v-model="form.teeko_genting_area" color="#2563eb" />
+                    <p v-if="err('teeko_genting_area')" class="mt-2 text-sm text-red-600">{{ err('teeko_genting_area') }}</p>
+                </UCard>
+            </fieldset>
+
+            <div v-if="canWrite" class="flex justify-end">
+                <UButton type="submit" label="Save settings" :loading="saving" :disabled="loading" />
+            </div>
+        </form>
+
+        <UCard v-if="meta.history.length" class="mt-6">
+            <template #header><h5 class="font-semibold">Changes</h5></template>
+            <ul class="divide-y divide-gray-100 text-sm dark:divide-gray-800">
+                <li v-for="h in meta.history" :key="h.id" class="flex flex-wrap gap-x-4 gap-y-1 py-2">
+                    <span class="font-medium">{{ formatDateTime(h.valid_from) }}</span>
+                    <span class="text-gray-500">
+                        Dispatch {{ h.dispatch_enabled ? 'on' : 'off' }} · Toll in commission {{ h.commission_includes_toll ? 'yes' : 'no' }} ·
+                        Penalty RM {{ h.van_penalty_fee_rm.toFixed(2) }} after {{ h.van_penalty_minutes }} min · Expiry {{ h.van_booking_expiry_minutes }} min ·
+                        Trips {{ h.van_advance_trip_days }} day(s) ahead · Charter SST {{ h.charter_sst_percent }}%
+                    </span>
+                </li>
+            </ul>
+        </UCard>
+    </div>
 </template>
