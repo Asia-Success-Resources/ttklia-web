@@ -8,9 +8,12 @@ import type { SaleSeat } from './SeatMap.vue'
 // on the right (5/12); the seat map and Passenger Details full width below.
 // As in v2 there is no separate customer field: passenger 1 is the order's contact.
 // Trips: GET /bus/trips?date&zone_id&sellable=1; seats: GET /bus/trips/{uuid}/seats; ticket types: GET /bus/ticket-types.
-// Confirm Seats holds them with POST /orders (5 minutes); Confirm Payment calls POST /orders/{uuid}/pay.
+// Confirm Seats holds them with POST /orders (5 minutes); Confirm Payment calls POST /orders/{uuid}/pay, then the
+// boarding passes print at once in the kiosk layout (user, 3 Dec 2026; useBoardingPassPrint): straight to the
+// printer when the counter's browser runs with --kiosk-printing, otherwise the print window opens.
 // The charge lines and total always come from the API's order, never worked out here.
 const emit = defineEmits<{ created: [] }>()
+const printer = useBoardingPassPrint()
 
 interface Zone { id: number; name: string }
 interface PassengerType { uuid: string; name: string }
@@ -191,9 +194,11 @@ async function confirmPayment() {
             method: payment.value,
             paid_sen: payment.value === 'cash' ? Math.round((paid.value ?? 0) * 100) : undefined,
         })
-        // TODO(api): print the receipt through the counter agent (doc 08) once it is wired.
+        const paidUuid = order.value.uuid
         reset()
         emit('created')
+        // TODO(api): print through the counter agent (doc 08) once counters have one.
+        await printer.print(paidUuid)
     } catch (e) {
         error.value = problemText(e, 'Unable to take the payment.')
         if (toProblem(e)?.code === 'hold_expired') reset(false)
