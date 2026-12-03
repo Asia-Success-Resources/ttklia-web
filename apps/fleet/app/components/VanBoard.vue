@@ -186,7 +186,11 @@ function cancelAddGroup() {
 // "+ Add trip": a popup with the route and times, for a trip the rosters did not make.
 const { form: addForm, fieldError: addError, show: showAdd, submit: submitAdd } = useFormModal(() => ({
     date: '', van_route_id: undefined as number | undefined, pickup: '06:00', back: '', remarks: '',
+    // Optional first booking, with the public form's fields: one contact number and its passengers.
+    phone: '', passengers: [] as { name: string; id_no: string }[],
 }))
+const addTripPax = () => addForm.data.passengers.length < 10 && addForm.data.passengers.push({ name: '', id_no: '' })
+const removeTripPax = (i: number) => addForm.data.passengers.splice(i, 1)
 const routeItems = computed(() => routes.rows.value.filter((r) => r.status === 'active').map((r) => ({ label: `${r.name} (${r.code})`, value: r.id })))
 function addTrip(date: string) {
     showAdd({ date })
@@ -197,9 +201,10 @@ async function saveTrip() {
         pickup_at: `${d.date} ${d.pickup}`,
         return_at: d.back ? `${d.date} ${d.back}` : null,
         remarks: d.remarks || null,
+        ...(d.passengers.length ? { phone: d.phone, passengers: d.passengers.map((p) => ({ name: p.name, id_no: p.id_no })) } : {}),
     }))
     if (saved) {
-        toast.add({ title: 'Trip added', color: 'success' })
+        toast.add({ title: addForm.data.passengers.length ? 'Trip and passengers added' : 'Trip added', color: 'success' })
         await Promise.all([list.load(), loadMonths()])
     }
 }
@@ -706,6 +711,25 @@ function limoCover(row: VanRow): string {
             <OpsFormField label="Pick up" required :error="addError('pickup_at')"><UInput v-model="addForm.data.pickup" type="time" class="w-full" /></OpsFormField>
             <OpsFormField label="Return" :error="addError('return_at')"><UInput v-model="addForm.data.back" type="time" class="w-full" /></OpsFormField>
             <OpsFormField label="Remarks" full :error="addError('remarks')"><UInput v-model="addForm.data.remarks" class="w-full" /></OpsFormField>
+
+            <!-- Customers: optional, the public booking form's fields -->
+            <div class="space-y-3 border-t border-(--ops-border) pt-4 sm:col-span-2">
+                <div class="flex items-center justify-between">
+                    <p class="text-xs font-semibold uppercase tracking-wide text-gray-500">Customers</p>
+                    <span class="text-xs text-gray-500">{{ addForm.data.passengers.length ? `${addForm.data.passengers.length} passenger${addForm.data.passengers.length === 1 ? '' : 's'}` : 'Optional' }}</span>
+                </div>
+                <template v-if="addForm.data.passengers.length">
+                    <OpsFormField label="Contact No" required full :error="addError('phone')">
+                        <UInput v-model="addForm.data.phone" type="tel" inputmode="tel" placeholder="012-345 6789" class="w-full" />
+                    </OpsFormField>
+                    <div v-for="(p, i) in addForm.data.passengers" :key="i" class="grid grid-cols-1 gap-3 rounded-lg border border-(--ops-border) p-3 sm:grid-cols-[1fr_1fr_auto]">
+                        <OpsFormField :label="`Passenger ${i + 1} name (as on IC)`" required :error="addError(`passengers.${i}.name`)"><UInput v-model="p.name" class="w-full" /></OpsFormField>
+                        <OpsFormField label="Genting Card No / IC No" required :error="addError(`passengers.${i}.id_no`)"><UInput v-model="p.id_no" class="w-full" /></OpsFormField>
+                        <div class="flex items-end"><UButton icon="i-bx-trash" color="error" variant="ghost" :aria-label="`Remove passenger ${i + 1}`" @click="removeTripPax(i)" /></div>
+                    </div>
+                </template>
+                <UButton v-if="addForm.data.passengers.length < 10" icon="i-bx-user-plus" :label="addForm.data.passengers.length ? 'Add passenger' : 'Add customers'" variant="outline" block @click="addTripPax" />
+            </div>
         </OpsFormModal>
 
         <UModal :open="!!pickupView" title="Pick Up Point" :description="pickupView ? `${pickupView.trip_no} · ${pickupView.route_name ?? ''}` : undefined" :ui="{ content: 'max-w-md' }" @update:open="(o) => { if (!o) pickupView = null }">
