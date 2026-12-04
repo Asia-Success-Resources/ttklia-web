@@ -65,9 +65,13 @@ export interface OpsListFilter {
     key: string
     label: string
     items?: { label: string; value: string }[]
-    type?: 'select' | 'multi' | 'date' | 'time'
+    type?: 'select' | 'multi' | 'date' | 'time' | 'switch'
     /** Label of the empty choice; v2 shows "All" (or nothing when the filter has a default). */
     emptyLabel?: string
+    /** `switch`: on when the page has no value for it (the value is '1' or '0'). */
+    defaultOn?: boolean
+    /** `switch`: a line under the label. */
+    description?: string
 }
 
 export interface OpsField {

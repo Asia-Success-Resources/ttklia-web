@@ -94,12 +94,16 @@ const COLORS: Record<string, { band: string; text: string; icon: string; card: s
 const colorsOf = (color: string) => COLORS[color] ?? COLORS.gray!
 const section = (m: string) => SECTIONS[m] ?? { label: titleCase(m), icon: 'i-bx-cube', color: 'gray' }
 
-function titleCase(s: string) {
-    return s.replaceAll('_', ' ').replaceAll('-', ' ').replace(/\b\w/g, (c) => c.toUpperCase())
-}
 // A screen's name from its permission resource: "customers.pii" → "Customers · Personal Data",
 // "finance_einvoices" → "Finance E-Invoices".
-const WORDS: Record<string, string> = { Einvoices: 'E-Invoices', Einvoice: 'E-Invoice', Pii: 'Personal Data', Pos: 'POS', Sst: 'SST', Api: 'API', Otp: 'OTP', H3: 'H3' }
+const WORDS: Record<string, string> = { Einvoices: 'E-Invoices', Einvoice: 'E-Invoice', Pii: 'Personal Data', Pos: 'POS', Sst: 'SST', Api: 'API', Otp: 'OTP', H3: 'H3',
+    // Agensi Pengangkutan Awam Darat, the land public transport agency.
+    Apad: 'APAD' }
+// Every label goes through the acronym list too (APAD in "Apad Reports" and the "Apad Verify" action; user, 4 Dec 2026).
+function titleCase(s: string) {
+    return s.replaceAll('_', ' ').replaceAll('-', ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+        .split(' ').map((w) => WORDS[w] ?? w).join(' ')
+}
 // Resources whose names alone are easy to mix up (bus and taxi): "counter" is selling at the counter, "counters" is
 // the list where counters are added.
 const LABELS: Record<string, string> = { counters: 'Counters (add counter)' }

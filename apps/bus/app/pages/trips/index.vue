@@ -9,8 +9,8 @@ import type { OpsListFilter } from '~/types/list'
 // red: all) and its ID arrow opens the legs underneath, each with its own status (API `legs`).
 // Rows and status badges are colour coded by status (legend above the table). The status is read only: it comes from
 // the operator through its system provider, so staff cannot change it here (user, 3 Dec 2026).
-// "Future only" is a switch beside Filter (default on): on = the next 48 hours, off = the last 48 hours (the API pulls
-// 48 hours at most, user 3 Dec 2026); a Date filter shows that day instead. Filter: Trips (default parent trips only), System Provider,
+// Filter: "Future only", a switch (default on; user, 4 Dec 2026: inside the Filter panel): on = the next 48 hours,
+// off = the last 48 hours (the API pulls 48 hours at most, user 3 Dec 2026); a Date filter shows that day instead. Trips (default parent trips only), System Provider,
 // Date, Operator, Zone, Status.
 // GET /api/ops/w/{workspace}/bus/trips (ttklia-api). Permission: bus.trips.read (doc 27). Times in Malaysia time.
 useHead({ title: 'Trips' })
@@ -112,6 +112,7 @@ const columns: TableColumn<Row>[] = [
 ]
 
 const filters = computed<OpsListFilter[]>(() => [
+    { key: 'future', label: 'Future only', type: 'switch', defaultOn: true, description: 'On: the next 48 hours · Off: the last 48 hours' },
     { key: 'parent_only', label: 'Trips', items: [{ label: 'Show Parent Trips Only', value: '1' }, { label: 'All', value: '0' }], emptyLabel: 'Show Parent Trips Only' },
     { key: 'system_provider_id', label: 'System Provider', items: options.systemProviders.value },
     { key: 'date', label: 'Date', type: 'date' },
@@ -122,23 +123,19 @@ const filters = computed<OpsListFilter[]>(() => [
 const filterValues = ref<Record<string, string | undefined>>({})
 
 const search = ref('')
-const futureOnly = ref(true)
 const list = useApiList<Row>({
     search,
     path: '/bus/trips',
     workspaceScoped: true,
     // v2 defaults: future trips only, parent trips only.
-    query: () => ({ direction: 'departure', parent_only: '1', ...chosen(filterValues.value), future: futureOnly.value ? '1' : '0' }),
+    query: () => ({ direction: 'departure', parent_only: '1', ...chosen(filterValues.value), future: filterValues.value.future ?? '1' }),
 })
 
 // The table's rows: each parent, then (when opened) its legs (v2: the parent's own zone, then the sub trips).
 const tableRows = computed<Row[]>(() => list.rows.value.flatMap((r) =>
     opened.value.has(r.id) && r.legs?.length ? [r, ...r.legs.map((l) => ({ ...l, _leg: true, _parentId: r.id }))] : [r]))
 const tableMeta = { class: { tr: (row: { original: Row }) => ROW_TINT[tripStatusColor(statusOf(row.original))] ?? '' } }
-watch(futureOnly, () => {
-    opened.value = new Set()
-    list.load()
-})
+
 
 onMounted(() => {
     list.load()
@@ -160,9 +157,6 @@ onMounted(() => {
         @filter="opened = new Set(); list.load()"
         @page="opened = new Set(); list.load($event)"
     >
-        <template #actions>
-            <USwitch v-model="futureOnly" label="Future only" :description="filterValues.date ? undefined : futureOnly ? 'Next 48 hours' : 'Last 48 hours'" />
-        </template>
         <template #table>
             <div class="flex flex-wrap items-center gap-2 px-5 py-3 text-xs text-muted">
                 <span>Status:</span>

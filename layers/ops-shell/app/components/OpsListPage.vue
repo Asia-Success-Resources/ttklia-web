@@ -55,8 +55,13 @@ watch(filterOpen, (open) => {
 })
 const ALL = '__all__'
 const itemsFor = (f: OpsListFilter) => [{ label: f.emptyLabel ?? 'All', value: ALL }, ...(f.items ?? [])]
+// A switch left at its default is no filter: not counted as active, and Reset puts it back.
+const switchDefault = (f: OpsListFilter) => (f.defaultOn ? '1' : '0')
+const switchOn = (f: OpsListFilter) => (draft.value[f.key] ?? switchDefault(f)) === '1'
 function applyFilters() {
-    filterValues.value = Object.fromEntries(Object.entries(draft.value).map(([k, v]) => [k, v === ALL || v === '' ? undefined : v]))
+    const switches = Object.fromEntries(props.filters.filter((f) => f.type === 'switch').map((f) => [f.key, switchDefault(f)]))
+    filterValues.value = Object.fromEntries(Object.entries(draft.value)
+        .map(([k, v]) => [k, v === ALL || v === '' || (k in switches && v === switches[k]) ? undefined : v]))
     filterOpen.value = false
     emit('filter')
 }
@@ -157,6 +162,12 @@ const tableColumns = computed<TableColumn<T>[]>(() => {
                             <div class="w-72 space-y-4 p-4">
                                 <UFormField v-for="f in props.filters" :key="f.key" :label="f.label">
                                     <AppDateInput v-if="f.type === 'date'" v-model="draft[f.key] as string" />
+                                    <USwitch
+                                        v-else-if="f.type === 'switch'"
+                                        :model-value="switchOn(f)"
+                                        :description="f.description"
+                                        @update:model-value="draft[f.key] = $event ? '1' : '0'"
+                                    />
                                     <USelect
                                         v-else
                                         :model-value="draft[f.key] ?? ALL"

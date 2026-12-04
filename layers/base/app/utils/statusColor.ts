@@ -17,6 +17,7 @@ export function statusColor(status: string | null | undefined): string {
 
 /** "in_waiting_area" → "In waiting area". */
 export function statusLabel(status: string | null | undefined): string {
-    const s = String(status ?? '-').replace(/_/g, ' ')
+    // Acronyms stay upper case: APAD (Agensi Pengangkutan Awam Darat), as in "apad_reports" → "APAD reports".
+    const s = String(status ?? '-').replace(/_/g, ' ').replace(/\bapad\b/gi, 'APAD')
     return s.charAt(0).toUpperCase() + s.slice(1)
 }
