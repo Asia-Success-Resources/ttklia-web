@@ -9,7 +9,8 @@ import type { LimoColumnKey, LimoRow, LimoStatus, LimoStatusOption } from '~/uti
 // GET /ops/w/{workspace}/fleet/bookings?service=limo&from&to (one month at a time) and …/months for the month list;
 // edits save at once: Enter in a cell (PATCH), the time picker, the status chip (cancel, cannot provide and transfer
 // ask first), the zone pickers (from_zone_id, to_zone_id) and the driver picker (assigns the driver with the vehicle
-// they last drove: POST /fleet/assignments; the old car comes off). "+ Add reservation number" keys a new booking.
+// they last drove: POST /fleet/assignments; the old car comes off). "+ Add trip" opens the booking form in a popup for
+// that date, as the van board's (user, 4 Dec 2026); the RSVN is required.
 // The booking number opens the booking (/limo/{uuid}) for everything else.
 
 const props = withDefaults(
@@ -17,7 +18,7 @@ const props = withDefaults(
         title: string
         /** Show only bookings in these statuses (filtered by the API). */
         statuses?: LimoStatus[]
-        /** The "+ Add reservation number" row (only where new bookings are keyed). */
+        /** The "+ Add trip" row (only where new bookings are keyed). */
         canAdd?: boolean
     }>(),
     { statuses: undefined, canAdd: false },
@@ -188,19 +189,29 @@ function cancelAddGroup() {
 }
 
 // ---------------------------------------------------------------- rows
-const newDrafts = reactive<Record<string, string>>({})
-
-/** A new booking from its RSVN on that date (09:00 until the time is set); the rest is filled in on the row. */
-async function addReservation(date: string) {
-    const rsvn = (newDrafts[date] ?? '').trim()
-    if (!rsvn) return
-    try {
-        await api.post('/fleet/bookings', { client_reference: rsvn, pickup_at: `${date} 09:00`, vehicle_class: 'alphard' })
-        newDrafts[date] = ''
+// "+ Add trip": the booking form (FleetBookingFields) in a popup, for that date (09:00 until changed), as the van
+// board's Add trip. Saved with POST /fleet/bookings; the car and driver are picked on the row afterwards.
+const options = useFleetOptions()
+const { form: addForm, fieldError: addError, show: showAdd, submit: submitAdd } = useFormModal(emptyBooking)
+const addTripDate = ref('')
+function addTrip(date: string) {
+    addTripDate.value = date
+    if (!options.clients.rows.value.length) {
+        options.clients.load()
+        options.zones.load()
+        options.places.load()
+    }
+    showAdd({ pickup_at: `${date}T09:00` })
+}
+async function saveTrip() {
+    let rsvn = ''
+    const saved = await submitAdd(async (d) => {
+        rsvn = d.client_reference.trim()
+        await api.post('/fleet/bookings', draftToBody(d))
+    })
+    if (saved) {
         toast.add({ title: `Booking ${rsvn} added`, color: 'success' })
         await reload()
-    } catch (e) {
-        failed('Booking', e)
     }
 }
 
@@ -615,7 +626,7 @@ function deletePicked() {
                                         </div>
 
                                         <!-- Editable text -->
-                                        <div v-else:style="{ width: `${col.width}px` }" class="flex shrink-0 items-center justify-center border-l border-(--gm-board-border) text-[13px]">
+                                        <div v-else :style="{ width: `${col.width}px` }" class="flex shrink-0 items-center justify-center border-l border-(--gm-board-border) text-[13px]">
                                             <span
                                                 class="w-full truncate px-2 text-center outline-none"
                                                 :contenteditable="canWrite"
@@ -634,14 +645,10 @@ function deletePicked() {
                                     <div :style="{ width: `${CHECKBOX_WIDTH}px` }" class="sticky left-0 z-30 shrink-0 overflow-hidden rounded-bl-md bg-(--gm-board-row)">
                                         <div class="absolute bottom-0 left-0 top-0 w-1.5 opacity-40 transition group-hover/add:opacity-100" :style="{ backgroundColor: group.color }" />
                                     </div>
-                                    <div :style="{ width: `${NAME_WIDTH}px`, left: `${CHECKBOX_WIDTH}px` }" class="sticky z-30 flex shrink-0 items-center bg-(--gm-board-row)">
-                                        <input
-                                            v-model="newDrafts[group.date]"
-                                            type="text"
-                                            placeholder="+ Add reservation number"
-                                            class="w-full bg-transparent px-3 text-[13px] placeholder-(--gm-board-placeholder) outline-none"
-                                            @keyup.enter="addReservation(group.date)"
-                                        >
+<div :style="{ width: `${NAME_WIDTH}px`, left: `${CHECKBOX_WIDTH}px` }" class="sticky z-30 flex shrink-0 items-center bg-(--gm-board-row)">
+                                        <button type="button" class="whitespace-nowrap px-3 text-[13px] text-(--gm-board-placeholder) hover:text-(--gm-board-text)" @click="addTrip(group.date)">
+                                            + Add trip
+                                        </button>
                                     </div>
                                     <div class="flex-1" />
                                 </div>
@@ -693,6 +700,10 @@ function deletePicked() {
         </div>
 
         <OpsReasonModal :action="reasonAction" />
+
+        <OpsFormModal v-model:open="addForm.open" :title="`Add trip: ${addTripDate}`" wide :saving="addForm.saving" :error="addForm.error" submit-label="Add Trip" @submit="saveTrip">
+            <FleetBookingFields :data="addForm.data" :field-error="addError" :options="options.items" />
+        </OpsFormModal>
 
         <!-- Status and picker popovers: teleported, so the groups' scroll containers do not clip them -->
         <Teleport to="body">
