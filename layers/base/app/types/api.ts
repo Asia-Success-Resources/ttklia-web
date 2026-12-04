@@ -75,6 +75,8 @@ export interface Me {
     workspaces: WorkspaceRef[]
     /** Holds a global role (no workspace): shows the Global tile in the workspace switcher (doc 09). */
     global?: boolean
+    /** The bus companies the user works for in the operator portal (operator portal roles, one company each). */
+    operator?: { organisation_id: number; name: string | null }[]
     /** Permission names in the requested workspace, e.g. `bus.bookings.read`. */
     abilities: string[]
     /** Role names (global, plus the requested workspace's), for display only; menus follow `abilities`. */

@@ -26,7 +26,9 @@ const rows = computed(() => [
 </script>
 
 <template>
-    <component :is="props.print ? 'Teleport' : 'div'" v-bind="props.print ? { to: 'body' } : {}">
+    <!-- A real Teleport, off when not printing: `<component :is="'Teleport'">` never moved the slip to body, so the
+         print rule hid it with the rest of the page and the closing print preview was blank. -->
+    <Teleport to="body" :disabled="!props.print">
         <div :id="props.print ? 'ss-print' : undefined" class="ss-receipt">
             <div class="ss-center">
                 <h2 class="ss-title">SESSION SUMMARY</h2>
@@ -44,7 +46,7 @@ const rows = computed(() => [
             <div class="ss-rule" />
             <div class="ss-center ss-small ss-end">*** END OF REPORT ***</div>
         </div>
-    </component>
+    </Teleport>
 </template>
 
 <style>

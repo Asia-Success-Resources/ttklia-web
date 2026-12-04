@@ -26,16 +26,29 @@ const pageError = ref('')
 const slug = computed(() => (props.workspace ?? '').toLowerCase() || null)
 const wanted = computed(() => (slug.value ? slug.value.replace(/[-_]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) : null))
 
+/** A workspace, or the operator portal (bus operators: one card per company they work for). */
+type Place = Omit<WorkspaceRef, 'type'> & { type: WorkspaceRef['type'] | 'operator_portal' }
+
 /** The workspaces the user can open, with the global one first when they hold a global role. */
-const places = computed<WorkspaceRef[]>(() => {
-    const list = [...(me.value?.workspaces ?? [])]
+const places = computed<Place[]>(() => {
+    const list: Place[] = [...(me.value?.workspaces ?? [])]
     if (me.value?.global && !list.some((w) => w.type === 'global')) {
         list.unshift({ slug: 'global', code: 'GLOBAL', name: 'Global', type: 'global' })
+    }
+    // The operator portal shows every company the user works for, so one card is enough.
+    const companies = me.value?.operator ?? []
+    if (companies.length) {
+        list.push({
+            slug: 'operator',
+            code: companies.length === 1 ? 'OPERATOR' : `${companies.length} COMPANIES`,
+            name: companies.length === 1 ? (companies[0]!.name ?? 'Operator portal') : 'Operator portal',
+            type: 'operator_portal',
+        })
     }
     return list
 })
 
-function addressOf(w: WorkspaceRef): string | null {
+function addressOf(w: Place): string | null {
     switch (w.type) {
         case 'global':
             return appAddress('admin', '/')
@@ -47,6 +60,8 @@ function addressOf(w: WorkspaceRef): string | null {
             return appAddress('fleet', '/')
         case 'ride':
             return appAddress('ride', '/')
+        case 'operator_portal':
+            return appAddress('operator', '/transfers')
         default:
             return null
     }
@@ -99,8 +114,8 @@ async function signOut() {
     await logout(route.fullPath)
 }
 
-const typeLabel: Record<string, string> = { global: 'Admin', bus_terminal: 'Bus CTS Instance', taxi: 'Taxi', fleet: 'Fleet Management', ride: 'Teeko' }
-const typeIcon: Record<string, string> = { global: 'i-bx-cog', bus_terminal: 'i-bx-bus', taxi: 'i-bx-taxi', fleet: 'i-bx-car', ride: 'i-bx-map' }
+const typeLabel: Record<string, string> = { global: 'Admin', bus_terminal: 'Bus CTS Instance', taxi: 'Taxi', fleet: 'Fleet Management', ride: 'Teeko', operator_portal: 'Operator Portal' }
+const typeIcon: Record<string, string> = { global: 'i-bx-cog', bus_terminal: 'i-bx-bus', taxi: 'i-bx-taxi', fleet: 'i-bx-car', ride: 'i-bx-map', operator_portal: 'i-bx-briefcase' }
 </script>
 
 <template>

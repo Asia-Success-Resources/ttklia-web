@@ -228,6 +228,12 @@ export default defineAppConfig({
                         "icon": "i-bx-chair"
                     },
                     {
+                        "label": "Incident Reports",
+                        "to": "/incidents",
+                        "permission": "bus.incidents.read",
+                        "icon": "i-bx-alert-shield"
+                    },
+                    {
                         "label": "Bus Registration",
                         "to": "/buses/registrations",
                         "permission": "bus.buses_registrations.read",

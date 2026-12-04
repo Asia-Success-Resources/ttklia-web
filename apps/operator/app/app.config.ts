@@ -41,7 +41,7 @@ export default defineAppConfig({
                     "permission": "operator.waybills.read"
                 },
                 {
-                    "label": "Transfers",
+                    "label": "Transfer Trip",
                     "to": "/transfers",
                     "icon": "i-bx-arrow-right-left",
                     "permission": "operator.transfers.read"
