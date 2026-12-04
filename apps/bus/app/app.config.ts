@@ -96,12 +96,6 @@ export default defineAppConfig({
                         "icon": "i-bx-clock"
                     },
                     {
-                        "label": "Tour Orders",
-                        "to": "/tour-orders",
-                        "permission": "bus.tour_orders.read",
-                        "icon": "i-bx-map"
-                    },
-                    {
                         "label": "Products",
                         "to": "/products",
                         "permission": "bus.products.read",
@@ -153,6 +147,43 @@ export default defineAppConfig({
                 ]
             },
             {
+                // Tours (user, 4 Dec 2026): v2 kept Tours, Tour Packages and Tour Schedules in a group under
+                // Configuration, Tour Orders under Operations and Tour Codes under Codes; here they are one section.
+                "title": "Tours",
+                "items": [
+                    {
+                        "label": "Tours",
+                        "to": "/tours",
+                        "permission": "bus.tours.read",
+                        "icon": "i-bx-compass"
+                    },
+                    {
+                        "label": "Tour Packages",
+                        "to": "/tour-packages",
+                        "permission": "bus.tour_packages.read",
+                        "icon": "i-bx-package"
+                    },
+                    {
+                        "label": "Tour Schedules",
+                        "to": "/tour-schedules",
+                        "permission": "bus.tour_schedules.read",
+                        "icon": "i-bx-calendar"
+                    },
+                    {
+                        "label": "Tour Orders",
+                        "to": "/tour-orders",
+                        "permission": "bus.tour_orders.read",
+                        "icon": "i-bx-map"
+                    },
+                    {
+                        "label": "Tour Codes",
+                        "to": "/codes/tour",
+                        "permission": "bus.codes_tour.read",
+                        "icon": "i-bx-qr"
+                    }
+                ]
+            },
+            {
                 "title": "Bus Operators",
                 "items": [
                     {
@@ -197,12 +228,6 @@ export default defineAppConfig({
                         "to": "/codes/master",
                         "permission": "bus.codes_master.read",
                         "icon": "i-bx-key"
-                    },
-                    {
-                        "label": "Tour Codes",
-                        "to": "/codes/tour",
-                        "permission": "bus.codes_tour.read",
-                        "icon": "i-bx-qr"
                     }
                 ]
             },
@@ -340,19 +365,6 @@ export default defineAppConfig({
                         "to": "/settings",
                         "permission": "bus.settings.read",
                         "icon": "i-bx-cog"
-                    },
-                    {
-                        "label": "Tours",
-                        "to": "/tours",
-                        "permission": "bus.tours.read",
-                        "icon": "i-bx-map"
-                    },
-                    {
-                        "label": "Tour Schedules",
-                        "to": "/tour-schedules",
-                        "permission": "bus.tour_schedules.read",
-                        "noTableYet": true,
-                        "icon": "i-bx-calendar"
                     },
                     {
                         "label": "Lucky Wheel",
