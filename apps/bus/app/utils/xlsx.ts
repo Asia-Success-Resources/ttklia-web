@@ -3,14 +3,21 @@
 // LibreOffice and Google Sheets all open. Used by the bus reports' "Save as Excel".
 
 export type XlsxStyle = 'title' | 'header' | 'int' | 'money' | 'total' | 'totalInt' | 'totalMoney'
+    | 'cell' | 'cellInt' | 'cellMoney' | 'date' | 'month' | 'headerCenter'
 export type XlsxValue = string | number | null | undefined
-/** `link`: the index of a sheet in the workbook; the cell becomes a link to that sheet's A1. */
-export interface XlsxCell { v: XlsxValue; s?: XlsxStyle; link?: number }
+/** `link`: the index of a sheet in the workbook; the cell becomes a link to that sheet's A1. `f`: a formula (no `=`),
+ * `v` then is only the cached value. Dates: pass the Excel serial (xlsxDate) with style date or month. */
+export interface XlsxCell { v: XlsxValue; s?: XlsxStyle; link?: number; f?: string }
 export type XlsxRow = (XlsxValue | XlsxCell)[]
-export interface XlsxSheet { name: string; rows: XlsxRow[]; widths?: number[] }
+/** `merges`: ranges such as 'D3:E3'; `heights`: row number (1-based) → height in points. */
+export interface XlsxSheet { name: string; rows: XlsxRow[]; widths?: number[]; merges?: string[]; heights?: Record<number, number> }
+
+/** A YYYY-MM-DD day as an Excel date serial (days since 30/12/1899). */
+export const xlsxDate = (ymd: string) => Date.UTC(+ymd.slice(0, 4), +ymd.slice(5, 7) - 1, +ymd.slice(8, 10)) / 86400000 + 25569
 
 // cellXfs order in styles.xml below; 0 is the default.
-const STYLE_ID: Record<XlsxStyle, number> = { title: 1, header: 2, int: 3, money: 4, total: 5, totalInt: 6, totalMoney: 7 }
+const STYLE_ID: Record<XlsxStyle, number> = { title: 1, header: 2, int: 3, money: 4, total: 5, totalInt: 6, totalMoney: 7,
+    cell: 9, cellInt: 10, cellMoney: 11, date: 12, month: 13, headerCenter: 14 }
 const LINK_STYLE = 8
 
 const esc = (s: string) =>
@@ -48,23 +55,30 @@ function sheetXml(sheet: XlsxSheet, index: number, names: string[]): string {
             const linked = cell.link !== undefined && names[cell.link] !== undefined
             if (linked) links.push(`<hyperlink ref="${ref}" location="${esc(`'${names[cell.link!]!.replace(/'/g, "''")}'!A1`)}" display="${esc(String(cell.v ?? ''))}"/>`)
             const s = cell.s ? ` s="${STYLE_ID[cell.s]}"` : linked ? ` s="${LINK_STYLE}"` : ''
+            if (cell.f) {
+                const cached = typeof cell.v === 'number' && Number.isFinite(cell.v) ? `<v>${cell.v}</v>` : ''
+                return `<c r="${ref}"${s}><f>${esc(cell.f)}</f>${cached}</c>`
+            }
             if (cell.v === null || cell.v === undefined || cell.v === '') return cell.s ? `<c r="${ref}"${s}/>` : ''
             if (typeof cell.v === 'number' && Number.isFinite(cell.v)) return `<c r="${ref}"${s}><v>${cell.v}</v></c>`
             return `<c r="${ref}"${s} t="inlineStr"><is><t xml:space="preserve">${esc(String(cell.v))}</t></is></c>`
         })
-        return `<row r="${r + 1}">${cells.join('')}</row>`
+        const ht = sheet.heights?.[r + 1]
+        return `<row r="${r + 1}"${ht ? ` ht="${ht}" customHeight="1"` : ''}>${cells.join('')}</row>`
     })
     return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         + '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
         + `<sheetViews><sheetView workbookViewId="0"${index === 0 ? ' tabSelected="1"' : ''}/></sheetViews>`
         + `${cols}<sheetData>${rows.join('')}</sheetData>`
+        + (sheet.merges?.length ? `<mergeCells count="${sheet.merges.length}">${sheet.merges.map((m) => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : '')
         + (links.length ? `<hyperlinks>${links.join('')}</hyperlinks>` : '')
         + '</worksheet>'
 }
 
 const STYLES = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     + '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-    + '<numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0.00"/></numFmts>'
+    + '<numFmts count="3"><numFmt numFmtId="164" formatCode="#,##0.00"/><numFmt numFmtId="165" formatCode="dd/mm/yyyy"/>'
+    + '<numFmt numFmtId="166" formatCode="mmm-yy"/></numFmts>'
     + '<fonts count="4"><font><sz val="11"/><name val="Calibri"/></font>'
     + '<font><b/><sz val="11"/><name val="Calibri"/></font>'
     + '<font><b/><sz val="13"/><name val="Calibri"/></font>'
@@ -75,7 +89,7 @@ const STYLES = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     + '<border><left style="thin"><color rgb="FF000000"/></left><right style="thin"><color rgb="FF000000"/></right>'
     + '<top style="thin"><color rgb="FF000000"/></top><bottom style="thin"><color rgb="FF000000"/></bottom><diagonal/></border></borders>'
     + '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-    + '<cellXfs count="9">'
+    + '<cellXfs count="15">'
     + '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' // 0 default
     + '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>' // 1 title
     + '<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1">'
@@ -86,6 +100,14 @@ const STYLES = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     + '<xf numFmtId="3" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyNumberFormat="1"/>' // 6
     + '<xf numFmtId="164" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyNumberFormat="1"/>' // 7
     + '<xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/>' // 8 link
+    // 9–13: bordered, centred body cells (text, int, money, date dd/mm/yyyy, month mmm-yy)
+    + '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>'
+    + '<xf numFmtId="3" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="center"/></xf>'
+    + '<xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="center"/></xf>'
+    + '<xf numFmtId="165" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="center"/></xf>'
+    + '<xf numFmtId="166" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>'
+    + '<xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1">'
+    + '<alignment horizontal="center" vertical="center" wrapText="1"/></xf>' // 14 header, centred, no fill (CHAI)
     + '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'
 
 // ---- zip (stored) ----------------------------------------------------------------------------------------------

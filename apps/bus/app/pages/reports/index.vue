@@ -3,7 +3,8 @@
 // TODO(api): v2's other bus reports (sales, QR, commissions, system provider, bus entry…) come one by one.
 useHead({ title: 'Reports' })
 
-const reports = [
+const { slug } = useWorkspace()
+const reports = computed(() => [
     {
         to: '/reports/bo-payout',
         icon: 'i-bx-bus',
@@ -16,7 +17,16 @@ const reports = [
         name: 'Credit Difference Daily',
         desc: 'Per day and operator: trips pushed vs platform entries, the difference, and the credit the entries took',
     },
-]
+    // Lalaport only, as v2.
+    ...(slug.value === 'lalaport'
+        ? [{
+            to: '/reports/chai',
+            icon: 'i-bx-spreadsheet',
+            name: 'LTH Revenue (CHAI)',
+            desc: 'Daily buses, pax, entry & platform fees and commission for Lalaport',
+        }]
+        : []),
+])
 </script>
 
 <template>

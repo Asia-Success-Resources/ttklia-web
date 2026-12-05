@@ -64,3 +64,19 @@ export interface CreditDifferenceReport {
     companies: CreditDifferenceRow[]
     totals: CreditDifferenceCells
 }
+
+// LTH Revenue Report (CHAI), Lalaport only (GET bus/reports/chai).
+export interface ChaiCells {
+    buses: number
+    pax: number
+    entry_fee_sen: number
+    passenger_fee_sen: number
+    commission_sen: number
+}
+export interface ChaiReport {
+    from: string
+    to: string
+    days: ({ date: string } & ChaiCells)[]
+    months: ({ month: string; from: string; to: string } & ChaiCells)[]
+    totals: ChaiCells
+}
