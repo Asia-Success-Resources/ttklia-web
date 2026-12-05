@@ -145,7 +145,7 @@ async function pickTrip(trip: Trip) {
 }
 
 // v2 fetchDetails: the operator's own system finds the ticket by reference. v2's SweetAlert popup ("Successful" /
-// "Error!") is a solid status toast here: green when the ticket was found, red with the reason when not.
+// "Error!") is a status toast here (time bar green when the ticket was found, red with the reason when not).
 async function fetchDetails() {
     if (!operator.value || !reference.value.trim()) return
     fetchingDetails.value = true
