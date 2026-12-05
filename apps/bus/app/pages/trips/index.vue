@@ -5,7 +5,8 @@ import type { OpsListFilter } from '~/types/list'
 // Trips, as ttklia-v2's admin/bus/trips index (Trip $indexFields, trips/index-table-body, trips/index-filter):
 // ID, Route ID, Zone, Operator, Date, Time, Plate Number, Bus Type, Trip No, Platform, Available Seats, Status, Actions.
 // Every trip is listed, disabled ones too, with its status: "Disabled" is a cancelled trip or one still to run with its
-// sale closed (API `display_status`). A parent trip with sub trips shows "N zones" (green: none disabled, yellow: some,
+// sale closed (API `display_status`); a trip with zones is "Partial" when some of them are disabled, "Disabled" only
+// when all are (user, 5 Dec 2026). A parent trip with sub trips shows "N zones" (green: none disabled, yellow: some,
 // red: all) and its ID arrow opens the legs underneath, each with its own status (API `legs`).
 // Rows and status badges are colour coded by status (legend above the table). The status is read only: it comes from
 // the operator through its system provider, so staff cannot change it here (user, 3 Dec 2026).
@@ -62,7 +63,7 @@ const ROW_TINT: Record<string, string> = {
 }
 const LEGEND = [
     { label: 'On Time', status: 'scheduled' }, { label: 'Delayed', status: 'delayed' }, { label: 'Boarding / Departing', status: 'boarding' },
-    { label: 'Departed', status: 'departed' }, { label: 'Disabled', status: 'disabled' },
+    { label: 'Departed', status: 'departed' }, { label: 'Partial', status: 'partial' }, { label: 'Disabled', status: 'disabled' },
 ]
 
 function statusCell(r: Row) {
@@ -118,7 +119,7 @@ const filters = computed<OpsListFilter[]>(() => [
     { key: 'date', label: 'Date', type: 'date' },
     { key: 'company_id', label: 'Operator', items: options.operators.value },
     { key: 'zone_id', label: 'Zone', items: options.zones.value },
-    { key: 'status', label: 'Status', items: [...tripStatusChoices, { label: 'Departed', value: 'departed' }] },
+    { key: 'status', label: 'Status', items: [...tripStatusChoices, { label: 'Partial', value: 'partial' }, { label: 'Departed', value: 'departed' }] },
 ])
 const filterValues = ref<Record<string, string | undefined>>({})
 

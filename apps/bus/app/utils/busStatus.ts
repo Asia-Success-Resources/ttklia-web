@@ -2,14 +2,15 @@
 
 /**
  * v2 Trip::STATUS_ARRAY on v3's trip statuses (doc 21): "On Time" is a scheduled trip, "Disabled" a cancelled one or
- * one still to run with its sale closed (the API's `display_status` "disabled").
+ * one still to run with its sale closed (the API's `display_status` "disabled"). "Partial": a trip with zones (sub trips)
+ * where some are disabled and some are not; "Disabled" on such a trip means every zone is (user, 5 Dec 2026).
  */
 export const tripStatusLabels: Record<string, string> = {
-    scheduled: 'On Time', disabled: 'Disabled', delayed: 'Delayed', boarding: 'Boarding', final_call: 'Final Call', departing: 'Departing',
+    scheduled: 'On Time', disabled: 'Disabled', partial: 'Partial', delayed: 'Delayed', boarding: 'Boarding', final_call: 'Final Call', departing: 'Departing',
     departed: 'Departed', cancelled: 'Disabled', expected: 'Expected', bus_arrived: 'Bus Arrived', alighting: 'Alighting', cleared: 'Cleared',
 }
 export const tripStatusColor = (s: string) =>
-    s === 'cancelled' || s === 'disabled' ? 'error' : s === 'delayed' ? 'warning' : ['boarding', 'final_call', 'departing'].includes(s) ? 'info' : s === 'departed' ? 'neutral' : 'success'
+    s === 'cancelled' || s === 'disabled' ? 'error' : s === 'delayed' || s === 'partial' ? 'warning' : ['boarding', 'final_call', 'departing'].includes(s) ? 'info' : s === 'departed' ? 'neutral' : 'success'
 /** v2's status dropdown on the trip list (PATCH …/bus/trips/{uuid}/status). */
 export const tripStatusChoices = [
     { label: 'On Time', value: 'scheduled' }, { label: 'Disabled', value: 'disabled' }, { label: 'Delayed', value: 'delayed' },

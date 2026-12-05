@@ -439,7 +439,7 @@ const card = 'rounded-2xl border border-(--ops-border) bg-(--ops-card)'
                 :items="tabs"
                 variant="link"
                 :content="false"
-                :ui="{ list: 'border-b border-(--ops-border) px-4 overflow-x-auto', trigger: 'py-3.5 whitespace-nowrap' }"
+                :ui="{ list: 'border-b border-(--ops-border) px-4', trigger: 'py-3.5 whitespace-nowrap' }"
             />
             <div class="p-6">
                 <UTable :key="tabKey" :data="active.rows.value" :columns="tabColumns[tabKey]" :loading="active.pending.value" :empty="empty[tabKey]" />

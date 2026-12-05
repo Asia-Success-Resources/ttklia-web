@@ -121,7 +121,7 @@ const printer = useBoardingPassPrint()
                 :items="tabs"
                 variant="link"
                 :unmount-on-hide="false"
-                :ui="{ list: 'border-b border-(--ops-border) px-6 overflow-x-auto', trigger: 'py-4 whitespace-nowrap', content: 'p-6' }"
+                :ui="{ list: 'border-b border-(--ops-border) px-6', trigger: 'py-4 whitespace-nowrap', content: 'p-6' }"
             >
                 <template #booking>
                     <SaleBookingForm @created="recent.load()" />
