@@ -4,7 +4,8 @@ import type { TableColumn, TabsItem } from '@nuxt/ui'
 // Company page, laid out as ttklia-v2's admin/bus/companies/{id} (companies/show.blade.php), in v3's own styling:
 // 1. four stat cards: This Month Bookings, This Month Revenue, This Month Trips, Total Routes;
 // 2. the company card (logo, name, code, system provider) with Back;
-// 3. Credit Balance with "Add Credit (use negative to deduct)" and the Credit Log (bus.operator_credit.approve);
+// 3. Credit Balance with "Add Credit (use negative to deduct)" and the Credit Log (bus.operator_credit.approve); the
+//    reload form needs bus.operator_credit.reload and a category, Platform or QR & Boarding Pass (user, 5 Dec 2026);
 // 4. Operator Accounts (users whose role is scoped to the company) with Top-up Requests;
 // 5. Custom Pricing (zone × ticket type), when the company has its own fares;
 // 6. tabs with counts: Routes, Trips, Bus Types, Buses, Bookings, each a paged list read with `company_id`.
@@ -42,6 +43,7 @@ interface Company {
 interface LogRow extends Record<string, unknown> {
     uuid: string
     entry_type: string
+    category: string | null
     memo: string | null
     amount_sen: number
     old_balance_sen: number
@@ -81,13 +83,23 @@ const stats = computed(() => [
 ])
 
 // --- Credit Balance (v2 CompanyController@updateBalance) ---
-const canCredit = computed(() => can('bus.operator_credit.approve'))
+const canCredit = computed(() => can('bus.operator_credit.approve') || can('bus.operator_credit.reload'))
+const canReload = computed(() => can('bus.operator_credit.reload'))
+// One balance; each reload says what it is for, kept on the entry and shown in the Credit Log.
+const categoryItems = [
+    { label: 'Platform', value: 'platform' },
+    { label: 'QR & Boarding Pass', value: 'qr_boarding_pass' },
+]
+const categoryLabel = (c: string | null) => categoryItems.find((i) => i.value === c)?.label ?? '-'
+const category = ref<string | undefined>(undefined)
+const remarks = ref('')
 const typeLabels: Record<string, string> = { wallet_topup: 'Addition', wallet_deduction: 'Deduction', opening_balance: 'Opening balance' }
 const label = (s: string) => typeLabels[s] ?? s.replaceAll('_', ' ').replace(/^\w/, (c) => c.toUpperCase())
 const creditLog = useApiList<LogRow>({ path: `/bus/companies/${id}/credit/log`, workspaceScoped: true })
 const money = (sen: number) => h('span', { class: sen < 0 ? 'text-error' : '' }, formatSen(sen))
 const logColumns: TableColumn<LogRow>[] = [
     { accessorKey: 'entry_type', header: 'Type', cell: ({ row }) => label(row.original.entry_type) },
+    { accessorKey: 'category', header: 'Category', cell: ({ row }) => categoryLabel(row.original.category) },
     {
         accessorKey: 'amount_sen',
         header: 'Amount',
@@ -109,10 +121,15 @@ async function updateBalance() {
         amountError.value = 'Enter an amount (use negative to deduct).'
         return
     }
+    if (!category.value) {
+        amountError.value = 'Choose the category: Platform or QR & Boarding Pass.'
+        return
+    }
     saving.value = true
     try {
-        await api.post(path(`/bus/companies/${id}/credit`), { amount_sen: sen })
+        await api.post(path(`/bus/companies/${id}/credit`), { amount_sen: sen, category: category.value, remarks: remarks.value.trim() || undefined })
         amount.value = null
+        remarks.value = ''
         await loadCompany()
         toast.add({ title: `Credit balance for ${company.value?.name ?? 'the company'} updated to ${formatSen(company.value?.credit_balance_sen ?? 0)}`, color: 'success' })
         creditLog.load()
@@ -359,9 +376,15 @@ const card = 'rounded-2xl border border-(--ops-border) bg-(--ops-card)'
                         {{ company.credit_balance_sen === null ? '-' : formatSen(company.credit_balance_sen) }}
                     </p>
                 </div>
-                <form class="flex items-end gap-2" @submit.prevent="updateBalance">
+                <form v-if="canReload" class="flex flex-wrap items-end gap-2" @submit.prevent="updateBalance">
+                    <UFormField label="Category" required>
+                        <USelect v-model="category" :items="categoryItems" placeholder="Choose category" class="w-48" />
+                    </UFormField>
                     <UFormField label="Add Credit (use negative to deduct)" :error="amountError ?? undefined">
                         <UInput v-model="amount" type="number" step="0.01" placeholder="0.00" class="w-40" />
+                    </UFormField>
+                    <UFormField label="Remarks">
+                        <UInput v-model="remarks" maxlength="200" placeholder="e.g. bank ref" class="w-48" />
                     </UFormField>
                     <UButton type="submit" label="Update" icon="i-bx-plus" :loading="saving" />
                 </form>
