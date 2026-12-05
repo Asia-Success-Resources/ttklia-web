@@ -180,28 +180,28 @@ async function saveDisplay() {
 <template>
     <div>
     <OpsFormPage title="Settings" :saving="saving" @submit="save">
-            <UFormField label="Valid from" name="valid_from">
+            <UFormField label="Valid from" name="valid_from" help="When these timings take effect. Each save keeps the old values as history, so past trips are not changed.">
                 <UInput v-model="state.valid_from" class="w-full" />
             </UFormField>
-            <UFormField label="Alighting minutes" name="alighting_minutes">
+            <UFormField label="Alighting minutes" name="alighting_minutes" help="How long an arriving bus keeps its platform for passengers to get off (default 15). Staff can release the platform sooner.">
                 <UInput v-model="state.alighting_minutes" class="w-full" />
             </UFormField>
-            <UFormField label="Platform hold before departure minutes" name="platform_hold_before_departure_minutes">
+            <UFormField label="Platform hold before departure minutes" name="platform_hold_before_departure_minutes" help="How long before departure a bus is given its platform (default 15). It keeps the platform until it is marked Departed.">
                 <UInput v-model="state.platform_hold_before_departure_minutes" class="w-full" />
             </UFormField>
-            <UFormField label="Final call minutes" name="final_call_minutes">
+            <UFormField label="Final call minutes" name="final_call_minutes" help="How long before departure the trip turns to Final call on the screens (default 5).">
                 <UInput v-model="state.final_call_minutes" class="w-full" />
             </UFormField>
-            <UFormField label="Departed after minutes" name="departed_after_minutes">
+            <UFormField label="Departed after minutes" name="departed_after_minutes" help="How long after a trip turns Departing it is marked Departed on its own (default 5). Nothing reads plates on the way out.">
                 <UInput v-model="state.departed_after_minutes" class="w-full" />
             </UFormField>
-            <UFormField label="Departure match before hours" name="departure_match_before_hours">
+            <UFormField label="Departure match before hours" name="departure_match_before_hours" help="A bus plate read at the entry gate is matched to one of its departures up to this many hours before it leaves (default 5).">
                 <UInput v-model="state.departure_match_before_hours" class="w-full" />
             </UFormField>
-            <UFormField label="Departure match after hours" name="departure_match_after_hours">
+            <UFormField label="Departure match after hours" name="departure_match_after_hours" help="…and up to this many hours after the scheduled departure, for a late bus (default 2).">
                 <UInput v-model="state.departure_match_after_hours" class="w-full" />
             </UFormField>
-            <UFormField label="Arrival match before hours" name="arrival_match_before_hours">
+            <UFormField label="Arrival match before hours" name="arrival_match_before_hours" help="A plate read at the entry gate is matched to an expected arrival up to this many hours before its estimated time (default 2).">
                 <UInput v-model="state.arrival_match_before_hours" class="w-full" />
             </UFormField>
     </OpsFormPage>
@@ -213,7 +213,7 @@ async function saveDisplay() {
             BusOnlineTicket, Easybook), per seat, at the counter and the kiosks. A change applies to new collections from
             the moment it is saved.
         </p>
-        <UFormField label="Collection fee (RM, per seat)" name="collection_fee_rm" required>
+        <UFormField label="Collection fee (RM, per seat)" name="collection_fee_rm" required help="The total per seat, terminal fee included. With SST set to Excluded below, the SST is added on top of this.">
             <UInput v-model="collectionFee" type="number" min="0" step="0.01" :disabled="!canWrite || !charges" class="w-48" />
         </UFormField>
         <div v-if="charges" class="mt-3 text-sm text-gray-600 dark:text-gray-300">
@@ -237,14 +237,14 @@ async function saveDisplay() {
     <div class="mt-6 rounded-lg border border-(--ops-border) bg-(--ops-card) p-5">
         <div class="mb-1 flex items-center justify-between gap-4">
             <h3 class="text-lg font-semibold text-gray-800 dark:text-white">SST</h3>
-            <USwitch v-model="sst.enabled" label="Enable SST" :disabled="!canWrite || !charges" />
+            <USwitch v-model="sst.enabled" label="Enable SST" description="Off: no SST on any terminal charge." :disabled="!canWrite || !charges" />
         </div>
         <p class="mb-4 text-sm text-gray-500">
             Sales and Service Tax on the terminal's own charges. Choose which charges carry SST, and whether the SST is
             included in the amount set above or excluded from it (added on top). Bus fares are not affected.
         </p>
         <template v-if="sst.enabled">
-            <UFormField label="SST rate (%)" name="sst_rate_percent" required>
+            <UFormField label="SST rate (%)" name="sst_rate_percent" required help="The Sales and Service Tax rate charged on the fees below (currently 8% in Malaysia).">
                 <UInput v-model="sst.rate" type="number" min="0" max="100" step="0.01" :disabled="!canWrite || !charges" class="w-32" />
             </UFormField>
             <div class="mt-4 space-y-4">
@@ -254,7 +254,7 @@ async function saveDisplay() {
                             <div class="font-semibold text-gray-800 dark:text-white">{{ f.label }}</div>
                             <div class="text-sm text-gray-500">{{ f.hint }}</div>
                         </div>
-                        <USwitch v-model="sst[f.key].on" :label="sst[f.key].on ? 'SST on' : 'No SST'" :disabled="!canWrite || !charges" />
+                        <USwitch v-model="sst[f.key].on" :label="sst[f.key].on ? 'SST on' : 'No SST'" :description="sst[f.key].on ? 'Choose included or excluded below.' : 'This fee is charged without SST.'" :disabled="!canWrite || !charges" />
                     </div>
                     <div v-if="sst[f.key].on" class="mt-3 flex flex-wrap gap-3">
                         <button
@@ -283,7 +283,7 @@ async function saveDisplay() {
     <div class="mt-6 rounded-lg border border-(--ops-border) bg-(--ops-card) p-5">
         <h3 class="mb-1 text-lg font-semibold text-gray-800 dark:text-white">Display</h3>
         <p class="mb-4 text-sm text-gray-500">How times show on this location's screens, such as the sale dashboard.</p>
-        <UFormField label="Time format" required>
+        <UFormField label="Time format" required help="Sets how times look on every screen of this location; it does not change any times.">
             <div class="flex flex-wrap gap-3">
                 <button
                     v-for="f in TIME_FORMATS"
