@@ -3,7 +3,7 @@ import type { TableColumn } from '@nuxt/ui'
 import type { OpsListFilter } from '~/types/list'
 
 // Bookings, as ttklia-v2's admin/bus/bookings index (Booking $indexFields and bookings/index-search):
-// Code, Zone, Operator, Sold By, Kiosk, Date, Time, Seat, No of Tickets, Ticket Type, Grand Total, Collection,
+// Code, Zone, Operator, Sold By (v2's Sold By and Kiosk merged: staff name, else kiosk), Date, Time, Seat, No of Tickets, Ticket Type, Grand Total, Collection,
 // Sold At, Status. The search row: Search, Company, Zone, Kiosk, System Provider, Payment Method, Type, Ticket Type,
 // Collection, Status, Date, Time, then Search and Reset.
 // GET /api/ops/w/{workspace}/bus/bookings (ttklia-api). Permission: bus.bookings.read (doc 27).
@@ -38,8 +38,8 @@ const columns: TableColumn<Row>[] = [
     { accessorKey: 'code', header: 'Code', cell: ({ row }) => h(resolveComponent('NuxtLink'), { to: resolveTo(`/bookings/${row.original.uuid}`), class: 'font-medium text-primary hover:underline' }, () => row.original.code) },
     { accessorKey: 'zone', header: 'Zone', cell: ({ row }) => row.original.zone ?? '-' },
     { accessorKey: 'operator', header: 'Operator', cell: ({ row }) => row.original.operator ?? '-' },
-    { accessorKey: 'sold_by', header: 'Sold By', cell: ({ row }) => row.original.sold_by ?? '-' },
-    { accessorKey: 'kiosk', header: 'Kiosk', cell: ({ row }) => row.original.kiosk ?? '-' },
+    // One "Sold By" name: the staff member for a counter sale, else the kiosk that sold it (as the booking page).
+    { id: 'sold_by', header: 'Sold By', cell: ({ row }) => row.original.sold_by ?? row.original.kiosk ?? '-' },
     { id: 'date', header: 'Date', cell: ({ row }) => klTime(row.original.departs_at, { day: '2-digit', month: '2-digit', year: 'numeric' }) },
     { id: 'time', header: 'Time', cell: ({ row }) => klTime(row.original.departs_at, { hour: '2-digit', minute: '2-digit' }) },
     { accessorKey: 'seats', header: 'Seat', cell: ({ row }) => row.original.seats.join(', ') || '-' },
