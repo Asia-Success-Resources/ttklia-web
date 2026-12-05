@@ -26,7 +26,7 @@ interface FetchedTicket {
 }
 
 const api = useApi()
-const toast = useToast()
+const statusToast = useStatusToast()
 const printer = useBoardingPassPrint()
 const { slug } = useWorkspace()
 const path = (p: string) => api.workspacePath(slug.value ?? '', p)
@@ -144,8 +144,8 @@ async function pickTrip(trip: Trip) {
     }
 }
 
-// v2 fetchDetails: the operator's own system finds the ticket by reference.
-// TODO(api): GET /bus/collection-ticket (doc 24, operator integrations) is not built yet.
+// v2 fetchDetails: the operator's own system finds the ticket by reference. v2's SweetAlert popup ("Successful" /
+// "Error!") is a solid status toast here: green when the ticket was found, red with the reason when not.
 async function fetchDetails() {
     if (!operator.value || !reference.value.trim()) return
     fetchingDetails.value = true
@@ -156,11 +156,13 @@ async function fetchDetails() {
             reference_no: reference.value.trim(), company_id: operator.value.id, date: date.value,
         })
         fetched.value = res?.data ?? null
+        if (fetched.value) statusToast.success('Successful', 'Successfully fetched ticket details.')
+        else statusToast.error('Error!', 'Unexpected server response.')
     } catch (e) {
         const status = toProblem(e)?.status ?? (e as { statusCode?: number } | null)?.statusCode
-        error.value = status === 404 || status === 405
+        statusToast.error('Error!', status === 405
             ? 'Looking up tickets on the operator\'s system is not available yet. Turn on Override to pick the trip and seat.'
-            : problemText(e, 'Unable to fetch the ticket details.')
+            : problemText(e, 'Unable to fetch the ticket details.'))
     } finally {
         fetchingDetails.value = false
     }
@@ -184,7 +186,7 @@ async function createCollection() {
         })
         // As v2: the collection is paid when it is made, so its boarding pass prints straight away (browser print
         // dialog until counters have the agent, doc 08). Recent Bookings → Reprint prints it again.
-        toast.add({ title: 'Collection created', description: 'Printing the boarding pass.', color: 'success' })
+        statusToast.success('Collection created', 'Printing the boarding pass.')
         if (res?.data?.uuid) printer.print(res.data.uuid)
         reference.value = ''
         if (manual.value) await searchTrips()
