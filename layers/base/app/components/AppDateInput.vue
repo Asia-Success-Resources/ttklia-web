@@ -50,6 +50,7 @@ function pick(v: unknown) {
             <UCalendar
                 :model-value="value"
                 locale="en-GB"
+                :week-starts-on="0"
                 :min-value="minValue"
                 :max-value="maxValue"
                 class="p-2"
