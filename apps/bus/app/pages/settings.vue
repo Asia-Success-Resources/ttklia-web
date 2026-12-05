@@ -48,12 +48,19 @@ onMounted(async () => {
 // Terminal charges: the collection fee (with the facility charge inside it), a new version from now on each save.
 // GET / PATCH /api/ops/w/{workspace}/settings/terminal-charges. Permission: bus.settings.read / write.
 interface ChargesHistory { valid_from: string; valid_from_local: string; collection_fee_rm: number; facility_fee_rm: number }
+type SstMode = 'included' | 'excluded' | 'exempt'
 interface Charges {
     collection_fee_rm: number
+    collection_total_rm: number
     facility_fee_rm: number
+    terminal_fee_net_rm: number
+    terminal_fee_sst_rm: number
     boarding_pass_fee_rm: number
     boarding_pass_sst_rm: number
+    sst_enabled: boolean
     sst_rate_percent: number
+    terminal_fee_sst: SstMode
+    qr_fee_sst: SstMode
     history: ChargesHistory[]
 }
 const charges = ref<Charges | null>(null)
@@ -66,6 +73,65 @@ const chargesChanged = computed(() => !!charges.value && collectionFee.value !==
 function showCharges(c: Charges) {
     charges.value = c
     collectionFee.value = c.collection_fee_rm.toFixed(2)
+    showSst(c)
+}
+
+// SST: one switch for SST on the terminal's charges, then per charge (Terminal fee, QR fee) whether it has SST and
+// whether that SST is included in the amount or excluded (added on top). PATCH /api/ops/w/{workspace}/settings/sst.
+const SST_FEES = [
+    { key: 'terminal' as const, label: 'Terminal fee', hint: 'The facility charge on every ticket and collection.' },
+    { key: 'qr' as const, label: 'QR fee', hint: 'The boarding pass part of a collection fee.' },
+]
+const SST_MODES = [
+    { value: 'included' as const, label: 'Included', example: 'SST is inside the amount: RM2.00 = RM1.85 + RM0.15' },
+    { value: 'excluded' as const, label: 'Excluded', example: 'SST is added on top: RM2.00 + RM0.16' },
+]
+const sst = reactive({
+    enabled: true,
+    rate: '',
+    terminal: { on: false, mode: 'included' as 'included' | 'excluded' },
+    qr: { on: true, mode: 'included' as 'included' | 'excluded' },
+})
+const sstSaving = ref(false)
+const sstError = ref<string | null>(null)
+const sstBody = computed(() => ({
+    sst_enabled: sst.enabled,
+    sst_rate_percent: sst.rate,
+    terminal_fee_sst: sst.terminal.on ? sst.terminal.mode : 'exempt',
+    qr_fee_sst: sst.qr.on ? sst.qr.mode : 'exempt',
+}))
+const sstChanged = computed(() => {
+    const c = charges.value
+    if (!c) return false
+    const b = sstBody.value
+    return b.sst_enabled !== c.sst_enabled || Number(b.sst_rate_percent) !== c.sst_rate_percent
+        || b.terminal_fee_sst !== c.terminal_fee_sst || b.qr_fee_sst !== c.qr_fee_sst
+})
+
+function showSst(c: Charges) {
+    sst.enabled = c.sst_enabled
+    sst.rate = String(c.sst_rate_percent)
+    sst.terminal.on = c.terminal_fee_sst !== 'exempt'
+    sst.terminal.mode = c.terminal_fee_sst === 'excluded' ? 'excluded' : 'included'
+    sst.qr.on = c.qr_fee_sst !== 'exempt'
+    sst.qr.mode = c.qr_fee_sst === 'excluded' ? 'excluded' : 'included'
+}
+
+async function saveSst() {
+    if (!slug.value) return
+    sstSaving.value = true
+    sstError.value = null
+    try {
+        const res = await api.patch<{ data: Charges }>(`/ops/w/${slug.value}/settings/sst`, sstBody.value)
+        showCharges(res.data)
+        toast.add({ title: 'SST saved', description: 'New sales and collections at the counter and the kiosks use it from now.', color: 'success' })
+    } catch (e) {
+        const p = toProblem(e)
+        sstError.value = p?.errors ? Object.values(p.errors)[0]?.[0] ?? null : null
+        sstError.value ??= p?.detail ?? 'Unable to save the SST settings.'
+    } finally {
+        sstSaving.value = false
+    }
 }
 
 onMounted(async () => {
@@ -151,8 +217,8 @@ async function saveDisplay() {
             <UInput v-model="collectionFee" type="number" min="0" step="0.01" :disabled="!canWrite || !charges" class="w-48" />
         </UFormField>
         <div v-if="charges" class="mt-3 text-sm text-gray-600 dark:text-gray-300">
-            Made up of the facility charge {{ rm(charges.facility_fee_rm) }} and the boarding pass fee
-            {{ rm(charges.boarding_pass_fee_rm) }} + SST {{ rm(charges.boarding_pass_sst_rm) }} ({{ charges.sst_rate_percent }}%).
+            The passenger pays {{ rm(charges.collection_total_rm) }}: terminal fee {{ rm(charges.terminal_fee_net_rm) }}<template v-if="charges.terminal_fee_sst_rm"> + SST {{ rm(charges.terminal_fee_sst_rm) }}</template>,
+            QR fee {{ rm(charges.boarding_pass_fee_rm) }}<template v-if="charges.boarding_pass_sst_rm"> + SST {{ rm(charges.boarding_pass_sst_rm) }}</template><template v-if="charges.terminal_fee_sst_rm || charges.boarding_pass_sst_rm"> ({{ charges.sst_rate_percent }}%)</template>.
         </div>
         <div v-if="charges?.history.length" class="mt-4">
             <div class="mb-1 text-sm font-medium text-gray-700 dark:text-gray-200">Changes</div>
@@ -165,6 +231,52 @@ async function saveDisplay() {
         <p v-if="chargesError" class="mt-3 text-sm text-error">{{ chargesError }}</p>
         <div v-if="canWrite" class="mt-4 flex justify-end">
             <UButton label="Save" :loading="chargesSaving" :disabled="!chargesChanged" @click="saveCharges" />
+        </div>
+    </div>
+
+    <div class="mt-6 rounded-lg border border-(--ops-border) bg-(--ops-card) p-5">
+        <div class="mb-1 flex items-center justify-between gap-4">
+            <h3 class="text-lg font-semibold text-gray-800 dark:text-white">SST</h3>
+            <USwitch v-model="sst.enabled" label="Enable SST" :disabled="!canWrite || !charges" />
+        </div>
+        <p class="mb-4 text-sm text-gray-500">
+            Sales and Service Tax on the terminal's own charges. Choose which charges carry SST, and whether the SST is
+            included in the amount set above or excluded from it (added on top). Bus fares are not affected.
+        </p>
+        <template v-if="sst.enabled">
+            <UFormField label="SST rate (%)" name="sst_rate_percent" required>
+                <UInput v-model="sst.rate" type="number" min="0" max="100" step="0.01" :disabled="!canWrite || !charges" class="w-32" />
+            </UFormField>
+            <div class="mt-4 space-y-4">
+                <div v-for="f in SST_FEES" :key="f.key" class="rounded-lg border border-gray-200 p-4 dark:border-gray-700">
+                    <div class="flex items-center justify-between gap-4">
+                        <div>
+                            <div class="font-semibold text-gray-800 dark:text-white">{{ f.label }}</div>
+                            <div class="text-sm text-gray-500">{{ f.hint }}</div>
+                        </div>
+                        <USwitch v-model="sst[f.key].on" :label="sst[f.key].on ? 'SST on' : 'No SST'" :disabled="!canWrite || !charges" />
+                    </div>
+                    <div v-if="sst[f.key].on" class="mt-3 flex flex-wrap gap-3">
+                        <button
+                            v-for="m in SST_MODES"
+                            :key="m.value"
+                            type="button"
+                            :disabled="!canWrite"
+                            class="rounded-xl border-2 px-5 py-3 text-left transition disabled:cursor-not-allowed disabled:opacity-60"
+                            :class="sst[f.key].mode === m.value ? 'border-primary bg-primary/10' : 'border-gray-200 hover:border-primary/50 dark:border-gray-700'"
+                            @click="sst[f.key].mode = m.value"
+                        >
+                            <div class="font-semibold text-gray-800 dark:text-white">{{ m.label }}</div>
+                            <div class="text-sm text-gray-500">{{ m.example }}</div>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </template>
+        <p v-else class="text-sm text-gray-500">No SST is charged on the terminal fee or the QR fee.</p>
+        <p v-if="sstError" class="mt-3 text-sm text-error">{{ sstError }}</p>
+        <div v-if="canWrite" class="mt-4 flex justify-end">
+            <UButton label="Save" :loading="sstSaving" :disabled="!sstChanged" @click="saveSst" />
         </div>
     </div>
 
