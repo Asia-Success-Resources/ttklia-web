@@ -19,7 +19,7 @@ const columns: TableColumn<Row>[] = [
     { accessorKey: 'name', header: 'Name' },
     { accessorKey: 'status', header: 'Status' },
     { accessorKey: 'software_version', header: 'Software version' },
-    { accessorKey: 'os', header: 'Os' },
+    { accessorKey: 'os', header: 'OS' },
 ]
 
 const search = ref('')

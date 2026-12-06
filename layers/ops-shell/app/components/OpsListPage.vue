@@ -209,7 +209,7 @@ const tableColumns = computed<TableColumn<T>[]>(() => {
                 <dl class="divide-y divide-gray-100 dark:divide-gray-800">
                     <div v-for="f in detailFields" :key="f.id" class="grid grid-cols-3 gap-3 py-2.5 text-sm">
                         <dt class="text-gray-500">{{ f.label }}</dt>
-                        <dd class="col-span-2 break-words text-gray-800 dark:text-white/90"><DetailValue :value="f.value" /></dd>
+                        <dd class="col-span-2 wrap-break-word text-gray-800 dark:text-white/90"><DetailValue :value="f.value" /></dd>
                     </div>
                 </dl>
             </template>

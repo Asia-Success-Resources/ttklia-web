@@ -18,7 +18,6 @@ interface Row extends Record<string, unknown> {
 }
 
 const columns: TableColumn<Row>[] = [
-    { accessorKey: 'id', header: 'ID' },
     { accessorKey: 'name', header: 'Name' },
     { accessorKey: 'code', header: 'Code' },
     { accessorKey: 'show_in_kiosk', header: 'Show In Kiosk', cell: ({ row }) => (row.original.show_in_kiosk ? 'Yes' : 'No') },

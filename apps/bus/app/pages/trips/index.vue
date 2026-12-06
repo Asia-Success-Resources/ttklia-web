@@ -74,7 +74,7 @@ function statusCell(r: Row) {
 const columns: TableColumn<Row>[] = [
     {
         accessorKey: 'id',
-        header: 'ID',
+        header: 'Trip ID',
         cell: ({ row }) => {
             const r = row.original
             const parent = !r._leg && (r.legs?.length ?? 0) > 0
@@ -87,7 +87,7 @@ const columns: TableColumn<Row>[] = [
                 : h('span', { class: 'inline-flex items-center gap-1.5' }, [h('span', { class: 'inline-block w-4' }), String(r.id)])
         },
     },
-    { accessorKey: 'route_id', header: 'Route ID' },
+    // { accessorKey: 'route_id', header: 'Route ID' },
     {
         accessorKey: 'zone',
         header: 'Zone',

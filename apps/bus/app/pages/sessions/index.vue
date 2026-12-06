@@ -19,7 +19,7 @@ interface Row extends Record<string, unknown> {
 }
 
 const columns: TableColumn<Row>[] = [
-    { accessorKey: 'id', header: 'ID' },
+    // { accessorKey: 'id', header: 'ID' },
     { accessorKey: 'user_name', header: 'Staff', cell: ({ row }) => h('span', { class: 'font-medium' }, row.original.user_name ?? '-') },
     { accessorKey: 'counter_name', header: 'Counter', cell: ({ row }) => row.original.counter_name ?? '-' },
     { accessorKey: 'opened_at', header: 'Opened at', cell: ({ row }) => formatDateTime(row.original.opened_at) },

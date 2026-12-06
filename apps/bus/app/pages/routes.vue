@@ -55,7 +55,6 @@ async function save() {
 }
 
 const columns: TableColumn<Row>[] = [
-    { accessorKey: 'id', header: 'ID' },
     { accessorKey: 'destination_name', header: 'Location(s)' },
     { accessorKey: 'code', header: 'Code' },
     { accessorKey: 'zone', header: 'Zone', cell: ({ row }) => row.original.zone ?? '-' },

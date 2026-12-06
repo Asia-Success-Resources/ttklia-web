@@ -54,7 +54,6 @@ const added = (newId: number) => navigateTo(resolveTo(`/operators/${newId}`))
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 
 const columns = computed<TableColumn<Row>[]>(() => [
-    { accessorKey: 'id', header: 'ID' },
     { accessorKey: 'name', header: 'Name', cell: ({ row }) => row.original.name ?? '-' },
     { accessorKey: 'operator_code', header: 'Code' },
     ...(showCredit.value
