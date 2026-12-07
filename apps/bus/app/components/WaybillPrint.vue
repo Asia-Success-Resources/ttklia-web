@@ -1,11 +1,11 @@
 <script setup lang="ts">
-// A trip's waybill on 80 mm paper, laid out as ttklia-v2's admin/bus/trips/receipt.blade.php: terminal, destination,
-// date, departure, platform, operator, trip no, plate, driver, total pax, then every paid seat with its booking code,
-// zone and ticket type ([B] = boarded). Filled from POST …/bus/trips/{uuid}/waybill and printed with window.print().
+// A trip's waybill on 80 mm paper, laid out as ttklia-v2's admin/bus/trips/receipt.blade.php: terminal, date,
+// departure, platform, operator, trip no, plate, driver, total pax, then every paid seat with its booking code, the
+// passenger's own destination and ticket type ([B] = boarded). One waybill covers every leg of the bus, so there is
+// no single destination at the top: each seat says where its passenger gets off. Filled from POST …/bus/trips/{uuid}/waybill and printed with window.print().
 // Hidden on screen; shares the print-only approach of BoardingPassPrint.vue (#bp-print).
 export interface Waybill {
     terminal_name: string
-    destination: string
     date: string
     time: string
     platform: string
@@ -31,7 +31,6 @@ defineProps<{ waybill: Waybill | null; inline?: boolean }>()
                     <img src="/img/logo.png" alt="" class="wb-logo">
                     <h2 class="wb-title">WAYBILL</h2>
                     <p class="wb-strong">{{ waybill.terminal_name }}</p>
-                    <p class="wb-strong">to {{ waybill.destination }}</p>
                     <p class="wb-strong wb-mt">Date: {{ waybill.date }}</p>
                 </div>
                 <div class="wb-rule" />
@@ -49,7 +48,7 @@ defineProps<{ waybill: Waybill | null; inline?: boolean }>()
                     <div class="wb-seat-no">{{ s.seat_no }}</div>
                     <div class="wb-seat-body">
                         <div>{{ s.code }}<span v-if="s.boarded" class="wb-flag">[B]</span></div>
-                        <div class="wb-small">{{ s.zone }} ({{ s.ticket_type }})</div>
+                        <div class="wb-small"><span class="wb-b">{{ s.zone }}</span> ({{ s.ticket_type }})</div>
                     </div>
                 </div>
                 <div class="wb-rule" />

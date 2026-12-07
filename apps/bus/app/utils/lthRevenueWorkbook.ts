@@ -1,25 +1,25 @@
-// LTH Revenue Report (CHAI) as the partner's sheet, as ttklia-v2 wrote it (Bus ReportController@chaiReport): sheet
-// "CHAI", grouped headers on row 3 and column headers on row 4 from column B, one row per day with the month label
+// LTH Revenue Report as the partner's sheet, as ttklia-v2 wrote it (Bus ReportController@chaiReport): sheet
+// "LTH Revenue" (v2 named it CHAI), grouped headers on row 3 and column headers on row 4 from column B, one row per day with the month label
 // merged down its days, and a TOTAL row after each month (SUM formulas; Actual Profit = (H+I+J+K) − (L+M), Sharing
 // Ratio = 5% of it). Bus/Passenger (Arrival), Others Income, Manpower and Others are left blank for the partner.
-import type { ChaiCells, ChaiReport } from '../types/reports'
+import type { LthRevenueCells, LthRevenueReport } from '../types/reports'
 import type { XlsxCell, XlsxRow, XlsxSheet } from './xlsx'
 import { xlsxDate } from './xlsx'
 
-export const CHAI_HEADERS = ['Month', 'Date', 'Bus \n(Departure)', 'Bus \n(Arrival)', 'Passenger (Departure)', 'Passenger (Arrival)',
+export const LTH_REVENUE_HEADERS = ['Month', 'Date', 'Bus \n(Departure)', 'Bus \n(Arrival)', 'Passenger (Departure)', 'Passenger (Arrival)',
     'Bus Entry Fee\n(Terminal Fee)', 'Passenger Fee \n(Platform Fee)', 'Ticket Commission\n(Bus ticket purchase in LTH)', 'Others Income',
     'Manpower', 'Others \n(Internet, Merchant discount rate etc)', 'Actual Profit \n(A - B)', 'Sharing Ratio \n(5%)']
 
 /** A (income) − B (opex) from the system's columns only; the sheet keeps it as a formula. */
-export const chaiProfitSen = (c: ChaiCells) => c.entry_fee_sen + c.passenger_fee_sen + c.commission_sen
+export const lthRevenueProfitSen = (c: LthRevenueCells) => c.entry_fee_sen + c.passenger_fee_sen + c.commission_sen
 
-export function chaiSheets(d: ChaiReport): XlsxSheet[] {
+export function lthRevenueSheets(d: LthRevenueReport): XlsxSheet[] {
     const H = (v: string): XlsxCell => ({ v, s: 'headerCenter' })
     const blank: XlsxCell = { v: '', s: 'cell' }
     const rows: XlsxRow[] = [[], [],
         ['', H(''), H(''), H('Number of Buses'), H(''), H('Number of Passenger'), H(''), H('LTH Income Collection (A)'), H(''), H(''), H(''),
             H('ASR - OPEX (B)'), H(''), H('Profit'), H('')],
-        ['', ...CHAI_HEADERS.map(H)],
+        ['', ...LTH_REVENUE_HEADERS.map(H)],
     ]
     const merges = ['D3:E3', 'F3:G3', 'H3:K3', 'L3:M3', 'N3:O3']
 
@@ -36,7 +36,7 @@ export function chaiSheets(d: ChaiReport): XlsxSheet[] {
         if (last > first) merges.push(`B${first}:B${last}`)
         const r = last + 1
         const sum = (col: string, v: number, money = false): XlsxCell => ({ v, f: `SUM(${col}${first}:${col}${last})`, s: money ? 'totalMoney' : 'totalInt' })
-        const profit = chaiProfitSen(m) / 100
+        const profit = lthRevenueProfitSen(m) / 100
         rows.push(['', { v: 'TOTAL', s: 'total' }, { v: '', s: 'total' },
             sum('D', m.buses), sum('E', 0), sum('F', m.pax), sum('G', 0),
             sum('H', m.entry_fee_sen / 100, true), sum('I', m.passenger_fee_sen / 100, true), sum('J', m.commission_sen / 100, true),
@@ -45,5 +45,5 @@ export function chaiSheets(d: ChaiReport): XlsxSheet[] {
             { v: Math.round(profit * 5) / 100, f: `N${r}*5%`, s: 'totalMoney' }])
     }
 
-    return [{ name: 'CHAI', rows, merges, widths: [4, 12, 12, ...Array(12).fill(18)], heights: { 4: 45 } }]
+    return [{ name: 'LTH Revenue', rows, merges, widths: [4, 12, 12, ...Array(12).fill(18)], heights: { 4: 45 } }]
 }

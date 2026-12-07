@@ -107,7 +107,7 @@ const STYLES = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     + '<xf numFmtId="165" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="center"/></xf>'
     + '<xf numFmtId="166" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>'
     + '<xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1">'
-    + '<alignment horizontal="center" vertical="center" wrapText="1"/></xf>' // 14 header, centred, no fill (CHAI)
+    + '<alignment horizontal="center" vertical="center" wrapText="1"/></xf>' // 14 header, centred, no fill (LTH Revenue)
     + '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'
 
 // ---- zip (stored) ----------------------------------------------------------------------------------------------

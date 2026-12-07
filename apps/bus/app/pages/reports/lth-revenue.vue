@@ -1,19 +1,19 @@
 <script setup lang="ts">
-import type { ChaiCells, ChaiReport } from '~/types/reports'
-import { CHAI_HEADERS, chaiProfitSen, chaiSheets } from '~/utils/chaiWorkbook'
+import type { LthRevenueCells, LthRevenueReport } from '~/types/reports'
+import { LTH_REVENUE_HEADERS, lthRevenueProfitSen, lthRevenueSheets } from '~/utils/lthRevenueWorkbook'
 
-// LTH Revenue Report (CHAI), Lalaport only (ttklia-v2 report `chai`): the partner's CHAI sheet, one row per day and a
+// LTH Revenue Report, Lalaport only (ttklia-v2 report `chai`): the partner's revenue sheet (v2 "CHAI"), one row per day and a
 // TOTAL per month. The system fills buses, passengers, bus entry fee, passenger fee and ticket commission; arrivals,
-// other income and OPEX are for the partner to complete in the Excel file. GET /bus/reports/chai?from&to.
+// other income and OPEX are for the partner to complete in the Excel file. GET /bus/reports/lth-revenue?from&to.
 // Permission: bus.reports.read.
-useHead({ title: 'LTH Revenue (CHAI)' })
+useHead({ title: 'LTH Revenue' })
 
 const api = useApi()
 const { slug } = useWorkspace()
 const today = isoDateKL()
 const from = ref(`${today.slice(0, 7)}-01`)
 const to = ref(today)
-const data = ref<ChaiReport | null>(null)
+const data = ref<LthRevenueReport | null>(null)
 const error = ref<string | null>(null)
 const loading = ref(false)
 
@@ -22,7 +22,7 @@ async function run() {
     loading.value = true
     error.value = null
     try {
-        data.value = (await api.get<{ data: ChaiReport }>(api.workspacePath(slug.value, '/bus/reports/chai'), { from: from.value, to: to.value })).data
+        data.value = (await api.get<{ data: LthRevenueReport }>(api.workspacePath(slug.value, '/bus/reports/lth-revenue'), { from: from.value, to: to.value })).data
     } catch (e) {
         error.value = toProblem(e)?.detail ?? 'Unable to run the report.'
     } finally {
@@ -33,7 +33,7 @@ onMounted(run)
 
 function saveExcel() {
     const d = data.value
-    if (d) downloadXlsx(`LTH Revenue Report CHAI ${d.from} to ${d.to}.xlsx`, chaiSheets(d))
+    if (d) downloadXlsx(`LTH Revenue Report ${d.from} to ${d.to}.xlsx`, lthRevenueSheets(d))
 }
 const printReport = () => window.print()
 
@@ -41,9 +41,9 @@ const n = (v: number) => v.toLocaleString('en-MY')
 const rm = (sen: number) => (sen / 100).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const dmy = (ymd: string) => ymd.split('-').reverse().join('/')
 const monthLabel = (ym: string) => new Date(`${ym}-01T00:00:00`).toLocaleDateString('en-GB', { month: 'short', year: '2-digit' }).replace(' ', '-')
-const cols = (c: ChaiCells, total = false) => [n(c.buses), '', n(c.pax), '', rm(c.entry_fee_sen), rm(c.passenger_fee_sen), rm(c.commission_sen),
-    '', '', '', total ? rm(chaiProfitSen(c)) : '', total ? rm(Math.round(chaiProfitSen(c) * 0.05)) : '']
-const monthDays = (m: ChaiReport['months'][number]) => data.value!.days.filter((x) => x.date >= m.from && x.date <= m.to)
+const cols = (c: LthRevenueCells, total = false) => [n(c.buses), '', n(c.pax), '', rm(c.entry_fee_sen), rm(c.passenger_fee_sen), rm(c.commission_sen),
+    '', '', '', total ? rm(lthRevenueProfitSen(c)) : '', total ? rm(Math.round(lthRevenueProfitSen(c) * 0.05)) : '']
+const monthDays = (m: LthRevenueReport['months'][number]) => data.value!.days.filter((x) => x.date >= m.from && x.date <= m.to)
 
 const card = 'mb-6 rounded-xl border border-(--ops-border) bg-(--ops-card)'
 const th = 'border border-accented bg-elevated px-3 py-2 text-center font-bold text-highlighted whitespace-pre-line'
@@ -53,7 +53,7 @@ const tdTotal = 'border border-default px-3 py-2 text-center tabular-nums font-s
 
 <template>
     <div>
-        <OpsBreadcrumb title="LTH Revenue (CHAI)" />
+        <OpsBreadcrumb title="LTH Revenue" />
 
         <div :class="card" class="print:hidden">
             <div class="flex flex-wrap items-end gap-3 px-4 py-4">
@@ -89,7 +89,7 @@ const tdTotal = 'border border-default px-3 py-2 text-center tabular-nums font-s
                             <th :class="th" colspan="2">Profit</th>
                         </tr>
                         <tr>
-                            <th v-for="h in CHAI_HEADERS" :key="h" :class="th">{{ h }}</th>
+                            <th v-for="h in LTH_REVENUE_HEADERS" :key="h" :class="th">{{ h }}</th>
                         </tr>
                     </thead>
                     <tbody>

@@ -20,9 +20,9 @@ const reports = computed(() => [
     // Lalaport only, as v2.
     ...(slug.value === 'lalaport'
         ? [{
-            to: '/reports/chai',
+            to: '/reports/lth-revenue',
             icon: 'i-bx-spreadsheet',
-            name: 'LTH Revenue (CHAI)',
+            name: 'LTH Revenue',
             desc: 'Daily buses, pax, entry & platform fees and commission for Lalaport',
         }]
         : []),
