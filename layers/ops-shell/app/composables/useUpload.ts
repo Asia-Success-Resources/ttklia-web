@@ -1,5 +1,5 @@
 /**
- * A multipart POST with upload progress (incident photos and videos, up to 200 MB a file). $fetch cannot report
+ * A multipart POST with upload progress (incident photos and videos up to 200 MB a file, top-up bank slips). $fetch cannot report
  * progress, so this uses XMLHttpRequest with the same API base, token and headers as useApi.
  * Resolves with the JSON body; rejects with { data: problem, status } like a failed $fetch, so toProblem() reads it.
  */
@@ -26,7 +26,7 @@ export function useUpload() {
                     body = null
                 }
                 if (xhr.status >= 200 && xhr.status < 300) resolve(body as T)
-                else if (xhr.status === 413) reject({ status: 413, data: { code: 'too_large', title: 'File too large', detail: 'The file is too large to upload (videos up to 200 MB).' } })
+                else if (xhr.status === 413) reject({ status: 413, data: { code: 'too_large', title: 'File too large', detail: 'The file is too large to upload.' } })
                 else reject({ status: xhr.status, data: body })
             }
             xhr.onerror = () => reject({ status: 0, data: { code: 'network', title: 'Upload failed', detail: 'The upload did not reach the server. Check the connection and try again.' } })

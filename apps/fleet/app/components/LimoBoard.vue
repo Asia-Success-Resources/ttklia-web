@@ -262,21 +262,19 @@ function statusBreakdown(items: LimoRow[]) {
 }
 
 // ---------------------------------------------------------------- popovers (status and pickers)
-interface Menu { row: LimoRow | null; key: LimoColumnKey | null; x: number; y: number; query: string }
-const statusMenu = reactive<Menu>({ row: null, key: null, x: 0, y: 0, query: '' })
-const pickerMenu = reactive<Menu>({ row: null, key: null, x: 0, y: 0, query: '' })
+interface Menu { row: LimoRow | null; key: LimoColumnKey | null; x: number; y: number; anchor: number; query: string }
+const statusMenu = reactive<Menu>({ row: null, key: null, x: 0, y: 0, anchor: 0, query: '' })
+const pickerMenu = reactive<Menu>({ row: null, key: null, x: 0, y: 0, anchor: 0, query: '' })
 
 function place(menu: Menu, row: LimoRow, key: LimoColumnKey, event: MouseEvent) {
     const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
-    Object.assign(menu, { row, key, x: rect.left + rect.width / 2, y: rect.bottom + 8, query: '' })
+    Object.assign(menu, { row, key, x: rect.left + rect.width / 2, y: rect.bottom + 8, anchor: rect.top, query: '' })
 }
 function openStatusMenu(row: LimoRow, event: MouseEvent) {
     pickerMenu.row = null
     if (statusMenu.row === row) statusMenu.row = null
     else {
         place(statusMenu, row, 'status', event)
-        // Leave at least 12rem for the (scrolling) list when the cell is near the bottom of the window.
-        statusMenu.y = Math.max(8, Math.min(statusMenu.y, window.innerHeight - 208))
     }
 }
 function openPickerMenu(row: LimoRow, key: LimoColumnKey, event: MouseEvent) {
@@ -709,10 +707,10 @@ function deletePicked() {
         <Teleport to="body">
             <template v-if="statusMenu.row">
                 <div class="fixed inset-0 z-[100]" @click="statusMenu.row = null" />
-                <div class="fixed z-[101] flex w-[260px] -translate-x-1/2 flex-col rounded-lg bg-(--gm-board-popover) shadow-[0_8px_24px_var(--gm-board-shadow)]" :style="{ left: `${statusMenu.x}px`, top: `${statusMenu.y}px` }">
-                    <div class="absolute -top-1.5 left-1/2 size-3 -translate-x-1/2 rotate-45 bg-(--gm-board-popover)" />
-                    <!-- Scrolls when the list is taller than the room left below the cell -->
-                    <div class="relative flex flex-col gap-2 overflow-y-auto overscroll-contain p-5" :style="{ maxHeight: `max(12rem, calc(100dvh - ${statusMenu.y}px - 1rem))` }">
+                <div class="group fixed z-[101] flex w-[260px] -translate-x-1/2 flex-col rounded-lg bg-(--gm-board-popover) shadow-[0_8px_24px_var(--gm-board-shadow)]" v-popover-fit="{ top: statusMenu.y, anchor: statusMenu.anchor }" :style="{ left: `${statusMenu.x}px`, top: `${statusMenu.y}px` }">
+                    <div class="absolute -top-1.5 left-1/2 size-3 -translate-x-1/2 rotate-45 bg-(--gm-board-popover) group-data-[above]:top-auto group-data-[above]:-bottom-1.5" />
+                    <!-- Scrolls when the list fits neither below nor above the cell (v-popover-fit) -->
+                    <div data-popover-scroll class="relative flex flex-col gap-2 overflow-y-auto overscroll-contain p-5">
                         <template v-if="!isClosed(statusMenu.row)">
                             <button
                                 v-for="option in limoStatuses.statuses.value"
@@ -765,8 +763,8 @@ function deletePicked() {
 
             <template v-if="pickerMenu.row">
                 <div class="fixed inset-0 z-[100]" @click="pickerMenu.row = null" />
-                <div class="fixed z-[101] flex w-[280px] -translate-x-1/2 flex-col gap-2 rounded-lg bg-(--gm-board-popover) p-3 shadow-[0_8px_24px_var(--gm-board-shadow)]" :style="{ left: `${pickerMenu.x}px`, top: `${pickerMenu.y}px` }">
-                    <div class="absolute -top-1.5 left-1/2 size-3 -translate-x-1/2 rotate-45 bg-(--gm-board-popover)" />
+                <div class="group fixed z-[101] flex w-[280px] -translate-x-1/2 flex-col gap-2 rounded-lg bg-(--gm-board-popover) p-3 shadow-[0_8px_24px_var(--gm-board-shadow)]" v-popover-fit="{ top: pickerMenu.y, anchor: pickerMenu.anchor }" :style="{ left: `${pickerMenu.x}px`, top: `${pickerMenu.y}px` }">
+                    <div class="absolute -top-1.5 left-1/2 size-3 -translate-x-1/2 rotate-45 bg-(--gm-board-popover) group-data-[above]:top-auto group-data-[above]:-bottom-1.5" />
                     <div class="relative">
                         <UIcon name="i-bx-search" class="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-(--gm-board-placeholder)" />
                         <input
@@ -776,7 +774,7 @@ function deletePicked() {
                             class="h-8 w-full rounded border border-(--gm-board-border-strong) bg-(--gm-board-input) pl-8 pr-2 text-[13px] text-(--gm-board-text) placeholder-(--gm-board-placeholder) outline-none focus:border-(--gm-focus)"
                         >
                     </div>
-                    <div class="flex max-h-64 flex-col gap-1.5 overflow-y-auto">
+                    <div data-popover-scroll class="flex max-h-64 flex-col gap-1.5 overflow-y-auto">
                         <button
                             v-for="option in pickerOptions"
                             :key="option.id"

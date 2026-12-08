@@ -99,13 +99,13 @@ function revertEdit(event: Event, saved: string | null) {
 }
 
 // ---------------------------------------------------------------- popovers (status and pickers)
-interface Menu { row: VehicleRow | null; key: VehicleColumnKey | null; x: number; y: number }
-const statusMenu = reactive<Menu>({ row: null, key: null, x: 0, y: 0 })
-const pickerMenu = reactive<Menu>({ row: null, key: null, x: 0, y: 0 })
+interface Menu { row: VehicleRow | null; key: VehicleColumnKey | null; x: number; y: number; anchor: number }
+const statusMenu = reactive<Menu>({ row: null, key: null, x: 0, y: 0, anchor: 0 })
+const pickerMenu = reactive<Menu>({ row: null, key: null, x: 0, y: 0, anchor: 0 })
 
 function place(menu: Menu, row: VehicleRow, key: VehicleColumnKey, event: MouseEvent) {
     const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
-    Object.assign(menu, { row, key, x: rect.left + rect.width / 2, y: rect.bottom + 8 })
+    Object.assign(menu, { row, key, x: rect.left + rect.width / 2, y: rect.bottom + 8, anchor: rect.top })
 }
 function openStatusMenu(row: VehicleRow, event: MouseEvent) {
     pickerMenu.row = null
@@ -389,8 +389,8 @@ async function save() {
         <Teleport to="body">
             <template v-if="statusMenu.row">
                 <div class="fixed inset-0 z-[100]" @click="statusMenu.row = null" />
-                <div class="fixed z-[101] flex w-[220px] -translate-x-1/2 flex-col gap-2 rounded-lg bg-(--gm-board-popover) p-5 shadow-[0_8px_24px_var(--gm-board-shadow)]" :style="{ left: `${statusMenu.x}px`, top: `${statusMenu.y}px` }">
-                    <div class="absolute -top-1.5 left-1/2 size-3 -translate-x-1/2 rotate-45 bg-(--gm-board-popover)" />
+                <div class="group fixed z-[101] flex w-[220px] -translate-x-1/2 flex-col gap-2 rounded-lg bg-(--gm-board-popover) p-5 shadow-[0_8px_24px_var(--gm-board-shadow)]" v-popover-fit="{ top: statusMenu.y, anchor: statusMenu.anchor }" :style="{ left: `${statusMenu.x}px`, top: `${statusMenu.y}px` }">
+                    <div class="absolute -top-1.5 left-1/2 size-3 -translate-x-1/2 rotate-45 bg-(--gm-board-popover) group-data-[above]:top-auto group-data-[above]:-bottom-1.5" />
                     <button
                         v-for="option in VEHICLE_STATUSES"
                         :key="option.value"
@@ -406,9 +406,9 @@ async function save() {
 
             <template v-if="pickerMenu.row">
                 <div class="fixed inset-0 z-[100]" @click="pickerMenu.row = null" />
-                <div class="fixed z-[101] flex w-[220px] -translate-x-1/2 flex-col gap-1.5 rounded-lg bg-(--gm-board-popover) p-3 shadow-[0_8px_24px_var(--gm-board-shadow)]" :style="{ left: `${pickerMenu.x}px`, top: `${pickerMenu.y}px` }">
-                    <div class="absolute -top-1.5 left-1/2 size-3 -translate-x-1/2 rotate-45 bg-(--gm-board-popover)" />
-                    <div class="flex max-h-64 flex-col gap-1.5 overflow-y-auto">
+                <div class="group fixed z-[101] flex w-[220px] -translate-x-1/2 flex-col gap-1.5 rounded-lg bg-(--gm-board-popover) p-3 shadow-[0_8px_24px_var(--gm-board-shadow)]" v-popover-fit="{ top: pickerMenu.y, anchor: pickerMenu.anchor }" :style="{ left: `${pickerMenu.x}px`, top: `${pickerMenu.y}px` }">
+                    <div class="absolute -top-1.5 left-1/2 size-3 -translate-x-1/2 rotate-45 bg-(--gm-board-popover) group-data-[above]:top-auto group-data-[above]:-bottom-1.5" />
+                    <div data-popover-scroll class="flex max-h-64 flex-col gap-1.5 overflow-y-auto">
                         <button
                             v-for="option in pickerOptions"
                             :key="option.value"

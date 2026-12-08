@@ -256,13 +256,13 @@ function statusBreakdown(items: VanRow[]) {
 }
 
 // ---------------------------------------------------------------- popovers (status and pickers)
-interface Menu { row: VanRow | null; key: VanColumnKey | null; x: number; y: number; query: string }
-const statusMenu = reactive<Menu>({ row: null, key: null, x: 0, y: 0, query: '' })
-const pickerMenu = reactive<Menu>({ row: null, key: null, x: 0, y: 0, query: '' })
+interface Menu { row: VanRow | null; key: VanColumnKey | null; x: number; y: number; anchor: number; query: string }
+const statusMenu = reactive<Menu>({ row: null, key: null, x: 0, y: 0, anchor: 0, query: '' })
+const pickerMenu = reactive<Menu>({ row: null, key: null, x: 0, y: 0, anchor: 0, query: '' })
 
 function place(menu: Menu, row: VanRow, key: VanColumnKey, event: MouseEvent) {
     const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
-    Object.assign(menu, { row, key, x: rect.left + rect.width / 2, y: rect.bottom + 8, query: '' })
+    Object.assign(menu, { row, key, x: rect.left + rect.width / 2, y: rect.bottom + 8, anchor: rect.top, query: '' })
 }
 // Customer details: the trip's van seat bookings (fleet_bookings van_seat on this van_trip_id), read from the
 // van seats list (GET /fleet/bookings?van_trip_id=, permission fleet.van_seats.read).
@@ -846,8 +846,8 @@ function deletePicked() {
         <Teleport to="body">
             <template v-if="statusMenu.row">
                 <div class="fixed inset-0 z-[100]" @click="statusMenu.row = null" />
-                <div class="fixed z-[101] flex w-[260px] -translate-x-1/2 flex-col gap-2 rounded-lg bg-(--gm-board-popover) p-5 shadow-[0_8px_24px_var(--gm-board-shadow)]" :style="{ left: `${statusMenu.x}px`, top: `${statusMenu.y}px` }">
-                    <div class="absolute -top-1.5 left-1/2 size-3 -translate-x-1/2 rotate-45 bg-(--gm-board-popover)" />
+                <div class="group fixed z-[101] flex w-[260px] -translate-x-1/2 flex-col gap-2 rounded-lg bg-(--gm-board-popover) p-5 shadow-[0_8px_24px_var(--gm-board-shadow)]" v-popover-fit="{ top: statusMenu.y, anchor: statusMenu.anchor }" :style="{ left: `${statusMenu.x}px`, top: `${statusMenu.y}px` }">
+                    <div class="absolute -top-1.5 left-1/2 size-3 -translate-x-1/2 rotate-45 bg-(--gm-board-popover) group-data-[above]:top-auto group-data-[above]:-bottom-1.5" />
                     <button
                         v-for="option in VAN_STATUSES"
                         :key="option.value"
@@ -863,8 +863,8 @@ function deletePicked() {
 
             <template v-if="pickerMenu.row">
                 <div class="fixed inset-0 z-[100]" @click="pickerMenu.row = null" />
-                <div class="fixed z-[101] flex w-[280px] -translate-x-1/2 flex-col gap-2 rounded-lg bg-(--gm-board-popover) p-3 shadow-[0_8px_24px_var(--gm-board-shadow)]" :style="{ left: `${pickerMenu.x}px`, top: `${pickerMenu.y}px` }">
-                    <div class="absolute -top-1.5 left-1/2 size-3 -translate-x-1/2 rotate-45 bg-(--gm-board-popover)" />
+                <div class="group fixed z-[101] flex w-[280px] -translate-x-1/2 flex-col gap-2 rounded-lg bg-(--gm-board-popover) p-3 shadow-[0_8px_24px_var(--gm-board-shadow)]" v-popover-fit="{ top: pickerMenu.y, anchor: pickerMenu.anchor }" :style="{ left: `${pickerMenu.x}px`, top: `${pickerMenu.y}px` }">
+                    <div class="absolute -top-1.5 left-1/2 size-3 -translate-x-1/2 rotate-45 bg-(--gm-board-popover) group-data-[above]:top-auto group-data-[above]:-bottom-1.5" />
                     <template v-if="pickerMenu.key === 'driverName'">
                         <!-- On the trip now: one van, or limos with their legs -->
                         <div v-if="pickerMenu.row.drivers?.length" class="flex flex-col gap-1 border-b border-(--gm-board-border-strong) pb-2">
@@ -901,7 +901,7 @@ function deletePicked() {
                             class="h-8 w-full rounded border border-(--gm-board-border-strong) bg-(--gm-board-input) pl-8 pr-2 text-[13px] text-(--gm-board-text) placeholder-(--gm-board-placeholder) outline-none focus:border-(--gm-focus)"
                         >
                     </div>
-                    <div class="flex max-h-64 flex-col gap-1.5 overflow-y-auto">
+                    <div data-popover-scroll class="flex max-h-64 flex-col gap-1.5 overflow-y-auto">
                         <button
                             v-for="option in pickerOptions"
                             :key="option.id"
