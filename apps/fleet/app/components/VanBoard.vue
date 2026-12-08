@@ -521,6 +521,16 @@ function deletePicked() {
                         >
                     </div>
 
+                    <NuxtLink
+                        v-if="props.canAdd && canWrite"
+                        to="/van/import"
+                        class="flex h-8 items-center gap-1.5 rounded px-2.5 text-sm text-(--gm-board-text-soft) hover:bg-(--gm-board-row-hover)"
+                        title="Import the GGM daily trip sheet (.xlsx)"
+                    >
+                        <UIcon name="i-bx-upload" class="size-4" />
+                        Import sheet
+                    </NuxtLink>
+
                     <!-- TODO: Person, Filter, Sort, Hide and Group by, as the limo board's toolbar (not built there either). -->
                     <button v-for="tool in [['i-bx-user', 'Person'], ['i-bx-filter', 'Filter'], ['i-bx-arrow-up-down', 'Sort'], ['i-bx-eye-slash', 'Hide'], ['i-bx-grid-column-left', 'Group by']]" :key="tool[1]" type="button" class="flex h-8 items-center gap-1.5 rounded px-2.5 text-sm text-(--gm-board-text-soft) hover:bg-(--gm-board-row-hover)">
                         <UIcon :name="tool[0]!" class="size-4" />
