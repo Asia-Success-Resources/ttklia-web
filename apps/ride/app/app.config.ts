@@ -19,6 +19,12 @@ export default defineAppConfig({
                     "permission": "ride.dashboard.read"
                 },
                 {
+                    "label": "Live map",
+                    "to": "/live",
+                    "icon": "i-bx-map-pin",
+                    "permission": "ride.dispatch.read"
+                },
+                {
                     "label": "Requests",
                     "to": "/requests",
                     "icon": "i-bx-trip",

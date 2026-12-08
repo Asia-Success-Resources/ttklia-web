@@ -3,7 +3,7 @@
 // driver, drivers on a ride now, today's fares, scheduled rides in the next 24 hours; requests and completed rides
 // over the last 7 days; the latest requests. GET /ops/w/{workspace}/dashboard (DashboardController::rideDashboard).
 // Permission: ride.dashboard.read.
-// TODO(api): drivers online and a live map of drivers and rides (Google Maps JS, doc 09) once the presence store is in.
+// Drivers online and the live map of drivers and orders: pages/live.vue.
 useHead({ title: 'Dashboard' })
 
 interface Dashboard {
