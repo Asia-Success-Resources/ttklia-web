@@ -3,8 +3,8 @@ import type { LimoColumnKey, LimoRow, LimoStatus, LimoStatusOption } from '~/uti
 
 // The limo board: the same table layout as fleet-management's limousine board, on `fleet_bookings` (doc 19).
 // A month list, then one coloured date group per pickup date, each a table with a frozen checkbox and RSVN column,
-// status chips, pickers and a summary row. Used by /limo (every booking), /limo/pending and /limo/transferred, which
-// differ only in which statuses they show.
+// status chips, pickers and a summary row. Used by /limo (every booking) and /limo/pending, which
+// differ only in which statuses they show. Transferred jobs are a status on /limo (no page of their own).
 //
 // GET /ops/w/{workspace}/fleet/bookings?service=limo&from&to (one month at a time) and …/months for the month list;
 // edits save at once: Enter in a cell (PATCH), the time picker, the status chip (cancel, cannot provide and transfer

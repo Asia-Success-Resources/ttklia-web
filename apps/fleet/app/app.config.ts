@@ -59,12 +59,6 @@ export default defineAppConfig({
                                 "to": "/limo/pending",
                                 "icon": "i-bx-hourglass",
                                 "permission": "fleet.limo_pending.read"
-                                },
-                                {
-                                "label": "Transferred",
-                                "to": "/limo/transferred",
-                                "icon": "i-bx-arrow-right-left",
-                                "permission": "fleet.limo_transferred.read"
                                 }
                         ]
                 },
