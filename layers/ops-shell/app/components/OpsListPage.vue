@@ -34,10 +34,12 @@ const props = withDefaults(
         showTo?: (row: T) => string | undefined
         editTo?: (row: T) => string | undefined
         deletable?: (row: T) => boolean
+        /** false = no View (eye) icon from `ops.listDetails`, for a page whose columns already show everything. */
+        details?: boolean
     }>(),
     {
         loading: false, pagination: null, createTo: undefined, createLabel: 'Create', canImport: false, canExport: true,
-        note: undefined, statusOptions: () => [], filters: () => [], showTo: undefined, editTo: undefined, deletable: undefined,
+        note: undefined, statusOptions: () => [], filters: () => [], showTo: undefined, editTo: undefined, deletable: undefined, details: true,
     },
 )
 const emit = defineEmits<{ page: [page: number]; export: []; import: []; status: [row: T, status: string]; filter: []; delete: [row: T] }>()
@@ -117,7 +119,7 @@ const tableColumns = computed<TableColumn<T>[]>(() => {
         if (key === 'date' || key.endsWith('_date')) return { ...column, cell: ({ row }) => formatDate(row.original[key] as string | null) }
         return column
     }) as TableColumn<T>[]
-    const panel = listDetails.value && !props.showTo
+    const panel = listDetails.value && !props.showTo && props.details
     if (props.showTo || props.editTo || props.deletable || panel) {
         const icon = (name: string) => h(resolveComponent('UIcon'), { name, class: 'size-5' })
         const link = (to: string | undefined, name: string, label: string) =>

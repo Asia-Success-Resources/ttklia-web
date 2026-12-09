@@ -227,6 +227,7 @@ const columns = computed<TableColumn<Row>[]>(() => [
         :loading="list.pending.value"
         :pagination="list.pagination.value"
         :can-export="false"
+        :details="false"
         @page="list.load"
     >
         <template #actions>
