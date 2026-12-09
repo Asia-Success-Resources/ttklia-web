@@ -209,13 +209,13 @@ const dayLabel = (ymdStr: string) => new Date(`${ymdStr}T00:00:00`).toLocaleDate
                 <UButton to="/van/trips" label="Van trips" icon="i-bx-bus" color="neutral" variant="outline" />
                 <label v-if="canWrite" class="cursor-pointer">
                     <input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="hidden" :disabled="busy" @change="pickFile">
-                    <span class="inline-flex h-8 items-center gap-1.5 rounded-md bg-(--ui-primary) px-3 text-sm font-medium text-white hover:opacity-90"><UIcon name="i-bx-upload" class="size-4" />{{ fileName ? 'Choose another file' : 'Choose .xlsx file' }}</span>
+                    <span class="inline-flex h-8 items-center gap-1.5 rounded-md bg-(--ui-primary) px-3 text-sm font-medium text-white hover:opacity-90"><UIcon name="i-bx-arrow-out-up-square-half" class="size-4" />{{ fileName ? 'Choose another file' : 'Choose .xlsx file' }}</span>
                 </label>
             </div>
         </div>
 
         <UAlert v-if="!canWrite" color="warning" variant="soft" icon="i-bx-lock" title="You need van trips (write) to import." class="mb-4" />
-        <UAlert v-if="busy && progress" color="info" variant="soft" icon="i-bx-loader-alt" :title="progress" class="mb-4" />
+        <UAlert v-if="busy && progress" color="info" variant="soft" icon="i-bx-loader-lines" :title="progress" class="mb-4" />
 
         <!-- 1. Days -->
         <div v-if="days.length" class="mb-4 rounded-xl border border-(--ops-border) bg-(--ops-card)">
@@ -227,7 +227,7 @@ const dayLabel = (ymdStr: string) => new Date(`${ymdStr}T00:00:00`).toLocaleDate
                 <div class="flex items-center gap-2">
                     <UButton size="sm" color="neutral" variant="ghost" label="All" :disabled="step !== 'pick'" @click="days.forEach(d => (chosen[d.date] = true))" />
                     <UButton size="sm" color="neutral" variant="ghost" label="None" :disabled="step !== 'pick'" @click="days.forEach(d => (chosen[d.date] = false))" />
-                    <UButton v-if="step === 'pick'" label="Next: check routes" icon="i-bx-right-arrow-alt" :loading="busy" :disabled="!chosenDays.length || !canWrite" @click="checkRoutes" />
+                    <UButton v-if="step === 'pick'" label="Next: check routes" icon="i-bx-arrow-right" :loading="busy" :disabled="!chosenDays.length || !canWrite" @click="checkRoutes" />
                     <UButton v-else-if="step !== 'done'" label="Change days" color="neutral" variant="outline" :disabled="busy" @click="step = 'pick'" />
                 </div>
             </div>
@@ -249,7 +249,7 @@ const dayLabel = (ymdStr: string) => new Date(`${ymdStr}T00:00:00`).toLocaleDate
                     <p class="text-sm font-medium text-gray-800 dark:text-white">Pick up points: {{ points.length }}</p>
                     <p class="text-xs text-gray-500">Check the guesses and choose a route for the rest. Your choices are remembered for the next import.</p>
                 </div>
-                <UButton v-if="step === 'routes'" label="Save routes and preview" icon="i-bx-show" :loading="busy" :disabled="unchosen > 0" @click="runAll(true)" />
+                <UButton v-if="step === 'routes'" label="Save routes and preview" icon="i-bx-eye" :loading="busy" :disabled="unchosen > 0" @click="runAll(true)" />
             </div>
             <p v-if="unchosen" class="px-5 pt-3 text-sm text-amber-600">{{ unchosen }} point{{ unchosen === 1 ? ' has' : 's have' }} no route yet.</p>
             <div class="max-h-[50vh] overflow-y-auto">
@@ -288,7 +288,7 @@ const dayLabel = (ymdStr: string) => new Date(`${ymdStr}T00:00:00`).toLocaleDate
                     </p>
                 </div>
                 <UButton v-if="step === 'preview'" :label="`Import ${chosenDays.length} day${chosenDays.length === 1 ? '' : 's'}`" icon="i-bx-check" :loading="busy" @click="runAll(false)" />
-                <UButton v-else to="/van/trips" label="Open van trips" icon="i-bx-right-arrow-alt" />
+                <UButton v-else to="/van/trips" label="Open van trips" icon="i-bx-arrow-right" />
             </div>
             <div class="divide-y divide-(--ops-border)">
                 <div v-for="d in chosenDays" :key="d.date">

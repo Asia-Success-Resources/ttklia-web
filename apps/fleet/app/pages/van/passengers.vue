@@ -80,7 +80,7 @@ const columns: TableColumn<Row>[] = [
 <template>
     <OpsListPage v-model:search="search" title="Passengers" subject="passengers" :rows="list.rows.value" :columns="columns" :loading="list.pending.value" :pagination="list.pagination.value" :can-export="false" @page="list.load">
         <template #actions>
-            <UButton v-if="canWrite" label="Import from bookings" icon="i-bx-import" color="neutral" variant="outline" :loading="importing" @click="importFromBookings" />
+            <UButton v-if="canWrite" label="Import from bookings" icon="i-bx-arrow-in-down-square-half" color="neutral" variant="outline" :loading="importing" @click="importFromBookings" />
             <UButton v-if="canWrite" label="Add" icon="i-bx-plus" @click="open()" />
         </template>
     </OpsListPage>

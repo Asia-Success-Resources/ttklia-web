@@ -336,7 +336,7 @@ const card = 'rounded-2xl border border-(--ops-border) bg-(--ops-card)'
                 <div class="flex flex-wrap gap-2">
                     <template v-if="canManage && company">
                         <UButton label="Edit" icon="i-bx-edit" @click="editing = true" />
-                        <UButton label="Edit Pricing" icon="i-bx-purchase-tag" color="neutral" variant="outline" :to="resolveTo(`/operators/pricing/${id}`)" />
+                        <UButton label="Edit Pricing" icon="i-bx-tag" color="neutral" variant="outline" :to="resolveTo(`/operators/pricing/${id}`)" />
                         <UButton label="Delete" icon="i-bx-trash" color="error" variant="soft" @click="askDelete" />
                     </template>
                     <UButton label="Back" icon="i-bx-arrow-left" color="neutral" variant="outline" :to="resolveTo('/operators')" />

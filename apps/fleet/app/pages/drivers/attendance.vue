@@ -78,7 +78,7 @@ function exportCsv() {
                 <UInput v-model="search" icon="i-bx-search" placeholder="Search drivers" class="w-48" />
                 <UInput v-model="month" type="month" class="w-40" />
                 <UCheckbox v-model="onlyPresent" label="Only drivers with trips" />
-                <UButton icon="i-bx-download" color="neutral" variant="outline" label="CSV" :disabled="!data" @click="exportCsv" />
+                <UButton icon="i-bx-arrow-in-down-square-half" color="neutral" variant="outline" label="CSV" :disabled="!data" @click="exportCsv" />
             </div>
         </div>
 

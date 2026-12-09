@@ -114,7 +114,7 @@ const tripColumns = computed<TableColumn<Trip>[]>(() => [
         id: 'actions',
         header: '',
         cell: ({ row }) => (canWrite.value && row.original.can_change
-            ? h(resolveComponent('UButton'), { label: 'Change bus', icon: 'i-bx-transfer', size: 'xs', variant: 'soft', onClick: () => open(row.original) })
+            ? h(resolveComponent('UButton'), { label: 'Change bus', icon: 'i-bx-arrow-right-left', size: 'xs', variant: 'soft', onClick: () => open(row.original) })
             : null),
     },
 ])
@@ -185,7 +185,7 @@ const historyColumns: TableColumn<Change>[] = [
                 </UFormField>
                 <div class="flex justify-end gap-2">
                     <UButton label="Cancel" color="neutral" variant="ghost" @click="editing = null" />
-                    <UButton type="submit" label="Change bus" icon="i-bx-transfer" :loading="saving" :disabled="!normalised" />
+                    <UButton type="submit" label="Change bus" icon="i-bx-arrow-right-left" :loading="saving" :disabled="!normalised" />
                 </div>
             </form>
         </template>

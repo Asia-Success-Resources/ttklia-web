@@ -125,7 +125,7 @@ const driverOf = (o: LiveOrder): LiveDriver | undefined => (o.driver_key ? drive
     <div>
         <OpsBreadcrumb title="Live" />
         <UAlert v-if="error" class="mb-4" color="error" variant="soft" icon="i-bx-alert-circle" :title="error" />
-        <UAlert v-if="data && !data.legacy.ok" class="mb-4" color="warning" variant="soft" icon="i-bx-error" :title="data.legacy.error ?? 'The old Teeko system could not be read.'" description="Showing v3 only until it can be read again." />
+        <UAlert v-if="data && !data.legacy.ok" class="mb-4" color="warning" variant="soft" icon="i-bx-alert-triangle" :title="data.legacy.error ?? 'The old Teeko system could not be read.'" description="Showing v3 only until it can be read again." />
 
         <div class="mb-4 flex flex-wrap items-center gap-2">
             <UBadge color="success" variant="soft" size="lg">{{ counts.online }} online</UBadge>
@@ -136,7 +136,7 @@ const driverOf = (o: LiveOrder): LiveDriver | undefined => (o.driver_key ? drive
             <div class="ml-auto flex items-center gap-3 text-sm text-gray-500">
                 <UCheckbox v-model="showOffline" label="Show offline drivers" />
                 <span v-if="data">Updated {{ updatedAgo }}</span>
-                <UButton icon="i-bx-refresh" color="neutral" variant="outline" size="sm" :loading="loading" @click="load">Refresh</UButton>
+                <UButton icon="i-bx-refresh-cw" color="neutral" variant="outline" size="sm" :loading="loading" @click="load">Refresh</UButton>
             </div>
         </div>
 

@@ -529,7 +529,7 @@ function deletePicked() {
                         class="flex h-8 items-center gap-1.5 rounded px-2.5 text-sm text-(--gm-board-text-soft) hover:bg-(--gm-board-row-hover)"
                         title="Import the GGM daily trip sheet (.xlsx)"
                     >
-                        <UIcon name="i-bx-upload" class="size-4" />
+                        <UIcon name="i-bx-arrow-out-up-square-half" class="size-4" />
                         Import sheet
                     </NuxtLink>
 

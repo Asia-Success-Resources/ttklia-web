@@ -124,9 +124,9 @@ onBeforeUnmount(() => {
             <UIcon name="i-bx-check-circle" /> Area set ({{ points.length }} points).
         </p>
         <p v-else-if="points.length" class="mb-2 flex items-center gap-1 text-sm text-amber-600">
-            <UIcon name="i-bx-error-circle" /> {{ points.length }} point{{ points.length === 1 ? '' : 's' }}: an area needs 3 or more.
+            <UIcon name="i-bx-alert-circle" /> {{ points.length }} point{{ points.length === 1 ? '' : 's' }}: an area needs 3 or more.
         </p>
-        <p v-else class="mb-2 flex items-center gap-1 text-sm text-amber-600"><UIcon name="i-bx-error-circle" /> No area set.</p>
+        <p v-else class="mb-2 flex items-center gap-1 text-sm text-amber-600"><UIcon name="i-bx-alert-circle" /> No area set.</p>
 
         <UButton v-if="!open" label="Edit area on map" icon="i-bx-map" color="neutral" variant="outline" @click="show" />
         <div v-else>

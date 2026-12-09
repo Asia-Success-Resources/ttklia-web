@@ -92,7 +92,7 @@ export default defineAppConfig({
                         {
                         "label": "Passengers",
                         "to": "/van/passengers",
-                        "icon": "i-bx-id-card",
+                        "icon": "i-bx-user-id-card",
                         "permission": "fleet.passengers.read"
                         },
                         {
@@ -132,7 +132,7 @@ export default defineAppConfig({
                         {
                         "label": "Driver payout",
                         "to": "/drivers/payout",
-                        "icon": "i-bx-money-withdraw",
+                        "icon": "i-bx-wallet-note",
                         "permission": "fleet.reports_drivers.read"
                         }
                 ]

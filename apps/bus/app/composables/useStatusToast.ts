@@ -6,7 +6,7 @@ type StatusColor = 'success' | 'error' | 'warning' | 'info'
 const ICONS: Record<StatusColor, string> = {
     success: 'i-bx-check-circle',
     error: 'i-bx-x-circle',
-    warning: 'i-bx-error',
+    warning: 'i-bx-alert-triangle',
     info: 'i-bx-info-circle',
 }
 

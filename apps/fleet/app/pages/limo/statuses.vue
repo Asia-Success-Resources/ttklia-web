@@ -89,8 +89,8 @@ const columns = computed<TableColumn<Row>[]>(() => [
     { accessorKey: 'action', header: 'When picked', cell: ({ row }) => actionLabel(row.original.action) },
     { accessorKey: 'bookings', header: 'Bookings', cell: ({ row }) => String(row.original.bookings ?? 0) },
     actionsColumn<Row>((row) => (canWrite.value ? [
-        { label: 'Move up', icon: 'i-bx-up-arrow-alt', disabled: limoStatuses.statuses.value[0]?.id === row.id || !!search.value, onSelect: () => move(row, -1) },
-        { label: 'Move down', icon: 'i-bx-down-arrow-alt', disabled: limoStatuses.statuses.value.at(-1)?.id === row.id || !!search.value, onSelect: () => move(row, 1) },
+        { label: 'Move up', icon: 'i-bx-arrow-up', disabled: limoStatuses.statuses.value[0]?.id === row.id || !!search.value, onSelect: () => move(row, -1) },
+        { label: 'Move down', icon: 'i-bx-arrow-down', disabled: limoStatuses.statuses.value.at(-1)?.id === row.id || !!search.value, onSelect: () => move(row, 1) },
         { label: 'Edit', icon: 'i-bx-edit', onSelect: () => open(row) },
         { label: 'Delete', icon: 'i-bx-trash', color: 'error' as const, disabled: (row.bookings ?? 0) > 0, onSelect: () => remove(row) },
     ] : [])),
