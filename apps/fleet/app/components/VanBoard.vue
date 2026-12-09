@@ -512,6 +512,16 @@ function deletePicked() {
                         </button>
                     </div>
 
+                    <NuxtLink
+                        v-if="props.canAdd && canWrite"
+                        to="/van/import"
+                        class="mr-2 flex h-8 items-center gap-1.5 rounded border border-(--gm-action) px-3 text-sm font-medium text-white transition hover:bg-(--gm-action)"
+                        title="Import the GGM daily trip sheet (.xlsx)"
+                    >
+                        <UIcon name="i-bx-arrow-in-down-square-half" class="size-4" />
+                        Import
+                    </NuxtLink>
+
                     <div class="relative">
                         <UIcon name="i-bx-search" class="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-(--gm-board-placeholder)" />
                         <input
@@ -522,16 +532,6 @@ function deletePicked() {
                             class="h-8 w-40 rounded border-none bg-transparent pl-8 pr-2 text-sm text-(--gm-board-text) placeholder-(--gm-board-placeholder) transition focus:outline-none focus:ring-2 focus:ring-(--gm-focus)"
                         >
                     </div>
-
-                    <NuxtLink
-                        v-if="props.canAdd && canWrite"
-                        to="/van/import"
-                        class="flex h-8 items-center gap-1.5 rounded px-2.5 text-sm text-(--gm-board-text-soft) hover:bg-(--gm-board-row-hover)"
-                        title="Import the GGM daily trip sheet (.xlsx)"
-                    >
-                        <UIcon name="i-bx-arrow-out-up-square-half" class="size-4" />
-                        Import sheet
-                    </NuxtLink>
 
                     <!-- TODO: Person, Filter, Sort, Hide and Group by, as the limo board's toolbar (not built there either). -->
                     <button v-for="tool in [['i-bx-user', 'Person'], ['i-bx-filter', 'Filter'], ['i-bx-arrow-up-down', 'Sort'], ['i-bx-eye-slash', 'Hide'], ['i-bx-grid-column-left', 'Group by']]" :key="tool[1]" type="button" class="flex h-8 items-center gap-1.5 rounded px-2.5 text-sm text-(--gm-board-text-soft) hover:bg-(--gm-board-row-hover)">

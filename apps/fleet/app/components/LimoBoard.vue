@@ -9,8 +9,8 @@ import type { LimoColumnKey, LimoRow, LimoStatus, LimoStatusOption } from '~/uti
 // GET /ops/w/{workspace}/fleet/bookings?service=limo&from&to (one month at a time) and …/months for the month list;
 // edits save at once: Enter in a cell (PATCH), the time picker, the status chip (cancel, cannot provide and transfer
 // ask first), the zone pickers (from_zone_id, to_zone_id) and the driver picker (assigns the driver with the vehicle
-// they last drove: POST /fleet/assignments; the old car comes off). "+ Add trip" opens the booking form in a popup for
-// that date, as the van board's (user, 4 Dec 2026); the RSVN is required.
+// they last drove: POST /fleet/assignments; the old car comes off). "+ Add trip" opens a popup for that date with the
+// table's columns in the table's order (user, 9 Dec 2026); the RSVN is required.
 // The booking number opens the booking (/limo/{uuid}) for everything else.
 
 const props = withDefaults(
@@ -189,30 +189,93 @@ function cancelAddGroup() {
 }
 
 // ---------------------------------------------------------------- rows
-// "+ Add trip": the booking form (FleetBookingFields) in a popup, for that date (09:00 until changed), as the van
-// board's Add trip. Saved with POST /fleet/bookings; the car and driver are picked on the row afterwards.
-const options = useFleetOptions()
-const { form: addForm, fieldError: addError, show: showAdd, submit: submitAdd } = useFormModal(emptyBooking)
+// "+ Add trip": a popup with the table's own columns, in the table's order (user, 9 Dec 2026): RSVN, Status, Time,
+// Pickup and Dropoff Zone, Passenger Name and Phone, Driver (Vehicle Number is the driver's car), Flight No, Remarks.
+// Saved with POST /fleet/bookings (From/To text = the zone names), then the status (PATCH) and the driver
+// (POST /fleet/assignments, with the driver's car for today), as the row's own pickers do.
+// Client: Genting by default (user, 9 Dec 2026), last in the form as it has no column.
+// Everything else (return, vehicle class, money) is on the booking page (/limo/{uuid}).
+type TripDraft = {
+    client_reference: string
+    limo_status_id: number | undefined
+    time: string
+    from_zone_id: number | undefined
+    to_zone_id: number | undefined
+    guest_name: string
+    guest_phone: string
+    driver_id: number | undefined
+    flight_no: string
+    remarks: string
+    client_organisation_id: number | undefined
+}
+const emptyTrip = (): TripDraft => ({
+    client_reference: '', limo_status_id: undefined, time: '09:00', from_zone_id: undefined, to_zone_id: undefined,
+    guest_name: '', guest_phone: '', driver_id: undefined, flight_no: '', remarks: '', client_organisation_id: undefined,
+})
+const { form: addForm, fieldError: addError, show: showAdd, submit: submitAdd } = useFormModal(emptyTrip)
 const addTripDate = ref('')
-function addTrip(date: string) {
+/** Statuses that save straight onto a new row (the closing ones need a booking first). */
+const addStatusItems = computed(() => [
+    { label: 'Confirmed', value: undefined },
+    ...limoStatuses.statuses.value.filter((o) => o.action === 'none' || o.action === 'standby').map((o) => ({ label: o.label, value: o.id })),
+])
+const addZoneItems = computed(() => [{ label: '—', value: undefined }, ...zones.rows.value.map((z) => ({ label: z.name, value: z.id }))])
+const addDriverItems = computed(() => [
+    { label: '—', value: undefined },
+    ...drivers.rows.value.map((d) => ({ label: d.name, value: d.id, disabled: !d.usual_vehicle_id })),
+])
+const addDriver = computed(() => drivers.rows.value.find((d) => d.id === addForm.data.driver_id))
+const clients = useApiAll<{ id: number; name: string }>({ path: '/clients', workspaceScoped: true })
+const addClientItems = computed(() => [{ label: 'No client (walk-in)', value: undefined }, ...clients.rows.value.map((c) => ({ label: c.name, value: c.id }))])
+/** Genting: the client named "Genting", else the first whose name has it. */
+function gentingId(): number | undefined {
+    const rows = clients.rows.value
+    return (rows.find((c) => c.name.trim().toLowerCase() === 'genting') ?? rows.find((c) => /genting/i.test(c.name)))?.id
+}
+async function addTrip(date: string) {
     addTripDate.value = date
-    if (!options.clients.rows.value.length) {
-        options.clients.load()
-        options.zones.load()
-        options.places.load()
-    }
-    showAdd({ pickup_at: `${date}T09:00` })
+    if (!clients.rows.value.length) await clients.load().catch(() => {})
+    showAdd({ client_organisation_id: gentingId() })
 }
 async function saveTrip() {
     let rsvn = ''
+    let uuid = ''
     const saved = await submitAdd(async (d) => {
         rsvn = d.client_reference.trim()
-        await api.post('/fleet/bookings', draftToBody(d))
+        const zoneName = (id: number | undefined) => zones.rows.value.find((z) => z.id === id)?.name ?? ''
+        const s = (v: string) => v.trim() || null
+        uuid = (await api.post<{ data: { uuid: string } }>('/fleet/bookings', {
+            service: 'limo',
+            client_organisation_id: d.client_organisation_id ?? null,
+            client_reference: s(d.client_reference),
+            pickup_at: d.time ? `${addTripDate.value} ${d.time}` : null,
+            from_zone_id: d.from_zone_id ?? null, from_text: zoneName(d.from_zone_id),
+            to_zone_id: d.to_zone_id ?? null, to_text: s(zoneName(d.to_zone_id)),
+            guest_name: s(d.guest_name), guest_phone: s(d.guest_phone),
+            flight_no: s(d.flight_no)?.toUpperCase() ?? null, remarks: s(d.remarks),
+            vehicle_class: 'alphard', vehicles_needed: 1, pax_count: 1,
+        })).data.uuid
     })
-    if (saved) {
-        toast.add({ title: `Booking ${rsvn} added`, color: 'success' })
-        await reload()
+    if (!saved) return
+    // The booking is in; the status and driver follow, and a failure there is shown on its own.
+    const d = addForm.data
+    if (d.limo_status_id) {
+        try {
+            await api.patch(`/fleet/bookings/${uuid}`, { limo_status_id: d.limo_status_id })
+        } catch (e) {
+            failed('Status', e)
+        }
     }
+    const driver = addDriver.value
+    if (driver?.usual_vehicle_id) {
+        try {
+            await api.post('/fleet/assignments', { fleet_booking_uuid: uuid, driver_id: driver.id, vehicle_id: driver.usual_vehicle_id })
+        } catch (e) {
+            failed('Driver', e)
+        }
+    }
+    toast.add({ title: `Booking ${rsvn} added`, color: 'success' })
+    await reload()
 }
 
 /** The booking field each editable column saves to. */
@@ -700,7 +763,31 @@ function deletePicked() {
         <OpsReasonModal :action="reasonAction" />
 
         <OpsFormModal v-model:open="addForm.open" :title="`Add trip: ${addTripDate}`" wide :saving="addForm.saving" :error="addForm.error" submit-label="Add Trip" @submit="saveTrip">
-            <FleetBookingFields :data="addForm.data" :field-error="addError" :options="options.items" />
+            <OpsFormField label="RSVN" required :error="addError('client_reference')"><UInput v-model="addForm.data.client_reference" class="w-full" /></OpsFormField>
+            <OpsFormField label="Status" :error="addError('limo_status_id')">
+                <USelectMenu v-model="addForm.data.limo_status_id" :items="addStatusItems" value-key="value" class="w-full" />
+            </OpsFormField>
+            <OpsFormField label="Time" required :error="addError('pickup_at')"><UInput v-model="addForm.data.time" type="time" class="w-full" /></OpsFormField>
+            <div class="hidden sm:block" />
+            <OpsFormField label="Pickup Zone" :error="addError('from_zone_id') ?? addError('from_text')">
+                <USelectMenu v-model="addForm.data.from_zone_id" :items="addZoneItems" value-key="value" class="w-full" />
+            </OpsFormField>
+            <OpsFormField label="Dropoff Zone" :error="addError('to_zone_id')">
+                <USelectMenu v-model="addForm.data.to_zone_id" :items="addZoneItems" value-key="value" class="w-full" />
+            </OpsFormField>
+            <OpsFormField label="Passenger Name" :error="addError('guest_name')"><UInput v-model="addForm.data.guest_name" class="w-full" /></OpsFormField>
+            <OpsFormField label="Passenger Phone No" :error="addError('guest_phone')"><UInput v-model="addForm.data.guest_phone" type="tel" class="w-full" /></OpsFormField>
+            <OpsFormField label="Driver Name" :error="addError('driver_id')">
+                <USelectMenu v-model="addForm.data.driver_id" :items="addDriverItems" value-key="value" class="w-full" />
+            </OpsFormField>
+            <OpsFormField label="Vehicle Number">
+                <UInput :model-value="addDriver?.usual_vehicle ?? ''" disabled placeholder="The driver's car today" class="w-full" />
+            </OpsFormField>
+            <OpsFormField label="Flight No" :error="addError('flight_no')"><UInput v-model="addForm.data.flight_no" class="w-full uppercase" /></OpsFormField>
+            <OpsFormField label="Remarks" :error="addError('remarks')"><UInput v-model="addForm.data.remarks" class="w-full" /></OpsFormField>
+            <OpsFormField label="Client" :error="addError('client_organisation_id')">
+                <USelectMenu v-model="addForm.data.client_organisation_id" :items="addClientItems" value-key="value" class="w-full" />
+            </OpsFormField>
         </OpsFormModal>
 
         <!-- Status and picker popovers: teleported, so the groups' scroll containers do not clip them -->
