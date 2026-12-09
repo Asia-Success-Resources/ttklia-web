@@ -118,12 +118,12 @@ const details = computed<[string, string][]>(() => {
         ['Reference', x.reference ?? '-'],
         ['Date', klTime(departs.value, { day: '2-digit', month: '2-digit', year: 'numeric' })],
         ['Departure Time', klTime(departs.value, { hour: '2-digit', minute: '2-digit' })],
-        ['Ticket Type', typeSummary.value],
+        ['Passenger Type', typeSummary.value],
         ['Seat No', x.tickets.map((s) => s.seat_no).filter(Boolean).join(', ') || '-'],
         ['Operator', x.company_name ?? '-'],
         ['Platform', x.platform ?? '-'],
         ['Trip No', t?.trip_no ?? '-'],
-        ['Collection', x.is_collection ? 'Yes' : 'No'],
+        ['Ticket Type', ticketKind(x.is_collection).label],
     ]
 })
 const customer = computed<[string, string][]>(() => {
@@ -188,7 +188,8 @@ const h3 = 'mb-4 border-b border-(--ops-border) pb-2 text-lg font-semibold text-
                         <dl class="grid grid-cols-1 gap-y-4 sm:grid-cols-2">
                             <div v-for="[label, value] in details" :key="label">
                                 <dt :class="dt">{{ label }}</dt>
-                                <dd :class="dd">{{ value }}</dd>
+                                <dd v-if="label === 'Ticket Type'" :class="dd"><UBadge v-bind="ticketKind(b.is_collection)" /></dd>
+                                <dd v-else :class="dd">{{ value }}</dd>
                             </div>
                         </dl>
                     </div>

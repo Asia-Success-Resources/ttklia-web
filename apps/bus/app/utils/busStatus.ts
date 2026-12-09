@@ -24,3 +24,13 @@ export const orderStatusColor = (s: string) => (s === 'paid' ? 'success' : s ===
 /** A time or date in Malaysia time, e.g. klTime(iso, { hour: '2-digit', minute: '2-digit' }). */
 export const klTime = (iso: string | null | undefined, opts: Intl.DateTimeFormatOptions) =>
     iso ? new Date(iso).toLocaleString('en-GB', { ...opts, timeZone: 'Asia/Kuala_Lumpur' }) : '-'
+
+/**
+ * A booking's ticket type (user, 9 Dec 2026, in place of Collection Yes/No): Purchase, a ticket bought here (blue), or
+ * Collection, a ticket bought elsewhere and collected here (amber). Props for a soft UBadge.
+ */
+export function ticketKind(isCollection: boolean | null | undefined) {
+    return isCollection
+        ? { label: 'Collection', color: 'warning' as const, variant: 'soft' as const }
+        : { label: 'Purchase', color: 'info' as const, variant: 'soft' as const }
+}

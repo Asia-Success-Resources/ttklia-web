@@ -3,9 +3,9 @@ import type { TableColumn } from '@nuxt/ui'
 import type { OpsListFilter } from '~/types/list'
 
 // Bookings, as ttklia-v2's admin/bus/bookings index (Booking $indexFields and bookings/index-search):
-// Code, Zone, Operator, Sold By (v2's Sold By and Kiosk merged: staff name, else kiosk), Date, Time, Seat, No of Tickets, Ticket Type, Grand Total, Collection,
-// Sold At, Status. The search row: Search, Company, Zone, Kiosk, System Provider, Payment Method, Type, Ticket Type,
-// Collection, Status, Date, Time, then Search and Reset.
+// Code, Zone, Operator, Sold By (v2's Sold By and Kiosk merged: staff name, else kiosk), Date, Time, Seat, No of Tickets, Passenger Type, Grand Total, Ticket Type,
+// Sold At, Status. The search row: Search, Company, Zone, Kiosk, System Provider, Payment Method, Type, Passenger Type,
+// Ticket Type, Status, Date, Time, then Search and Reset.
 // GET /api/ops/w/{workspace}/bus/bookings (ttklia-api). Permission: bus.bookings.read (doc 27).
 // The code and the Actions column open the booking page (bookings/[uuid].vue).
 // TODO(api): v2's Payment Status filter and Export come in a later round.
@@ -44,9 +44,11 @@ const columns: TableColumn<Row>[] = [
     { id: 'time', header: 'Time', cell: ({ row }) => klTime(row.original.departs_at, { hour: '2-digit', minute: '2-digit' }) },
     { accessorKey: 'seats', header: 'Seat', cell: ({ row }) => row.original.seats.join(', ') || '-' },
     { accessorKey: 'total_pax', header: 'No of Tickets' },
-    { accessorKey: 'ticket_types', header: 'Ticket Type', cell: ({ row }) => row.original.ticket_types.join(', ') || '-' },
+    { accessorKey: 'ticket_types', header: 'Passenger Type', cell: ({ row }) => row.original.ticket_types.join(', ') || '-' },
     { accessorKey: 'total_sen', header: 'Grand Total', cell: ({ row }) => formatSen(row.original.total_sen) },
-    { accessorKey: 'is_collection', header: 'Collection', cell: ({ row }) => (row.original.is_collection ? 'Yes' : 'No') },
+    // Ticket Type: a ticket bought here (Purchase) or one bought elsewhere and collected here (Collection), colour coded
+    // (user, 9 Dec 2026: replaces the Collection Yes/No column).
+    { accessorKey: 'is_collection', header: 'Ticket Type', cell: ({ row }) => h(resolveComponent('UBadge'), ticketKind(row.original.is_collection)) },
     { accessorKey: 'created_at', header: 'Sold At', cell: ({ row }) => formatDateTime(row.original.created_at) },
     {
         accessorKey: 'status',
@@ -71,11 +73,11 @@ const filters = computed<OpsListFilter[]>(() => [
     { key: 'type', label: 'Type', items: [{ label: 'Counter', value: 'counter' }, { label: 'Kiosk', value: 'kiosk' }, { label: 'Online', value: 'online' }] },
     {
         key: 'ticket_type',
-        label: 'Ticket Type',
+        label: 'Passenger Type',
         type: 'multi',
         items: [{ label: 'Adult', value: 'adult' }, { label: 'Child', value: 'child' }, { label: 'Senior', value: 'senior' }, { label: 'OKU', value: 'oku' }],
     },
-    { key: 'is_collection', label: 'Collection', items: [{ label: 'No', value: '0' }, { label: 'Yes', value: '1' }] },
+    { key: 'is_collection', label: 'Ticket Type', items: [{ label: 'Purchase', value: '0' }, { label: 'Collection', value: '1' }] },
     { key: 'status', label: 'Status', items: Object.entries(orderStatusLabels).map(([value, label]) => ({ label, value })) },
     { key: 'date', label: 'Date', type: 'date' },
     { key: 'time', label: 'Time', type: 'time' },
