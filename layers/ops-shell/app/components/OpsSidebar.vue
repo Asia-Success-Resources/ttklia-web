@@ -130,7 +130,7 @@ const linkClass = (item: OpsMenuItem) =>
                             >
                                 <UIcon :name="item.icon ?? 'i-bx-circle'" class="size-5 shrink-0" />
                                 <span v-if="!collapsed" class="flex-1 truncate text-left">{{ item.label }}</span>
-                                <UBadge v-if="!collapsed && itemCount(item) > 0" :label="String(itemCount(item))" size="sm" color="error" />
+                                <UBadge v-if="!collapsed && itemCount(item) > 0" :label="String(itemCount(item))" size="sm" variant="soft" />
                                 <UIcon
                                     v-if="!collapsed"
                                     name="i-bx-chevron-down"
@@ -171,7 +171,7 @@ const linkClass = (item: OpsMenuItem) =>
                                         @click="mobileOpen = false"
                                     >
                                         <span class="flex-1 truncate">{{ child.label }}</span>
-                                        <UBadge v-if="itemCount(child) > 0" :label="String(itemCount(child))" size="sm" color="error" />
+                                        <UBadge v-if="itemCount(child) > 0" :label="String(itemCount(child))" size="sm" variant="soft" />
                                     </NuxtLink>
                                 </li>
                             </ul>
@@ -187,7 +187,7 @@ const linkClass = (item: OpsMenuItem) =>
                         >
                             <UIcon :name="item.icon ?? 'i-bx-circle'" class="size-5 shrink-0" />
                             <span v-if="!collapsed" class="flex-1 truncate">{{ item.label }}</span>
-                            <UBadge v-if="!collapsed && itemCount(item) > 0" :label="String(itemCount(item))" size="sm" color="error" />
+                            <UBadge v-if="!collapsed && itemCount(item) > 0" :label="String(itemCount(item))" size="sm" variant="soft" />
                         </NuxtLink>
                     </li>
                 </ul>
