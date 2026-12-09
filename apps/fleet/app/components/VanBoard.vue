@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { VanColumnKey, VanLeg, VanRow, VanStatus } from '~/utils/vanBoard'
+import type { VanBookingRow } from '~/utils/vanBookings'
 
 // The van board: the limo board's table design (components/LimoBoard.vue) on `van_trips` (doc 19, "Van trips"),
 // with the columns of fleet-management's van trips board (the GGM daily trip sheet). A month list, then one
@@ -11,7 +12,11 @@ import type { VanColumnKey, VanLeg, VanRow, VanStatus } from '~/utils/vanBoard'
 // The driver picker assigns the driver with the vehicle they last drove (POST /fleet/assignments). A van driver
 // replaces whoever is on the trip; when no van is free, limo drivers are added instead, as many as the pax need at 6 a
 // limo, each both ways or one way (the return from Genting may have other limo drivers).
-// Trips are made each night from the rosters (doc 19); "+ Add trip" adds one by hand (POST /fleet/van-trips).
+// Trips are made each night from the rosters (doc 19). Since 9 Dec 2026 (user) bookings come first (Van > Bookings)
+// and a trip gets its trip ID with its driver: each date is split by pickup point, with that point's trips and the
+// bookings still waiting there; "Make trip" (VanAssignModal, POST /fleet/van-trips/plan) puts waiting bookings on a new
+// trip with one van (14 pax) or limos (5 each). In a trip's passenger popup a booking can move to a later trip at the
+// same point (exchange driver) or go back to waiting, and the trip's namelist prints (pages/van/namelist.vue).
 
 const props = withDefaults(
     defineProps<{
@@ -41,26 +46,34 @@ const list = useApiAll<VanRow>({
     query: () => ({ ...monthRange(activeMonth.value), status: props.statuses?.join(',') }),
     max: 5000,
 })
+// Bookings waiting for a trip this month (not on a trip, not cancelled), shown under their pickup point.
+const waitingList = useApiAll<VanBookingRow>({
+    path: '/fleet/van-bookings',
+    workspaceScoped: true,
+    query: () => ({ ...monthRange(activeMonth.value), waiting: 1 }),
+    max: 5000,
+})
+const reloadAll = () => Promise.all([list.load(), waitingList.load()])
 const routes = useApiAll<{ id: number; name: string; code: string; status: string }>({ path: '/fleet/van-routes', workspaceScoped: true })
 const drivers = useApiAll<{ id: number; name: string; usual_vehicle: string | null; usual_vehicle_id: number | null; usual_vehicle_type: string | null; day_status: string }>({
     path: '/fleet/drivers/today',
     workspaceScoped: true,
 })
-const monthCounts = ref<{ month: string; days: number }[]>([])
+const monthCounts = ref<{ month: string; days: number; trips: number }[]>([])
 async function loadMonths() {
     try {
-        monthCounts.value = (await api.get<{ data: { month: string; days: number }[] }>('/fleet/van-trips/months')).data
+        monthCounts.value = (await api.get<{ data: { month: string; days: number; trips: number }[] }>('/fleet/van-trips/months')).data
     } catch {
         monthCounts.value = []
     }
 }
 onMounted(() => {
-    list.load()
+    reloadAll()
     loadMonths()
     routes.load()
     drivers.load()
 })
-watch(activeMonth, () => list.load())
+watch(activeMonth, () => reloadAll())
 
 function failed(what: string, e: unknown) {
     toast.add({ title: `${what} not saved`, description: fleetError(e), color: 'error', icon: 'i-bx-alert-circle' })
@@ -72,7 +85,7 @@ async function patch(row: VanRow, body: Record<string, unknown>, what: string) {
     } catch (e) {
         failed(what, e)
     }
-    await list.load()
+    await reloadAll()
 }
 
 // ---------------------------------------------------------------- months and date groups
@@ -91,14 +104,22 @@ const rowsByDate = computed(() => {
     return byDate
 })
 
-const allDates = computed(() => [...new Set([...Object.keys(rowsByDate.value), ...addedDates.value])].sort())
+const waitingByDate = computed(() => {
+    const byDate: Record<string, VanBookingRow[]> = {}
+    for (const b of waitingList.rows.value) (byDate[b.service_date] ||= []).push(b)
+    return byDate
+})
+const allDates = computed(() => [...new Set([...Object.keys(rowsByDate.value), ...Object.keys(waitingByDate.value), ...addedDates.value])].sort())
 
+// The number beside each month is its trip count, not its days (user, 9 Dec 2026: "not tallying").
 const months = computed(() => {
-    const counts = new Map(monthCounts.value.map((m) => [m.month, m.days]))
+    const counts = new Map(monthCounts.value.map((m) => [m.month, m.trips]))
     const keys = new Set([today.slice(0, 7), ...addedMonths.value, ...counts.keys()])
     return [...keys].sort().map((month) => ({
         month,
-        groups: month === activeMonth.value ? allDates.value.filter((d) => d.startsWith(month)).length : (counts.get(month) ?? 0),
+        groups: month === activeMonth.value
+            ? Object.entries(rowsByDate.value).reduce((n, [d, rows]) => n + (d.startsWith(month) ? rows.length : 0), 0)
+            : (counts.get(month) ?? 0),
     }))
 })
 
@@ -109,18 +130,57 @@ function matches(row: VanRow): boolean {
         .some((v) => v?.toLowerCase().includes(q))
 }
 
-/** Date groups of the open month, newest first, as the limo board. */
+function bookingMatches(b: VanBookingRow): boolean {
+    const q = searchQuery.value.trim().toLowerCase()
+    if (!q) return true
+    return [b.reference, b.guest_name, b.guest_phone, b.pickup_point_name, b.remarks, ...b.passengers.flatMap((p) => [p.name, p.id_no])]
+        .some((v) => v?.toLowerCase().includes(q))
+}
+
+interface PointGroup { key: string; name: string; routeId: number | null; trips: VanRow[]; waiting: VanBookingRow[] }
+/** A date's trips and waiting bookings by pickup point (user, 9 Dec 2026: "group them by pickup point"), by name. */
+function byPoint(trips: VanRow[], waiting: VanBookingRow[]): PointGroup[] {
+    const points = new Map<string, PointGroup>()
+    const at = (routeId: number | null, name: string | null) => {
+        const key = pointKey(routeId, name)
+        if (!points.has(key)) points.set(key, { key, name: name ?? '-', routeId, trips: [], waiting: [] })
+        return points.get(key)!
+    }
+    for (const t of trips) at(t.van_route_id, t.pickup_point_name ?? t.route_name).trips.push(t)
+    for (const b of waiting) at(b.van_route_id, b.pickup_point_name).waiting.push(b)
+    return [...points.values()].sort((a, b) => a.name.localeCompare(b.name))
+}
+
+/** Date groups of the open month, newest first, as the limo board; each split by pickup point. */
 const groups = computed(() => {
     const dates = allDates.value.filter((d) => d.startsWith(activeMonth.value))
     return dates
-        .map((date, i) => ({
-            date,
-            title: groupTitle(date),
-            color: GROUP_COLOURS[i % GROUP_COLOURS.length]!,
-            items: (rowsByDate.value[date] ?? []).filter(matches),
-        }))
+        .map((date, i) => {
+            const items = (rowsByDate.value[date] ?? []).filter(matches)
+            const waiting = (waitingByDate.value[date] ?? []).filter(bookingMatches)
+            return { date, title: groupTitle(date), color: GROUP_COLOURS[i % GROUP_COLOURS.length]!, items, waiting, points: byPoint(items, waiting) }
+        })
         .reverse()
 })
+
+// ---------------------------------------------------------------- trips from waiting bookings
+const assign = reactive({ open: false, date: '', routeId: null as number | null, preselect: [] as string[] })
+function openAssign(date: string, routeId: number | null, preselect: string[] = []) {
+    Object.assign(assign, { open: true, date, routeId, preselect })
+}
+const waitingPax = (items: VanBookingRow[]) => items.reduce((n, b) => n + b.pax_count, 0)
+function pointSeats(trips: VanRow[]): string {
+    const pax = totalPax(trips)
+    const seats = trips.reduce((n, t) => n + (t.capacity ?? 0), 0)
+    return seats ? `${pax}/${seats} seats` : `${pax} pax`
+}
+function onTripMade() {
+    reloadAll()
+    loadMonths()
+}
+function openNamelist(row: VanRow) {
+    window.open(`/van/namelist?trip=${row.id}`, '_blank')
+}
 
 const monthLabel = computed(() => {
     const [y, m] = activeMonth.value.split('-').map(Number) as [number, number]
@@ -183,30 +243,9 @@ function cancelAddGroup() {
 }
 
 // ---------------------------------------------------------------- rows
-// "+ Add trip": a popup with the route and times, for a trip the rosters did not make.
-const { form: addForm, fieldError: addError, show: showAdd, submit: submitAdd } = useFormModal(() => ({
-    date: '', van_route_id: undefined as number | undefined, pickup: '06:00', back: '', remarks: '',
-    // Optional first booking, with the public form's fields: one contact number and its passengers.
-    phone: '', passengers: [] as { name: string; id_no: string }[],
-}))
-const addTripPax = () => addForm.data.passengers.length < 10 && addForm.data.passengers.push({ name: '', id_no: '' })
-const removeTripPax = (i: number) => addForm.data.passengers.splice(i, 1)
-const routeItems = computed(() => routes.rows.value.filter((r) => r.status === 'active').map((r) => ({ label: `${r.name} (${r.code})`, value: r.id })))
+// "+ Add trip": a trip with its driver for any pickup point that day (VanAssignModal); bookings waiting there may go on it.
 function addTrip(date: string) {
-    showAdd({ date })
-}
-async function saveTrip() {
-    const saved = await submitAdd((d) => api.post('/fleet/van-trips', {
-        van_route_id: d.van_route_id,
-        pickup_at: `${d.date} ${d.pickup}`,
-        return_at: d.back ? `${d.date} ${d.back}` : null,
-        remarks: d.remarks || null,
-        ...(d.passengers.length ? { phone: d.phone, passengers: d.passengers.map((p) => ({ name: p.name, id_no: p.id_no })) } : {}),
-    }))
-    if (saved) {
-        toast.add({ title: addForm.data.passengers.length ? 'Trip and passengers added' : 'Trip added', color: 'success' })
-        await Promise.all([list.load(), loadMonths()])
-    }
+    openAssign(date, null, [])
 }
 
 /** Inline edits save only on Enter; any other way out restores the saved value (as the limo board). */
@@ -339,13 +378,37 @@ async function savePax() {
         else await api.post(`/fleet/van-trips/${customers.trip.id}/bookings`, body)
         toast.add({ title: paxForm.uuid ? 'Passengers updated' : 'Booking added', color: 'success' })
         paxForm.open = false
-        await Promise.all([loadCustomers(), list.load()])
+        await Promise.all([loadCustomers(), reloadAll()])
     } catch (e) {
         paxForm.errors = (e as { data?: { errors?: Record<string, string[]> } })?.data?.errors ?? {}
         paxForm.error = Object.keys(paxForm.errors).length ? '' : fleetError(e)
     } finally {
         paxForm.saving = false
     }
+}
+
+/** Later trips at the same point that day with room for the booking: where it may move (exchange driver). */
+function moveOptions(b: CustomerBooking): { trip: VanRow; free: number | null }[] {
+    const from = customers.trip
+    if (!from) return []
+    const pax = b.passengers?.length || 1
+    return list.rows.value
+        .filter((t) => t.id !== from.id && t.service_date === from.service_date && t.van_route_id === from.van_route_id
+            && !['completed', 'cancelled', 'departed', 'at_destination', 'returned'].includes(t.status) && t.pickup_at >= from.pickup_at)
+        .map((t) => ({ trip: t, free: t.capacity == null ? null : t.capacity - (t.pax_count ?? 0) }))
+        .filter((m) => m.free === null || m.free >= pax)
+        .sort((a, z) => a.trip.pickup_at.localeCompare(z.trip.pickup_at))
+}
+async function moveBooking(b: CustomerBooking, tripId: number | null) {
+    const to = tripId ? list.rows.value.find((t) => t.id === tripId) : null
+    if (!tripId && !confirm(`Take ${b.reference} off ${customers.trip?.trip_no}? It goes back to waiting.`)) return
+    try {
+        await api.post(`/fleet/van-bookings/${b.uuid}/trip`, { van_trip_id: tripId })
+        toast.add({ title: to ? `${b.reference} moved to ${to.trip_no}` : `${b.reference} back to waiting`, color: 'success' })
+    } catch (e) {
+        failed('Move', e)
+    }
+    await Promise.all([loadCustomers(), reloadAll()])
 }
 
 function openStatusMenu(row: VanRow, event: MouseEvent) {
@@ -409,7 +472,7 @@ async function setPicker(id: number) {
     } catch (e) {
         failed('Driver', e)
     }
-    await list.load()
+    await reloadAll()
 }
 
 /** The leg a limo driver picked next is added on (a van always drives both ways). */
@@ -423,7 +486,7 @@ async function removeDriver(row: VanRow, assignmentId: number, name: string | nu
     } catch (e) {
         failed('Driver', e)
     }
-    await list.load()
+    await reloadAll()
 }
 /** "Limos: 1 of 2 to Genting, 2 of 2 back" for the picker, when the trip goes by limo. */
 function limoCover(row: VanRow): string {
@@ -473,7 +536,7 @@ function deletePicked() {
                 }
             }
             picked.value = new Set(picked.value)
-            await list.load()
+            await reloadAll()
             if (failed.length) throw { data: { detail: `Not deleted: ${failed.join(' · ')}` } }
         },
     })
@@ -587,9 +650,25 @@ function deletePicked() {
                                     </div>
                                 </div>
 
+                                <template v-for="point in group.points" :key="point.key">
+                                <!-- Pickup point band: its trips' seats and the bookings still waiting there -->
+                                <div class="flex items-stretch border-b border-(--gm-board-border) bg-zinc-800" style="height: 34px">
+                                    <div class="sticky left-0 z-30 flex items-center gap-2 bg-zinc-800 pl-3 pr-4 text-[13px]">
+                                        <UIcon name="i-bx-map-pin" class="size-4 shrink-0" :style="{ color: group.color }" />
+                                        <span class="truncate font-semibold text-white">{{ point.name }}</span>
+                                        <span class="shrink-0 text-xs text-(--gm-board-placeholder)">{{ point.trips.length }} trip{{ point.trips.length === 1 ? '' : 's' }} · {{ pointSeats(point.trips) }}</span>
+                                        <span v-if="point.waiting.length" class="shrink-0 rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-400">{{ point.waiting.length }} waiting · {{ waitingPax(point.waiting) }} pax</span>
+                                        <button v-if="canWrite && point.waiting.length && point.routeId" type="button" class="shrink-0 rounded bg-(--gm-action) px-2 py-0.5 text-xs font-medium text-white hover:bg-(--gm-action-hover)" @click="openAssign(group.date, point.routeId, point.waiting.map((b) => b.uuid))">
+                                            Make trip
+                                        </button>
+                                        <button v-else-if="canWrite && point.routeId" type="button" class="shrink-0 text-xs text-(--gm-board-placeholder) hover:text-white" @click="openAssign(group.date, point.routeId, [])">+ Trip</button>
+                                    </div>
+                                    <div class="flex-1 bg-zinc-800" />
+                                </div>
+
                                 <!-- Rows -->
                                 <div
-                                    v-for="row in group.items"
+                                    v-for="row in point.trips"
                                     :key="row.id"
                                     class="group/row flex items-stretch border-b border-(--gm-board-border) bg-(--gm-board-row) transition-colors hover:bg-(--gm-board-row-hover)"
                                     style="height: 38px"
@@ -600,6 +679,9 @@ function deletePicked() {
                                     </div>
                                     <div :style="{ width: `${VAN_NAME_WIDTH}px`, left: `${CHECKBOX_WIDTH}px` }" class="sticky z-30 flex shrink-0 select-none items-center justify-center border-l border-(--gm-board-border) bg-(--gm-board-row) text-[13px] group-hover/row:bg-(--gm-board-row-hover)">
                                         <span class="truncate px-2">{{ row.trip_no }}</span>
+                                        <button type="button" class="absolute right-1 flex size-6 items-center justify-center rounded text-(--gm-board-placeholder) opacity-0 hover:text-white group-hover/row:opacity-100" title="Namelist" @click="openNamelist(row)">
+                                            <UIcon name="i-bx-printer" class="size-4" />
+                                        </button>
                                     </div>
 
                                     <template v-for="col in VAN_COLUMNS" :key="col.key">
@@ -696,6 +778,38 @@ function deletePicked() {
                                     </template>
                                 </div>
 
+                                <!-- Bookings waiting at this point: no trip ID until a driver is assigned -->
+                                <div v-for="b in point.waiting" :key="b.uuid" class="group/row flex items-stretch border-b border-dashed border-(--gm-board-border) bg-(--gm-board-row) text-[13px] text-(--gm-board-text-muted)" style="height: 34px">
+                                    <div :style="{ width: `${CHECKBOX_WIDTH}px` }" class="sticky left-0 z-30 shrink-0 bg-(--gm-board-row)">
+                                        <div class="absolute bottom-0 left-0 top-0 w-1.5 opacity-30" :style="{ backgroundColor: group.color }" />
+                                    </div>
+                                    <div :style="{ width: `${VAN_NAME_WIDTH}px`, left: `${CHECKBOX_WIDTH}px` }" class="sticky z-30 flex shrink-0 items-center justify-center border-l border-(--gm-board-border) bg-(--gm-board-row) font-mono text-xs" title="Booking ID (no trip yet)">
+                                        {{ b.reference }}
+                                    </div>
+                                    <template v-for="col in VAN_COLUMNS" :key="col.key">
+                                        <div v-if="col.key === 'status'" :style="{ width: `${col.width}px` }" class="flex shrink-0 items-center justify-center border-l border-(--gm-board-border)">
+                                            <span class="rounded-sm bg-zinc-700 px-2 py-0.5 text-xs font-medium text-zinc-200">Waiting for trip</span>
+                                        </div>
+                                        <div v-else-if="col.key === 'driverName'" :style="{ width: `${col.width}px` }" class="flex shrink-0 items-center justify-center border-l border-(--gm-board-border)">
+                                            <button v-if="canWrite && b.van_route_id" type="button" class="flex items-center gap-1 rounded px-2 py-0.5 text-(--gm-action) hover:bg-(--gm-board-cell-hover)" @click="openAssign(b.service_date, b.van_route_id, [b.uuid])">
+                                                <UIcon name="i-bx-user-plus" class="size-4" /> Assign driver
+                                            </button>
+                                        </div>
+                                        <div v-else :style="{ width: `${col.width}px` }" class="flex shrink-0 items-center justify-center border-l border-(--gm-board-border)">
+                                            <span class="truncate px-2">{{
+                                                col.key === 'customers' ? (b.passengers.map((p) => p.name).join(', ') || b.guest_name || '-')
+                                                : col.key === 'pickupPoint' ? (b.pickup_point_name ?? '-')
+                                                : col.key === 'pickupTime' ? pickupTime(b.pickup_at)
+                                                : col.key === 'returnTime' ? (b.return_at ? pickupTime(b.return_at) : '')
+                                                : col.key === 'pax' ? b.pax_count
+                                                : col.key === 'remarks' ? (b.remarks ?? '')
+                                                : ''
+                                            }}</span>
+                                        </div>
+                                    </template>
+                                </div>
+                                </template>
+
                                 <!-- Add row (frozen) -->
                                 <!-- Add row: sticky just above the sticky summary (44 px), so a record can be added without scrolling to the end. -->
                                 <div v-if="props.canAdd && canWrite" class="group/add sticky z-[35] flex items-stretch bg-(--gm-board-row) shadow-[0_-1px_0_var(--gm-board-border-strong)]" style="height: 40px; bottom: 44px">
@@ -761,33 +875,7 @@ function deletePicked() {
         </div>
 
         <!-- Status and picker popovers: teleported, so the groups' scroll containers do not clip them -->
-        <OpsFormModal v-model:open="addForm.open" :title="`Add trip: ${addForm.data.date}`" :saving="addForm.saving" :error="addForm.error" submit-label="Add Trip" @submit="saveTrip">
-            <OpsFormField label="Route" required full :error="addError('van_route_id')">
-                <USelectMenu v-model="addForm.data.van_route_id" :items="routeItems" value-key="value" class="w-full" />
-            </OpsFormField>
-            <OpsFormField label="Pick up" required :error="addError('pickup_at')"><UInput v-model="addForm.data.pickup" type="time" class="w-full" /></OpsFormField>
-            <OpsFormField label="Return" :error="addError('return_at')"><UInput v-model="addForm.data.back" type="time" class="w-full" /></OpsFormField>
-            <OpsFormField label="Remarks" full :error="addError('remarks')"><UInput v-model="addForm.data.remarks" class="w-full" /></OpsFormField>
-
-            <!-- Customers: optional, the public booking form's fields -->
-            <div class="space-y-3 border-t border-(--ops-border) pt-4 sm:col-span-2">
-                <div class="flex items-center justify-between">
-                    <p class="text-xs font-semibold uppercase tracking-wide text-gray-500">Customers</p>
-                    <span class="text-xs text-gray-500">{{ addForm.data.passengers.length ? `${addForm.data.passengers.length} passenger${addForm.data.passengers.length === 1 ? '' : 's'}` : 'Optional' }}</span>
-                </div>
-                <template v-if="addForm.data.passengers.length">
-                    <OpsFormField label="Contact No" required full :error="addError('phone')">
-                        <UInput v-model="addForm.data.phone" type="tel" inputmode="tel" placeholder="012-345 6789" class="w-full" />
-                    </OpsFormField>
-                    <div v-for="(p, i) in addForm.data.passengers" :key="i" class="grid grid-cols-1 gap-3 rounded-lg border border-(--ops-border) p-3 sm:grid-cols-[1fr_1fr_auto]">
-                        <OpsFormField label="Genting Card No / IC No" required :error="addError(`passengers.${i}.id_no`)"><UInput v-model="p.id_no" class="w-full" @blur="paxLookup.fill(p)" /></OpsFormField>
-                        <OpsFormField :label="`Passenger ${i + 1} name (as on IC)`" :required="!paxLookup.known(p)" :error="addError(`passengers.${i}.name`)"><UInput v-model="p.name" class="w-full" /></OpsFormField>
-                        <div class="flex items-end"><UButton icon="i-bx-trash" color="error" variant="ghost" :aria-label="`Remove passenger ${i + 1}`" @click="removeTripPax(i)" /></div>
-                    </div>
-                </template>
-                <UButton v-if="addForm.data.passengers.length < 10" icon="i-bx-user-plus" :label="addForm.data.passengers.length ? 'Add passenger' : 'Add customers'" variant="outline" block @click="addTripPax" />
-            </div>
-        </OpsFormModal>
+        <VanAssignModal v-model:open="assign.open" :date="assign.date" :route-id="assign.routeId" :waiting="waitingList.rows.value" :preselect="assign.preselect" @saved="onTripMade" />
 
         <UModal :open="!!pickupView" title="Pick Up Point" :description="pickupView ? `${pickupView.trip_no} · ${pickupView.route_name ?? ''}` : undefined" :ui="{ content: 'max-w-md' }" @update:open="(o) => { if (!o) pickupView = null }">
             <template #body>
@@ -827,16 +915,29 @@ function deletePicked() {
                 <UAlert v-else-if="customers.error" color="error" variant="soft" :title="customers.error" />
                 <div v-else-if="customerRows.length === 0" class="space-y-3 py-6 text-center text-sm text-gray-500">
                     <p>No bookings on this trip yet.</p>
+                    <UButton v-if="customers.trip" icon="i-bx-printer" label="Namelist" color="neutral" variant="outline" @click="openNamelist(customers.trip)" />
                     <UButton v-if="canWrite && customers.trip?.status !== 'cancelled'" icon="i-bx-user-plus" label="Add booking" @click="openPaxForm()" />
                 </div>
                 <div v-else class="space-y-4">
-                    <div v-if="canWrite && customers.trip?.status !== 'cancelled'" class="flex justify-end">
-                        <UButton icon="i-bx-user-plus" label="Add booking" size="sm" @click="openPaxForm()" />
+                    <div class="flex justify-end gap-2">
+                        <UButton v-if="customers.trip" icon="i-bx-printer" label="Namelist" color="neutral" variant="outline" size="sm" @click="openNamelist(customers.trip)" />
+                        <UButton v-if="canWrite && customers.trip?.status !== 'cancelled'" icon="i-bx-user-plus" label="Add booking" size="sm" @click="openPaxForm()" />
                     </div>
                     <div v-for="b in customers.rows" :key="b.reference">
                         <div class="mb-1 flex items-center justify-between gap-2">
                             <p class="text-sm font-semibold">{{ b.guest_name || '-' }} <span class="font-normal text-gray-500">· {{ b.reference }} · {{ b.guest_phone || '-' }} · {{ (b.passengers?.length || 1) }} passenger{{ (b.passengers?.length || 1) === 1 ? '' : 's' }}</span></p>
-                            <UButton v-if="canWrite" icon="i-bx-edit" label="Edit" size="xs" color="neutral" variant="ghost" @click="openPaxForm(b)" />
+                            <div class="flex shrink-0 items-center gap-1">
+                                <USelect
+                                    v-if="canWrite && moveOptions(b).length"
+                                    :items="moveOptions(b).map((m) => ({ label: `${m.trip.trip_no} · ${pickupTime(m.trip.pickup_at)} · ${vanDriversLabel(m.trip) || 'no driver'}${m.free === null ? '' : ` (${m.free} free)`}`, value: m.trip.id }))"
+                                    placeholder="Exchange driver…"
+                                    size="xs"
+                                    class="w-44"
+                                    @update:model-value="(v: unknown) => moveBooking(b, Number(v))"
+                                />
+                                <UButton v-if="canWrite" icon="i-bx-log-out" label="Take off" size="xs" color="neutral" variant="ghost" title="Back to waiting at the pickup point" @click="moveBooking(b, null)" />
+                                <UButton v-if="canWrite" icon="i-bx-edit" label="Edit" size="xs" color="neutral" variant="ghost" @click="openPaxForm(b)" />
+                            </div>
                         </div>
                         <table class="min-w-full text-sm">
                             <thead class="text-left text-[11px] uppercase tracking-wider text-gray-500">

@@ -36,6 +36,10 @@ export interface VanRow {
     price_sen: number
     /** Bookings through the public form (fleet.ttklia.com/book), one per booking: "Name (Genting card / IC no)". */
     customers?: string[]
+    /** Van seat bookings on the trip (Van > Bookings). */
+    bookings_count?: number
+    /** Passengers the cars take: 14 with a van, 5 per limo; null with no car yet. */
+    capacity?: number | null
 }
 
 /** Which way a car drives on a van trip: a van is always both; limos may split the way up and the way back. */
@@ -45,8 +49,10 @@ export const VAN_LEGS: { value: VanLeg; label: string; short: string }[] = [
     { value: 'outbound', label: 'To Genting', short: 'to GH' },
     { value: 'return', label: 'Return', short: 'return' },
 ]
-/** Passengers one limo takes when a trip goes by limo (no van free). */
-export const LIMO_PAX = 6
+/** Passengers one limo takes when a trip goes by limo (no van free; user, 9 Dec 2026: 5 per car). */
+export const LIMO_PAX = 5
+/** Passengers one van takes (user, 9 Dec 2026). */
+export const VAN_PAX = 14
 
 export interface VanDriver {
     assignment_id: number

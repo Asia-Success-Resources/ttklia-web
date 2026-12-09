@@ -484,6 +484,16 @@ function deletePicked() {
                         </button>
                     </div>
 
+                    <NuxtLink
+                        v-if="props.canAdd && canWrite"
+                        to="/limo/import"
+                        class="mr-2 flex h-8 items-center gap-1.5 rounded border border-(--gm-action) px-3 text-sm font-medium text-white transition hover:bg-(--gm-action)"
+                        title="Import the limo daily trip sheet (.xlsx)"
+                    >
+                        <UIcon name="i-bx-arrow-in-down-square-half" class="size-4" />
+                        Import
+                    </NuxtLink>
+
                     <div class="relative">
                         <UIcon name="i-bx-search" class="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-(--gm-board-placeholder)" />
                         <input

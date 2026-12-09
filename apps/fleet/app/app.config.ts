@@ -59,6 +59,12 @@ export default defineAppConfig({
                                 "to": "/limo/pending",
                                 "icon": "i-bx-hourglass",
                                 "permission": "fleet.limo_pending.read"
+                                },
+                                {
+                                "label": "Import sheet",
+                                "to": "/limo/import",
+                                "icon": "i-bx-arrow-in-down-square-half",
+                                "permission": "fleet.limo.write"
                                 }
                         ]
                 },
@@ -66,10 +72,22 @@ export default defineAppConfig({
                 "title": "Van",
                 "items": [
                         {
+                        "label": "Bookings",
+                        "to": "/van/bookings",
+                        "icon": "i-bx-receipt",
+                        "permission": "fleet.van_seats.read"
+                        },
+                        {
                         "label": "Trips",
                         "to": "/van/trips",
                         "icon": "i-bx-bus",
                         "permission": "fleet.van_trips.read"
+                        },
+                        {
+                        "label": "Import sheet",
+                        "to": "/van/import",
+                        "icon": "i-bx-arrow-in-down-square-half",
+                        "permission": "fleet.van_trips.write"
                         },
                         {
                         "label": "Routes",
@@ -82,12 +100,6 @@ export default defineAppConfig({
                         "to": "/van/rosters",
                         "icon": "i-bx-calendar-detail",
                         "permission": "fleet.van_rosters.read"
-                        },
-                        {
-                        "label": "Seats",
-                        "to": "/van/seats",
-                        "icon": "i-bx-chair",
-                        "permission": "fleet.van_seats.read"
                         },
                         {
                         "label": "Passengers",

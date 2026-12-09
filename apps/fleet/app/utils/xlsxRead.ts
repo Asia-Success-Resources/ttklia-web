@@ -4,7 +4,8 @@
 // Text keeps every character as typed (accents, Chinese, "=+60 …", "&"): it is read from the XML, not re-typed.
 
 export type XlsxReadValue = string | number | boolean | null
-export interface XlsxReadSheet { name: string; rows: XlsxReadValue[][] }
+// `fills`, when asked for: each cell's solid fill colour as #rrggbb (null: no fill, or a theme/indexed colour).
+export interface XlsxReadSheet { name: string; rows: XlsxReadValue[][]; fills?: (string | null)[][] }
 
 interface ZipEntry { name: string; method: number; size: number; offset: number }
 
@@ -71,11 +72,26 @@ function colIndex(ref: string): number {
     return n - 1
 }
 
+/** The solid fill colour of each cell style (cellXfs index), as #rrggbb; null when it has none or not as RGB. */
+function styleFills(stylesXml: string | null): (string | null)[] {
+    if (!stylesXml) return []
+    const doc = xml(stylesXml)
+    const fills = byName(byName(doc, 'fills')[0] ?? doc.documentElement, 'fill').map((fill) => {
+        const pattern = byName(fill, 'patternFill')[0]
+        if (!pattern || pattern.getAttribute('patternType') !== 'solid') return null
+        const rgb = byName(pattern, 'fgColor')[0]?.getAttribute('rgb')
+        return rgb && /^[0-9a-f]{8}$/i.test(rgb) ? `#${rgb.slice(2).toLowerCase()}` : null
+    })
+    const xfs = byName(doc, 'cellXfs')[0]
+    return xfs ? byName(xfs, 'xf').map((xf) => fills[Number(xf.getAttribute('fillId') ?? 0)] ?? null) : []
+}
+
 /**
  * The sheets of an .xlsx file whose name passes `want`, each as rows of the first `maxCols` columns (row i of the
- * result is sheet row i + 1). Sheets are read in workbook order.
+ * result is sheet row i + 1). Sheets are read in workbook order. With `withFills`, each sheet also has its cells' fill
+ * colours (the limo sheet keeps a booking's status as the row's colour).
  */
-export async function readXlsx(file: Blob, want: (name: string) => boolean, maxCols: number): Promise<XlsxReadSheet[]> {
+export async function readXlsx(file: Blob, want: (name: string) => boolean, maxCols: number, withFills = false): Promise<XlsxReadSheet[]> {
     const buf = await file.arrayBuffer()
     const zip = zipEntries(buf)
     const book = await zipText(buf, zip.get('xl/workbook.xml'))
@@ -84,6 +100,7 @@ export async function readXlsx(file: Blob, want: (name: string) => boolean, maxC
     const target = new Map(byName(rels, 'Relationship').map(r => [r.getAttribute('Id') ?? '', r.getAttribute('Target') ?? '']))
     const sharedXml = await zipText(buf, zip.get('xl/sharedStrings.xml'))
     const shared = sharedXml ? byName(xml(sharedXml), 'si').map(richText) : []
+    const xfFill = withFills ? styleFills(await zipText(buf, zip.get('xl/styles.xml'))) : []
 
     const sheets: XlsxReadSheet[] = []
     for (const sheet of byName(xml(book), 'sheet')) {
@@ -95,13 +112,16 @@ export async function readXlsx(file: Blob, want: (name: string) => boolean, maxC
         const text = await zipText(buf, zip.get(path))
         if (!text) continue
         const rows: XlsxReadValue[][] = []
+        const fills: (string | null)[][] = []
         for (const row of byName(xml(text), 'row')) {
             const r = Number(row.getAttribute('r')) - 1
             if (!(r >= 0)) continue
             const cells: XlsxReadValue[] = Array(maxCols).fill(null)
+            const colours: (string | null)[] = Array(maxCols).fill(null)
             for (const c of byName(row, 'c')) {
                 const col = colIndex(c.getAttribute('r') ?? '')
                 if (col < 0 || col >= maxCols) continue
+                if (withFills) colours[col] = xfFill[Number(c.getAttribute('s') ?? 0)] ?? null
                 const type = c.getAttribute('t')
                 const v = byName(c, 'v')[0]?.textContent ?? null
                 if (type === 's') cells[col] = v === null ? null : (shared[Number(v)] ?? null)
@@ -112,9 +132,11 @@ export async function readXlsx(file: Blob, want: (name: string) => boolean, maxC
                 else cells[col] = v === null || v === '' ? null : Number(v)
             }
             rows[r] = cells
+            fills[r] = colours
         }
         for (let i = 0; i < rows.length; i++) rows[i] ??= Array(maxCols).fill(null)
-        sheets.push({ name, rows })
+        if (withFills) for (let i = 0; i < rows.length; i++) fills[i] ??= Array(maxCols).fill(null)
+        sheets.push(withFills ? { name, rows, fills } : { name, rows })
     }
     return sheets
 }
