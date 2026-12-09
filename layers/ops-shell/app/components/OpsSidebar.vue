@@ -72,6 +72,10 @@ const linkClass = (item: OpsMenuItem) =>
     isActive(item)
         ? 'bg-(--ops-nav-active-bg) text-(--ops-nav-active-fg)'
         : 'text-(--ops-nav-fg) hover:bg-(--ops-nav-hover-bg) hover:text-(--ops-nav-hover-fg)'
+
+// Item counts are soft primary, as the section-header count; on the active link (solid primary) the soft badge
+// would vanish, so there it is white with primary text.
+const countClass = (item: OpsMenuItem) => (isActive(item) ? 'bg-white text-(--app-primary)' : '')
 </script>
 
 <template>
@@ -130,7 +134,7 @@ const linkClass = (item: OpsMenuItem) =>
                             >
                                 <UIcon :name="item.icon ?? 'i-bx-circle'" class="size-5 shrink-0" />
                                 <span v-if="!collapsed" class="flex-1 truncate text-left">{{ item.label }}</span>
-                                <UBadge v-if="!collapsed && itemCount(item) > 0" :label="String(itemCount(item))" size="sm" variant="soft" />
+                                <UBadge v-if="!collapsed && itemCount(item) > 0" :label="String(itemCount(item))" size="sm" variant="soft" :class="countClass(item)" />
                                 <UIcon
                                     v-if="!collapsed"
                                     name="i-bx-chevron-down"
@@ -171,7 +175,7 @@ const linkClass = (item: OpsMenuItem) =>
                                         @click="mobileOpen = false"
                                     >
                                         <span class="flex-1 truncate">{{ child.label }}</span>
-                                        <UBadge v-if="itemCount(child) > 0" :label="String(itemCount(child))" size="sm" variant="soft" />
+                                        <UBadge v-if="itemCount(child) > 0" :label="String(itemCount(child))" size="sm" variant="soft" :class="countClass(child)" />
                                     </NuxtLink>
                                 </li>
                             </ul>
@@ -187,7 +191,7 @@ const linkClass = (item: OpsMenuItem) =>
                         >
                             <UIcon :name="item.icon ?? 'i-bx-circle'" class="size-5 shrink-0" />
                             <span v-if="!collapsed" class="flex-1 truncate">{{ item.label }}</span>
-                            <UBadge v-if="!collapsed && itemCount(item) > 0" :label="String(itemCount(item))" size="sm" variant="soft" />
+                            <UBadge v-if="!collapsed && itemCount(item) > 0" :label="String(itemCount(item))" size="sm" variant="soft" :class="countClass(item)" />
                         </NuxtLink>
                     </li>
                 </ul>
