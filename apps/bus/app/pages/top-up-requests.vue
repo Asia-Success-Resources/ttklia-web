@@ -7,7 +7,7 @@ import type { TableColumn } from '@nuxt/ui'
 // GET /api/ops/w/{workspace}/top-up-requests, POST …/{id}/approve, POST …/{id}/reject (bus.top_up_requests.write).
 // As in v2 (user, 8 Dec 2026): operators send them from the operator portal with the bank slip; the list shows the slip,
 // who asked and who decided. Layout as v2's Top-up Requests page (user, 9 Dec 2026: "Same layout as v2. Reviewed by who
-// with the time and reason for rejection"): pending first, company and status pickers, "N pending" badge, Reviewed
+// with the time and reason for rejection"): pending first, company and status pickers, "N pending" count (now in the sidebar), Reviewed
 // cell (who, when, “reason”), and Approve / Reason + Reject buttons on pending rows.
 // CRUD (user, 9 Dec 2026: "Enable CRUD with approval and rejection"): staff add a request for a bus company (POST
 // …/top-up-requests, multipart with the optional slip), edit a pending one (POST …/{id}) and delete a pending or
@@ -48,17 +48,9 @@ const list = useApiList<Row>({ search, path: '/top-up-requests', workspaceScoped
 onMounted(() => list.load())
 watch([status, company], () => list.load())
 
-// Pending count for the header badge, as v2's "N pending".
-const pendingCount = ref(0)
-async function loadPending() {
-    try {
-        pendingCount.value = (await api.get<{ meta?: { total?: number } }>(path('/top-up-requests'), { status: 'pending', limit: 1 })).meta?.total ?? 0
-    } catch {
-        pendingCount.value = 0
-    }
-}
-const reload = async () => { await Promise.all([list.load(list.pagination.value?.current_page ?? 1), loadPending()]) }
-onMounted(loadPending)
+// Pending count: shown beside "Top-up Requests" in the sidebar (user, 9 Dec 2026), refreshed after each change.
+const pendingCount = useTopUpPendingCount()
+const reload = async () => { await Promise.all([list.load(list.pagination.value?.current_page ?? 1), pendingCount.refresh()]) }
 
 // OpsModal emits confirm before it closes, so the row is taken first.
 async function approve() {
@@ -231,7 +223,6 @@ const columns = computed<TableColumn<Row>[]>(() => [
         @page="list.load"
     >
         <template #actions>
-            <UBadge v-if="pendingCount > 0" color="warning" variant="soft" class="rounded-full">{{ pendingCount }} pending</UBadge>
             <USelectMenu v-model="company" :items="companyItems" value-key="value" placeholder="All Companies" class="w-48" />
             <USelect
                 v-model="status"
