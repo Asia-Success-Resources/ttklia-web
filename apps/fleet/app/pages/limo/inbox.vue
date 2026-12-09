@@ -118,6 +118,6 @@ const columns: TableColumn<Row>[] = [
             <p class="mb-1 font-medium text-gray-500">{{ message.sender_name }} · {{ formatDateTime(message.received_at) }}</p>
             <pre class="max-h-40 overflow-y-auto whitespace-pre-wrap font-sans">{{ message.body }}</pre>
         </div>
-        <FleetBookingFields :data="form.data" :field-error="fieldError" :options="options.items" />
+        <FleetBookingFields :data="form.data" :field-error="fieldError" :options="options.items" hide-client />
     </OpsFormModal>
 </template>

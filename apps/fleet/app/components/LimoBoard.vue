@@ -212,10 +212,6 @@ const { form: addForm, fieldError: addError, show: showAdd, submit: submitAdd } 
 const addTripDate = ref('')
 const addZoneItems = computed(() => [{ label: '—', value: undefined }, ...zones.rows.value.map((z) => ({ label: z.name, value: z.id }))])
 const clients = useApiAll<{ id: number; name: string }>({ path: '/clients', workspaceScoped: true })
-function gentingId(): number | undefined {
-    const rows = clients.rows.value
-    return (rows.find((c) => c.name.trim().toLowerCase() === 'genting') ?? rows.find((c) => /genting/i.test(c.name)))?.id
-}
 async function addTrip(date: string) {
     addTripDate.value = date
     if (!clients.rows.value.length) clients.load().catch(() => {})
@@ -231,7 +227,7 @@ async function saveTrip() {
         await api.post('/fleet/bookings', {
             service: 'limo',
             status: 'confirmed',
-            client_organisation_id: gentingId() ?? null,
+            client_organisation_id: gentingClientId(clients.rows.value) ?? null,
             client_reference: s(d.client_reference),
             pickup_at: `${addTripDate.value} 09:00`,
             from_zone_id: d.from_zone_id ?? null, from_text: zoneName(d.from_zone_id),

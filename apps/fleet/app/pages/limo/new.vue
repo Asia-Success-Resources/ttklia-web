@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // New limo booking (the limo sheet's new row, doc 19): the booking form, saved with POST /fleet/bookings, then the
-// booking opens to assign its car and driver. Bookings from WhatsApp are made from the Inbox instead.
+// booking opens to assign its car and driver. Bookings from WhatsApp are made from the Inbox instead. No client
+// picker: the booking goes to Genting (user, 9 Dec 2026); the booking page's Edit can change it.
 // Permission: fleet.limo.write (doc 27).
 useHead({ title: 'New limo booking' })
 
@@ -18,6 +19,8 @@ show()
 async function save() {
     let uuid = ''
     const saved = await submit(async (d) => {
+        if (!options.clients.rows.value.length) await options.clients.load().catch(() => {})
+        d.client_organisation_id = gentingClientId(options.clients.rows.value)
         uuid = (await api.post<{ data: { uuid: string; reference: string } }>('/fleet/bookings', draftToBody(d))).data.uuid
     })
     if (saved && uuid) {
@@ -36,7 +39,7 @@ async function save() {
                 <p class="text-sm text-gray-500">Times are Malaysia time. Assign the car and driver after saving.</p>
             </div>
             <div class="grid grid-cols-1 gap-4 p-6 text-sm sm:grid-cols-2">
-                <FleetBookingFields :data="form.data" :field-error="fieldError" :options="options.items" />
+                <FleetBookingFields :data="form.data" :field-error="fieldError" :options="options.items" hide-client />
             </div>
             <UAlert v-if="form.error" class="mx-6 mb-4" color="error" variant="soft" :title="form.error" />
             <div class="flex gap-3 border-t border-(--ops-border) px-6 py-4">

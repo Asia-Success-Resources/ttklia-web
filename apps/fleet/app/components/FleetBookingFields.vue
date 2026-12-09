@@ -32,12 +32,15 @@ const props = defineProps<{
     data: BookingDraft
     fieldError: (key: string) => string | null | undefined
     options: ReturnType<typeof useFleetOptions>['items']
+    // Add forms set the client themselves (Genting, or the message's WhatsApp group) and leave the picker out
+    // (user, 9 Dec 2026); the booking page's Edit keeps it.
+    hideClient?: boolean
 }>()
 const d = props.data
 </script>
 
 <template>
-    <OpsFormField label="Client" :error="props.fieldError('client_organisation_id')">
+    <OpsFormField v-if="!props.hideClient" label="Client" :error="props.fieldError('client_organisation_id')">
         <USelectMenu v-model="d.client_organisation_id" :items="[{ label: 'No client (walk-in)', value: undefined }, ...props.options.clients.value]" value-key="value" class="w-full" />
     </OpsFormField>
     <OpsFormField label="RSVN (client reservation no.)" required :error="props.fieldError('client_reference')"><UInput v-model="d.client_reference" class="w-full" /></OpsFormField>

@@ -41,3 +41,8 @@ export function draftToBody(d: BookingDraft): Record<string, unknown> {
         toll_sen: toSen(d.toll_rm) ?? 0, discount_sen: toSen(d.discount_rm) ?? 0, sst_sen: toSen(d.sst_rm) ?? 0,
     }
 }
+
+// The limo client new bookings go to: the client named "Genting", else the first with Genting in its name.
+export function gentingClientId(rows: { id: number; name: string }[]): number | undefined {
+    return (rows.find((c) => c.name.trim().toLowerCase() === 'genting') ?? rows.find((c) => /genting/i.test(c.name)))?.id
+}
