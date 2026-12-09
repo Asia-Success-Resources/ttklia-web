@@ -90,6 +90,12 @@ export default defineAppConfig({
                         "permission": "fleet.van_seats.read"
                         },
                         {
+                        "label": "Passengers",
+                        "to": "/van/passengers",
+                        "icon": "i-bx-id-card",
+                        "permission": "fleet.passengers.read"
+                        },
+                        {
                         "label": "Fuel",
                         "to": "/van/fuel",
                         "icon": "i-bx-petrol-pump",

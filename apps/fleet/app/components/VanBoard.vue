@@ -318,6 +318,8 @@ async function loadCustomers() {
 // number and 1 to 10 passengers (name on the IC, Genting card or IC number). POST /fleet/van-trips/{id}/bookings,
 // PUT /fleet/bookings/{uuid}/passengers; the trip's pax follows. Permission: fleet.van_trips.write
 type PaxEntry = { name: string; id_no: string }
+// A saved Genting card fills the passenger's name (fleet passengers).
+const paxLookup = usePassengerLookup()
 const paxForm = reactive({ open: false, saving: false, uuid: null as string | null, reference: '', phone: '', passengers: [] as PaxEntry[], errors: {} as Record<string, string[]>, error: '' })
 const paxErr = (key: string) => paxForm.errors[key]?.[0]
 function openPaxForm(b?: CustomerBooking) {
@@ -778,8 +780,8 @@ function deletePicked() {
                         <UInput v-model="addForm.data.phone" type="tel" inputmode="tel" placeholder="012-345 6789" class="w-full" />
                     </OpsFormField>
                     <div v-for="(p, i) in addForm.data.passengers" :key="i" class="grid grid-cols-1 gap-3 rounded-lg border border-(--ops-border) p-3 sm:grid-cols-[1fr_1fr_auto]">
-                        <OpsFormField :label="`Passenger ${i + 1} name (as on IC)`" required :error="addError(`passengers.${i}.name`)"><UInput v-model="p.name" class="w-full" /></OpsFormField>
-                        <OpsFormField label="Genting Card No / IC No" required :error="addError(`passengers.${i}.id_no`)"><UInput v-model="p.id_no" class="w-full" /></OpsFormField>
+                        <OpsFormField label="Genting Card No / IC No" required :error="addError(`passengers.${i}.id_no`)"><UInput v-model="p.id_no" class="w-full" @blur="paxLookup.fill(p)" /></OpsFormField>
+                        <OpsFormField :label="`Passenger ${i + 1} name (as on IC)`" :required="!paxLookup.known(p)" :error="addError(`passengers.${i}.name`)"><UInput v-model="p.name" class="w-full" /></OpsFormField>
                         <div class="flex items-end"><UButton icon="i-bx-trash" color="error" variant="ghost" :aria-label="`Remove passenger ${i + 1}`" @click="removeTripPax(i)" /></div>
                     </div>
                 </template>
@@ -806,11 +808,11 @@ function deletePicked() {
                             <h3 class="text-sm font-semibold">Passenger {{ i + 1 }}</h3>
                             <UButton v-if="paxForm.passengers.length > 1" icon="i-bx-trash" color="error" variant="ghost" size="xs" label="Remove" @click="removePax(i)" />
                         </div>
-                        <UFormField label="Name" description="The name on the IC" required :error="paxErr(`passengers.${i}.name`)">
-                            <UInput v-model="p.name" class="w-full" />
+                        <UFormField label="Genting Card No / IC No" description="A saved card fills the name" required :error="paxErr(`passengers.${i}.id_no`)">
+                            <UInput v-model="p.id_no" class="w-full" @blur="paxLookup.fill(p)" />
                         </UFormField>
-                        <UFormField label="Genting Card No / IC No" required :error="paxErr(`passengers.${i}.id_no`)">
-                            <UInput v-model="p.id_no" class="w-full" />
+                        <UFormField label="Name" description="The name on the IC" :required="!paxLookup.known(p)" :error="paxErr(`passengers.${i}.name`)">
+                            <UInput v-model="p.name" class="w-full" />
                         </UFormField>
                     </div>
                     <UButton v-if="paxForm.passengers.length < 10" icon="i-bx-user-plus" label="Add passenger" variant="outline" block @click="addPax" />

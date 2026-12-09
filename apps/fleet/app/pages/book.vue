@@ -42,8 +42,22 @@ const booked = ref<Booked | null>(null)
 interface Passenger {
     name: string
     id_no: string
+    /** The masked name on file for this Genting card (it booked before): the name may then be left empty. */
+    known?: string | null
 }
 const blank = (): Passenger => ({ name: '', id_no: '' })
+/** Has this Genting card booked before? (GET /fleet/online-booking/passenger, user 9 Dec 2026.) */
+async function checkCard(p: Passenger) {
+    const card = p.id_no.trim()
+    p.known = null
+    if (!card) return
+    try {
+        const res = (await api.get<{ data: { known: boolean; name: string | null } }>('/fleet/online-booking/passenger', { id_no: card })).data
+        if (p.id_no.trim() === card) p.known = res.known ? res.name : null
+    } catch {
+        // No hint: the passenger types the name as before.
+    }
+}
 // One contact number per booking; one number may make several bookings.
 const form = reactive({ date: '', phone: '', pickup_point_id: undefined as number | undefined, passengers: [blank()] as Passenger[] })
 const addPassenger = () => form.passengers.length < 10 && form.passengers.push(blank())
@@ -167,11 +181,16 @@ function fmtDate(d: string): string {
                         </h3>
                         <UButton v-if="form.passengers.length > 1" icon="i-bx-trash" color="error" variant="ghost" size="sm" label="Remove 删除" @click="removePassenger(i)" />
                     </div>
-                    <UFormField label="姓名 Name" description="填写身份证上的名字 / Fill the name on IC" required :error="perr(i, 'name')">
-                        <UInput v-model="p.name" :autocomplete="i === 0 ? 'name' : 'off'" class="w-full" size="lg" />
-                    </UFormField>
                     <UFormField label="云顶卡号码 Genting Card No / 身份证号码 IC No" required :error="perr(i, 'id_no')">
-                        <UInput v-model="p.id_no" class="w-full" size="lg" />
+                        <UInput v-model="p.id_no" class="w-full" size="lg" @blur="checkCard(p)" />
+                    </UFormField>
+                    <UFormField
+                        label="姓名 Name"
+                        :description="p.known ? `已记录 On file: ${p.known} · 可留空 You may leave the name empty` : '填写身份证上的名字 / Fill the name on IC'"
+                        :required="!p.known"
+                        :error="perr(i, 'name')"
+                    >
+                        <UInput v-model="p.name" :autocomplete="i === 0 ? 'name' : 'off'" class="w-full" size="lg" />
                     </UFormField>
                 </div>
 
