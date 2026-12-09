@@ -66,7 +66,7 @@ async function approve() {
     if (!row) return
     try {
         await api.post(path(`/top-up-requests/${row.id}/approve`), { note: note.value.trim() || null }, `topup-approve-${row.id}`)
-        toast.add({ title: `RM${formatSen(row.amount_sen)} added to ${row.organisation_name ?? 'the operator'}'s credit`, color: 'success' })
+        toast.add({ title: `${formatSen(row.amount_sen)} added to ${row.organisation_name ?? 'the operator'}'s credit`, color: 'success' })
         await reload()
     } catch (e) {
         toast.add({ title: toProblem(e)?.detail ?? 'Unable to approve', color: 'error' })
@@ -135,7 +135,7 @@ async function save() {
 const del = useDeleteAction()
 const askDelete = (row: Row) => del.ask({
     title: 'Delete Top-up Request',
-    message: `RM${formatSen(row.amount_sen)} for ${row.organisation_name ?? 'the operator'}${row.bank_reference ? ` (${row.bank_reference})` : ''}. Nothing was credited for it. This cannot be undone.`,
+    message: `${formatSen(row.amount_sen)} for ${row.organisation_name ?? 'the operator'}${row.bank_reference ? ` (${row.bank_reference})` : ''}. Nothing was credited for it. This cannot be undone.`,
     done: 'Top-up request deleted',
     run: async () => { await api.del(path(`/top-up-requests/${row.id}`)); await reload() },
 })
@@ -151,7 +151,6 @@ const muted = (text = '—') => h('span', { class: 'text-gray-400' }, text)
 // v2's columns: # · Submitted · Company · Requested By · Amount · Reference · Slip · Status · Reviewed (who, when,
 // “reason”) · Action (Approve, or the reason and Reject, on pending rows). Edit and delete sit under them (v3 CRUD).
 const columns = computed<TableColumn<Row>[]>(() => [
-    { accessorKey: 'id', header: '#', cell: ({ row }) => h('span', { class: 'text-gray-500' }, String(row.original.id)) },
     { accessorKey: 'created_at', header: 'Submitted', cell: ({ row }) => h('span', { class: 'whitespace-nowrap' }, formatDateTime(row.original.created_at)) },
     {
         accessorKey: 'organisation_name',
@@ -164,7 +163,7 @@ const columns = computed<TableColumn<Row>[]>(() => [
     {
         accessorKey: 'amount_sen',
         header: () => h('div', { class: 'text-right' }, 'Amount'),
-        cell: ({ row }) => h('div', { class: 'text-right font-semibold whitespace-nowrap' }, `RM ${formatSen(row.original.amount_sen)}`),
+        cell: ({ row }) => h('div', { class: 'text-right font-semibold whitespace-nowrap' }, `${formatSen(row.original.amount_sen)}`),
     },
     { accessorKey: 'bank_reference', header: 'Reference', cell: ({ row }) => h('span', { class: 'max-w-56 break-words' }, row.original.bank_reference || '—') },
     {
@@ -217,11 +216,12 @@ const columns = computed<TableColumn<Row>[]>(() => [
 </script>
 
 <template>
+    <!-- v2: a plain line under the title, not a coloured box -->
+    <p class="mb-4 text-sm text-gray-500 dark:text-gray-400">Review operator top-up requests. Approving credits the company balance and writes a credit log.</p>
     <OpsListPage
         v-model:search="search"
         title="Top-up Requests"
         subject="top-up requests"
-        note="Review operator top-up requests. Approving credits the company balance and writes a credit log."
         :rows="list.rows.value"
         :columns="columns"
         :loading="list.pending.value"
@@ -243,7 +243,7 @@ const columns = computed<TableColumn<Row>[]>(() => [
     </OpsListPage>
     <OpsModal :open="!!confirmRow" title="Approve Top-up Request" confirm-label="Approve" @update:open="(v: boolean) => { if (!v) confirmRow = null }" @confirm="approve">
         <p v-if="confirmRow">
-            Add <strong>RM{{ formatSen(confirmRow.amount_sen) }}</strong> to {{ confirmRow.organisation_name ?? 'the operator' }}'s credit?
+            Add <strong>{{ formatSen(confirmRow.amount_sen) }}</strong> to {{ confirmRow.organisation_name ?? 'the operator' }}'s credit?
             <span v-if="confirmRow.bank_reference">Bank reference {{ confirmRow.bank_reference }}.</span>
         </p>
         <p v-if="confirmRow && !confirmRow.receipt_url" class="mt-2 text-sm text-warning">
@@ -256,7 +256,7 @@ const columns = computed<TableColumn<Row>[]>(() => [
     </OpsModal>
     <OpsModal :open="!!rejectRow" title="Reject Top-up Request" confirm-label="Reject" @update:open="(v: boolean) => { if (!v) rejectRow = null }" @confirm="reject">
         <p v-if="rejectRow">
-            Reject <strong>RM{{ formatSen(rejectRow.amount_sen) }}</strong> for {{ rejectRow.organisation_name ?? 'the operator' }}?
+            Reject <strong>{{ formatSen(rejectRow.amount_sen) }}</strong> for {{ rejectRow.organisation_name ?? 'the operator' }}?
         </p>
         <p v-if="rejectRow" class="mt-2 text-sm italic text-gray-500">“{{ (reasons[rejectRow.id] ?? '').trim() }}”</p>
     </OpsModal>
