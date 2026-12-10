@@ -4,7 +4,7 @@
 // `max` is how many seats may be picked (tickets in a booking, 1 in a collection).
 // Seats keep v3's own look, bordered squares (user, 10 Dec 2026: "The seat style keeps the original v3"). A collection's
 // seats also carry `booked` (a ticket of ours) and `operator` (sold / free on the operator's system, null when it
-// was not asked or would not answer): shown in a legend and on hover.
+// was not asked or would not answer): shown on hover (no legend: user, 10 Dec 2026).
 export interface SaleSeat {
     uuid: string; seat_no: string; deck: 'lower' | 'upper'; row: number; column: number; available: boolean
     booked?: boolean; operator?: 'sold' | 'free' | null
@@ -45,7 +45,6 @@ function seatClass(seat: SaleSeat) {
 
 /** Collection details: whether the seat is booked here, and what the operator's system says. */
 const detailed = computed(() => props.seats.some((s) => s.booked !== undefined))
-const operatorAnswered = computed(() => props.seats.some((s) => s.operator))
 function seatTitle(seat: SaleSeat) {
     if (!detailed.value) return `Seat ${seat.seat_no}${seat.available ? '' : ' (taken)'}`
     const parts = [`Seat ${seat.seat_no}`]
@@ -98,12 +97,6 @@ function toggle(seat: SaleSeat) {
                         </div>
                     </div>
                 </div>
-            </div>
-            <div v-if="detailed && props.seats.length" class="mt-3 flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
-                <span><span class="me-1 inline-block size-2.5 rounded-sm border-2 border-success" />Can collect<template v-if="operatorAnswered"> (sold on the operator's system)</template></span>
-                <span><span class="me-1 inline-block size-2.5 rounded-sm border-2 border-(--ops-border)" />Booked here<template v-if="operatorAnswered"> or not sold on the operator's system</template></span>
-                <span><span class="me-1 inline-block size-2 rounded-full bg-warning" />Ticket here</span>
-                <span v-if="!operatorAnswered">The operator's system did not answer: every seat not booked here can be picked.</span>
             </div>
             <p v-if="props.seats.length === 0" class="text-sm text-gray-500">No seat map for this trip yet.</p>
         </template>
