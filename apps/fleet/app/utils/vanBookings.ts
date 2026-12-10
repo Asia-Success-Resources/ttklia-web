@@ -41,10 +41,13 @@ export const CLOSED_BOOKING = ['cancelled', 'cannot_provide']
 /** Waiting for a trip: not on one and not cancelled. */
 export const isWaiting = (b: VanBookingRow) => !b.van_trip_id && !CLOSED_BOOKING.includes(b.status)
 
-/** The booking board's status chip: Cancelled, Waiting (no trip yet), else the trip's status. */
+/**
+ * The booking board's status chip: Cancelled, Waiting (no trip yet, or on a `planned` trip with no driver yet: user,
+ * 10 Dec 2026), else the trip's status. The trip itself keeps its Planned status.
+ */
 export function bookingStatus(b: VanBookingRow): { label: string; color: string } {
     if (CLOSED_BOOKING.includes(b.status)) return { label: 'Cancelled', color: '#e2445c' }
-    if (!b.van_trip_id) return { label: 'Waiting for trip', color: '#797e93' }
+    if (!b.van_trip_id || b.trip_status === 'planned') return { label: 'Waiting for trip', color: '#797e93' }
     const s = vanStatus(b.trip_status)
     return { label: s?.label ?? 'On trip', color: s?.color ?? '#66ccff' }
 }
