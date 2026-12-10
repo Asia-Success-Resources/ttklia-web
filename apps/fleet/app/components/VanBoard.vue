@@ -17,6 +17,8 @@ import type { VanBookingRow } from '~/utils/vanBookings'
 // bookings still waiting there; "Make trip" (VanAssignModal, POST /fleet/van-trips/plan) puts waiting bookings on a new
 // trip with one van (14 pax) or limos (5 each). In a trip's passenger popup a booking can move to a later trip at the
 // same point (exchange driver) or go back to waiting, and the trip's namelist prints (pages/van/namelist.vue).
+// Since 10 Dec 2026 (user) this board shows only what has no driver yet: waiting bookings and trips without a driver.
+// Once a trip has its driver it leaves this board; its bookings show it on Van > Bookings.
 
 const props = withDefaults(
     defineProps<{
@@ -98,6 +100,8 @@ const rowsByDate = computed(() => {
     const byDate: Record<string, VanRow[]> = {}
     for (const row of list.rows.value) {
         if (props.statuses && !props.statuses.includes(row.status)) continue
+        // Trips shows only what has no driver yet; a trip with a driver is on Van > Bookings (user, 10 Dec 2026).
+        if (row.drivers?.length || row.driver_id) continue
         ;(byDate[row.service_date] ||= []).push(row)
     }
     for (const rows of Object.values(byDate)) rows.sort((a, b) => a.pickup_at.localeCompare(b.pickup_at))

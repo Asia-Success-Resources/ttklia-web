@@ -53,23 +53,27 @@ export function bookingStatus(b: VanBookingRow): { label: string; color: string 
 export const pointKey = (routeId: number | null | undefined, name: string | null | undefined) => (routeId ? `r${routeId}` : `t${name ?? ''}`)
 
 export type VanBookingColumnKey =
-    | 'status' | 'customer' | 'pax' | 'phone' | 'pickupPoint' | 'pickupTime' | 'returnTime' | 'tripNo'
-    | 'driverName' | 'driverPhone' | 'vehicleNumber' | 'remarks'
+    | 'status' | 'customer' | 'pickupPoint' | 'tripNo' | 'driverPhone' | 'driverName' | 'vehicleNumber'
+    | 'pickupTime' | 'returnTime' | 'route' | 'remarks' | 'pax'
 
-/** The bookings board's columns: the booking, then the trip's driver section, filled once it is on a trip. */
-export const VAN_BOOKING_COLUMNS: { key: VanBookingColumnKey; label: string; width: number; group?: string }[] = [
-    { key: 'status', label: 'Status', width: 180 },
+/**
+ * The bookings board's columns: the van trips board's (utils/vanBoard.ts VAN_COLUMNS) in its order and widths, as the
+ * board looked before bookings came first (user, 10 Dec 2026), with the Trip ID by the driver section, which fills
+ * once the booking is on a trip.
+ */
+export const VAN_BOOKING_COLUMNS: { key: VanBookingColumnKey; label: string; width: number; group?: string; type?: 'status' | 'time' }[] = [
+    { key: 'status', label: 'Status', width: 220, type: 'status' },
     { key: 'customer', label: 'Customer', width: 220 },
-    { key: 'pax', label: 'Pax', width: 70 },
-    { key: 'phone', label: 'Contact No', width: 140 },
-    { key: 'pickupPoint', label: 'Pick Up Point', width: 220 },
-    { key: 'pickupTime', label: 'Pick Up', width: 100, group: 'Time' },
-    { key: 'returnTime', label: 'Return', width: 100, group: 'Time' },
-    { key: 'tripNo', label: 'Trip ID', width: 140, group: 'Trip' },
-    { key: 'driverName', label: 'Driver Name', width: 200, group: 'Trip' },
-    { key: 'driverPhone', label: 'Driver Phone', width: 150, group: 'Trip' },
-    { key: 'vehicleNumber', label: 'Vehicle Number', width: 150, group: 'Trip' },
-    { key: 'remarks', label: 'Remarks', width: 260 },
+    { key: 'pickupPoint', label: 'Pick Up Point', width: 240 },
+    { key: 'tripNo', label: 'Trip ID', width: 140 },
+    { key: 'driverPhone', label: 'Driver Phone', width: 160 },
+    { key: 'driverName', label: 'Driver Name', width: 200 },
+    { key: 'vehicleNumber', label: 'Vehicle Number', width: 160 },
+    { key: 'pickupTime', label: 'Pick Up', width: 140, group: 'Time', type: 'time' },
+    { key: 'returnTime', label: 'Return', width: 140, group: 'Time', type: 'time' },
+    { key: 'route', label: 'Route', width: 160 },
+    { key: 'remarks', label: 'Remarks', width: 240 },
+    { key: 'pax', label: 'Pax', width: 90 },
 ]
 
 export function bookingCellValue(b: VanBookingRow, key: VanBookingColumnKey): string {
@@ -77,7 +81,6 @@ export function bookingCellValue(b: VanBookingRow, key: VanBookingColumnKey): st
         case 'status': return bookingStatus(b).label
         case 'customer': return b.passengers.length ? b.passengers.map((p) => p.name).join(', ') : (b.guest_name ?? '')
         case 'pax': return String(b.pax_count)
-        case 'phone': return b.guest_phone ?? ''
         case 'pickupPoint': return b.pickup_point_name ?? ''
         // On a trip, the trip's times.
         case 'pickupTime': return pickupTime(b.trip_pickup_at ?? b.pickup_at)
@@ -86,6 +89,7 @@ export function bookingCellValue(b: VanBookingRow, key: VanBookingColumnKey): st
         case 'driverName': return b.drivers.map((d) => d.name ?? '?').join(', ')
         case 'driverPhone': return b.driver_phone ?? ''
         case 'vehicleNumber': return b.vehicle_plate ?? ''
+        case 'route': return b.route_name ?? ''
         case 'remarks': return b.remarks ?? ''
         default: return ''
     }

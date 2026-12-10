@@ -2,8 +2,8 @@
 import type { VanBookingColumnKey, VanBookingRow } from '~/utils/vanBookings'
 import type { VanRow } from '~/utils/vanBoard'
 
-// The van bookings board (fleet /van/bookings; user, 9 Dec 2026), in the van and limo boards' design: one row per
-// booking, grouped by date and then by pickup point. A booking has its booking ID from the start; it waits at its
+// The van bookings board (fleet /van/bookings; user, 9 Dec 2026): the van trips board as it was (user, 10 Dec 2026:
+// "bookings stay as the original trip style"), one row per booking in its columns, one table per date. A booking has its booking ID from the start; it waits at its
 // pickup point until it is put on a trip with a driver (VanAssignModal, or Van > Trips), and from then on its Trip
 // columns show the trip's ID, driver, phone and car. A booking on a trip may move to a later trip at the same point
 // (another driver) or go back to waiting. The receipt is the GGM "Van Namelist" sheet (pages/van/namelist.vue).
@@ -82,31 +82,33 @@ function matches(b: VanBookingRow): boolean {
         .some((v) => v?.toLowerCase().includes(q))
 }
 
-/** Dates of the month (newest first), each with its pickup points (by name), each with its bookings by time. */
+/** Dates of the month (newest first), each with its bookings by pickup time. */
 const groups = computed(() => {
     const byDate: Record<string, VanBookingRow[]> = {}
     for (const b of list.rows.value) (byDate[b.service_date] ||= []).push(b)
     const dates = [...new Set([...Object.keys(byDate), ...addedDates.value])].filter((d) => d.startsWith(activeMonth.value)).sort()
     return dates.map((date, i) => {
         const all = byDate[date] ?? []
-        const points = new Map<string, { key: string; name: string; routeId: number | null; items: VanBookingRow[] }>()
-        for (const b of all.filter(matches)) {
-            const key = pointKey(b.van_route_id, b.pickup_point_name)
-            if (!points.has(key)) points.set(key, { key, name: b.pickup_point_name ?? '-', routeId: b.van_route_id, items: [] })
-            points.get(key)!.items.push(b)
-        }
-        for (const p of points.values()) p.items.sort((a, b) => a.pickup_at.localeCompare(b.pickup_at) || a.reference.localeCompare(b.reference))
-        return {
-            date,
-            title: groupTitle(date),
-            color: GROUP_COLOURS[i % GROUP_COLOURS.length]!,
-            all,
-            points: [...points.values()].sort((a, b) => a.name.localeCompare(b.name)),
-        }
+        const items = all.filter(matches).sort((a, b) => a.pickup_at.localeCompare(b.pickup_at) || a.reference.localeCompare(b.reference))
+        return { date, title: groupTitle(date), color: GROUP_COLOURS[i % GROUP_COLOURS.length]!, all, items }
     }).reverse()
 })
 const livePax = (items: VanBookingRow[]) => items.filter((b) => !CLOSED_BOOKING.includes(b.status)).reduce((n, b) => n + b.pax_count, 0)
 const waitingOf = (items: VanBookingRow[]) => items.filter(isWaiting)
+/** The summary row, as the trips board: the time range, the status mix and the pax. */
+function timeRange(items: VanBookingRow[], key: 'pickupTime' | 'returnTime'): string {
+    const times = items.filter((b) => !CLOSED_BOOKING.includes(b.status)).map((b) => bookingCellValue(b, key)).filter(Boolean).sort()
+    if (!times.length) return ''
+    return times[0] === times.at(-1) ? times[0]! : `${times[0]} - ${times.at(-1)}`
+}
+function statusBreakdown(items: VanBookingRow[]) {
+    const counts = new Map<string, number>()
+    for (const b of items) {
+        const c = bookingStatus(b).color
+        counts.set(c, (counts.get(c) ?? 0) + 1)
+    }
+    return [...counts].map(([color, n]) => ({ color, percent: (n / items.length) * 100 }))
+}
 
 // ---------------------------------------------------------------- add a booking (staff), with the public form's fields
 const paxLookup = usePassengerLookup()
@@ -337,28 +339,13 @@ const tripCols = VAN_BOOKING_COLUMNS
                                         <input type="checkbox" class="size-4 accent-(--gm-focus)" aria-label="Select all" :checked="group.all.length > 0 && group.all.every((b) => picked.has(b.uuid))" @change="toggleGroup(group.all)">
                                     </div>
                                     <div :style="{ width: `${REF_WIDTH}px`, left: `${CHECKBOX_WIDTH}px` }" class="sticky z-30 flex shrink-0 items-center justify-center border-l border-(--gm-board-border-strong) bg-(--gm-board-header) font-medium">Booking ID</div>
-                                    <div v-for="col in tripCols" :key="col.key" :style="{ width: `${col.width}px` }" class="flex shrink-0 flex-col items-center justify-center border-l border-(--gm-board-border-strong) leading-tight" :class="{ 'bg-white/[0.03]': col.group === 'Trip' }">
+                                    <div v-for="col in tripCols" :key="col.key" :style="{ width: `${col.width}px` }" class="flex shrink-0 flex-col items-center justify-center border-l border-(--gm-board-border-strong) leading-tight">
                                         <span v-if="col.group" class="text-[10px] uppercase tracking-wide text-(--gm-board-placeholder)">{{ col.group }}</span>
                                         <span class="font-medium">{{ col.label }}</span>
                                     </div>
                                 </div>
 
-                                <template v-for="point in group.points" :key="point.key">
-                                    <!-- Pickup point band -->
-                                    <div class="flex items-stretch border-b border-(--gm-board-border) bg-(--gm-board-header)/60" style="height: 34px">
-                                        <div class="sticky left-0 z-30 flex items-center gap-2 bg-zinc-800 pl-3 pr-4 text-[13px]" :style="{ width: `${CHECKBOX_WIDTH + REF_WIDTH + 400}px` }">
-                                            <UIcon name="i-bx-map-pin" class="size-4" :style="{ color: group.color }" />
-                                            <span class="truncate font-semibold text-white">{{ point.name }}</span>
-                                            <span class="shrink-0 text-xs text-(--gm-board-placeholder)">{{ point.items.length }} · {{ livePax(point.items) }} pax<template v-if="waitingOf(point.items).length"> · {{ waitingOf(point.items).length }} waiting</template></span>
-                                            <button v-if="canPlan && waitingOf(point.items).length && point.routeId" type="button" class="ml-1 shrink-0 rounded bg-(--gm-action) px-2 py-0.5 text-xs font-medium text-white hover:bg-(--gm-action-hover)" @click="openAssign(group.date, point.routeId, waitingOf(point.items).map((b) => b.uuid))">
-                                                Make trip
-                                            </button>
-                                            <button v-if="canWrite" type="button" class="shrink-0 text-xs text-(--gm-board-placeholder) hover:text-white" @click="addBooking(group.date, point.routeId)">+ Booking</button>
-                                        </div>
-                                        <div class="flex-1 bg-zinc-800" />
-                                    </div>
-
-                                    <div v-for="b in point.items" :key="b.uuid" class="group/row flex items-stretch border-b border-(--gm-board-border) bg-(--gm-board-row) hover:bg-(--gm-board-row-hover)" :class="{ 'opacity-55': CLOSED_BOOKING.includes(b.status) }" style="height: 38px">
+                                    <div v-for="b in group.items" :key="b.uuid" class="group/row flex items-stretch border-b border-(--gm-board-border) bg-(--gm-board-row) hover:bg-(--gm-board-row-hover)" :class="{ 'opacity-55': CLOSED_BOOKING.includes(b.status) }" style="height: 38px">
                                         <div :style="{ width: `${CHECKBOX_WIDTH}px` }" class="sticky left-0 z-30 flex shrink-0 items-center justify-center bg-(--gm-board-row) group-hover/row:bg-(--gm-board-row-hover)">
                                             <div class="absolute bottom-0 left-0 top-0 w-1.5" :style="{ backgroundColor: group.color }" />
                                             <input type="checkbox" class="size-4 accent-(--gm-focus) opacity-70 group-hover/row:opacity-100" :aria-label="`Select ${b.reference}`" :checked="picked.has(b.uuid)" @change="togglePick(b)">
@@ -390,7 +377,7 @@ const tripCols = VAN_BOOKING_COLUMNS
                                                 >
                                                 <span v-else class="text-[13px]" :title="b.van_trip_id ? 'The trip\'s time' : undefined">{{ bookingCellValue(b, col.key) || '-' }}</span>
                                             </div>
-                                            <div v-else-if="col.key === 'driverName' && isWaiting(b)" :style="{ width: `${col.width}px` }" class="flex shrink-0 items-center justify-center border-l border-(--gm-board-border) bg-white/[0.03]">
+                                            <div v-else-if="col.key === 'driverName' && isWaiting(b)" :style="{ width: `${col.width}px` }" class="flex shrink-0 items-center justify-center border-l border-(--gm-board-border)">
                                                 <button v-if="canPlan && b.van_route_id" type="button" class="flex items-center gap-1 rounded px-2 py-0.5 text-[13px] text-(--gm-action) hover:bg-(--gm-board-cell-hover)" @click="openAssign(b.service_date, b.van_route_id, [b.uuid])">
                                                     <UIcon name="i-bx-user-plus" class="size-4" /> Assign driver
                                                 </button>
@@ -407,17 +394,37 @@ const tripCols = VAN_BOOKING_COLUMNS
                                                     @blur="revertEdit($event, b.remarks)"
                                                 >{{ b.remarks }}</span>
                                             </div>
-                                            <div v-else :style="{ width: `${col.width}px` }" class="flex shrink-0 select-none items-center justify-center border-l border-(--gm-board-border) text-[13px]" :class="col.group === 'Trip' ? 'bg-white/[0.03] text-(--gm-board-text)' : 'text-(--gm-board-text-muted)'" :title="bookingCellValue(b, col.key) || undefined">
+                                            <div v-else :style="{ width: `${col.width}px` }" class="flex shrink-0 select-none items-center justify-center border-l border-(--gm-board-border) text-[13px]" :class="['tripNo', 'driverName', 'driverPhone', 'vehicleNumber'].includes(col.key) ? 'text-(--gm-board-text)' : 'text-(--gm-board-text-muted)'" :title="bookingCellValue(b, col.key) || undefined">
                                                 <span class="truncate px-2" :class="{ 'font-mono': col.key === 'tripNo' }">{{ bookingCellValue(b, col.key) || '-' }}</span>
                                             </div>
                                         </template>
                                     </div>
-                                </template>
 
                                 <div v-if="canWrite" class="flex items-stretch bg-(--gm-board-row)" style="height: 38px">
                                     <div class="sticky left-0 flex items-center bg-(--gm-board-row)" :style="{ paddingLeft: `${CHECKBOX_WIDTH}px` }">
                                         <button type="button" class="px-3 text-[13px] text-(--gm-board-placeholder) hover:text-(--gm-board-text)" @click="addBooking(group.date)">+ Add booking</button>
                                     </div>
+                                </div>
+                            </div>
+                            <!-- Summary, as the trips board: time ranges, status mix, total pax. -->
+                            <div class="sticky bottom-0 z-40 flex items-stretch" style="height: 44px">
+                                <div :style="{ width: `${CHECKBOX_WIDTH + REF_WIDTH}px` }" class="sticky left-0 z-30 shrink-0 bg-zinc-900" />
+                                <div class="flex min-w-0 flex-1 items-stretch overflow-hidden rounded-b-md border-x border-b border-(--gm-board-border-group) bg-(--gm-board-row)">
+                                    <template v-for="(col, i) in tripCols" :key="col.key">
+                                        <div v-if="col.type === 'time'" :style="{ width: `${col.width}px` }" class="flex shrink-0 items-center justify-center border-l border-(--gm-board-border)">
+                                            <span v-if="timeRange(group.items, col.key as 'pickupTime' | 'returnTime')" class="whitespace-nowrap rounded-full bg-(--gm-time-pill) px-3 py-1 text-xs font-medium text-white">{{ timeRange(group.items, col.key as 'pickupTime' | 'returnTime') }}</span>
+                                        </div>
+                                        <div v-else-if="col.type === 'status'" :style="{ width: `${col.width}px` }" class="flex shrink-0 items-center px-3">
+                                            <div class="flex h-[18px] w-full overflow-hidden rounded-sm" title="Status breakdown">
+                                                <div v-for="(seg, s) in statusBreakdown(group.items)" :key="s" :style="{ width: `${seg.percent}%`, backgroundColor: seg.color }" />
+                                            </div>
+                                        </div>
+                                        <div v-else-if="col.key === 'pax'" :style="{ width: `${col.width}px` }" class="flex shrink-0 flex-col items-center justify-center border-l border-(--gm-board-border) leading-tight" title="Total pax">
+                                            <span class="text-[13px] font-medium text-white">{{ livePax(group.items) }}</span>
+                                            <span class="text-[10px] text-(--gm-board-placeholder)">sum</span>
+                                        </div>
+                                        <div v-else :style="{ width: `${col.width}px` }" class="shrink-0" :class="{ 'border-l border-(--gm-board-border)': i }" />
+                                    </template>
                                 </div>
                             </div>
                         </div>
