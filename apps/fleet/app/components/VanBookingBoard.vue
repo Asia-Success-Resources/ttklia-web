@@ -244,8 +244,8 @@ async function restoreBooking() {
 }
 // A booking's receipt lists that booking's passengers only, also once it is on a trip (user, 10 Dec 2026): the
 // trip's car and driver still fill the header. The whole trip's namelist prints from Van > Trips.
-function openTripNamelist(tripId: number) {
-    window.open(`/van/namelist?trip=${tripId}`, '_blank')
+function openTripNamelist(tripId: number, sheet?: 'manifest') {
+    window.open(`/van/namelist?trip=${tripId}${sheet ? `&sheet=${sheet}` : ''}`, '_blank')
 }
 function openReceipt(b: VanBookingRow) {
     window.open(`/van/namelist?booking=${b.uuid}`, '_blank')
@@ -544,8 +544,9 @@ const tripCols = VAN_BOOKING_COLUMNS
                             <tr v-if="!tripLines.length"><td colspan="4" class="px-3 py-3 text-center text-gray-500">No passengers on this trip.</td></tr>
                         </tbody>
                     </table>
-                    <div class="flex justify-end">
+                    <div class="flex justify-end gap-2">
                         <UButton icon="i-bx-printer" label="Namelist" color="neutral" variant="outline" size="sm" @click="openTripNamelist(tripView.booking.van_trip_id!)" />
+                        <UButton icon="i-bx-file" label="Manifest Namelist" color="neutral" variant="outline" size="sm" @click="openTripNamelist(tripView.booking.van_trip_id!, 'manifest')" />
                     </div>
                 </div>
             </template>

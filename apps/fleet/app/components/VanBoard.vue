@@ -183,8 +183,9 @@ function onTripMade() {
     reloadAll()
     loadMonths()
 }
-function openNamelist(row: VanRow) {
-    window.open(`/van/namelist?trip=${row.id}`, '_blank')
+/** The trip's van namelist; sheet 'manifest' opens the Central Van Manifest (Resorts World Genting NVIP). */
+function openNamelist(row: VanRow, sheet?: 'manifest') {
+    window.open(`/van/namelist?trip=${row.id}${sheet ? `&sheet=${sheet}` : ''}`, '_blank')
 }
 
 const monthLabel = computed(() => {
@@ -837,6 +838,9 @@ function deletePicked() {
                                             </button>
                                             <button type="button" class="flex shrink-0 items-center gap-1 rounded bg-(--gm-action) px-2 py-0.5 text-xs font-medium text-white hover:bg-(--gm-action-hover)" @click="openNamelist(t)">
                                                 <UIcon name="i-bx-printer" class="size-3.5" /> Print namelist{{ point.trips.length > 1 ? ` ${t.trip_no}` : '' }}
+                                            </button>
+                                            <button type="button" class="flex shrink-0 items-center gap-1 rounded bg-zinc-700 px-2 py-0.5 text-xs font-medium text-white hover:bg-zinc-600" @click="openNamelist(t, 'manifest')">
+                                                <UIcon name="i-bx-file" class="size-3.5" /> Manifest Namelist{{ point.trips.length > 1 ? ` ${t.trip_no}` : '' }}
                                             </button>
                                         </template>
                                     </div>
