@@ -370,6 +370,7 @@ function openPaxForm(b?: CustomerBooking) {
         ? b.passengers.map((p) => ({ name: p.name ?? '', id_no: p.id_no ?? '' }))
         : b ? [{ name: b.guest_name ?? '', id_no: idNo(b.remarks) === '-' ? '' : idNo(b.remarks) }] : [{ name: '', id_no: '' }]
     Object.assign(paxForm, { open: true, saving: false, uuid: b?.uuid ?? null, reference: b?.reference ?? '', phone: b?.guest_phone ?? b?.passengers?.[0]?.phone ?? '', passengers: list, errors: {}, error: '' })
+    paxLookup.checkAll(paxForm.passengers)
 }
 const addPax = () => paxForm.passengers.length < 10 && paxForm.passengers.push({ name: '', id_no: '' })
 const removePax = (i: number) => paxForm.passengers.length > 1 && paxForm.passengers.splice(i, 1)
@@ -902,10 +903,10 @@ function deletePicked() {
                             <UButton v-if="paxForm.passengers.length > 1" icon="i-bx-trash" color="error" variant="ghost" size="xs" label="Remove" @click="removePax(i)" />
                         </div>
                         <UFormField label="Genting Card No / IC No" description="A saved card fills the name" required :error="paxErr(`passengers.${i}.id_no`)">
-                            <UInput v-model="p.id_no" class="w-full" @blur="paxLookup.fill(p)" />
+                            <UInput v-model="p.id_no" class="w-full" @update:model-value="paxLookup.typed(p)" @blur="paxLookup.check(p)" />
                         </UFormField>
-                        <UFormField label="Name" description="The name on the IC" :required="!paxLookup.known(p)" :error="paxErr(`passengers.${i}.name`)">
-                            <UInput v-model="p.name" class="w-full" />
+                        <UFormField label="Name" :description="paxLookup.hint(p)" :required="!paxLookup.known(p)" :error="paxErr(`passengers.${i}.name`)">
+                            <UInput v-model="p.name" class="w-full" :disabled="paxLookup.nameDisabled(p)" :loading="paxLookup.status(p) === 'checking'" />
                         </UFormField>
                     </div>
                     <UButton v-if="paxForm.passengers.length < 10" icon="i-bx-user-plus" label="Add passenger" variant="outline" block @click="addPax" />

@@ -154,6 +154,7 @@ function editPassengers() {
         editing: true, phone: b.guest_phone ?? '',
         passengers: b.passengers.length ? b.passengers.map((p) => ({ name: p.name ?? '', id_no: p.id_no ?? '' })) : [{ name: b.guest_name ?? '', id_no: '' }],
     })
+    paxLookup.checkAll(paxView.passengers)
 }
 async function savePassengers() {
     const b = paxView.booking!
@@ -445,8 +446,8 @@ const tripCols = VAN_BOOKING_COLUMNS
             </OpsFormField>
             <div class="space-y-3 sm:col-span-2">
                 <div v-for="(p, i) in addForm.data.passengers" :key="i" class="grid grid-cols-1 gap-3 rounded-lg border border-(--ops-border) p-3 sm:grid-cols-[1fr_1fr_auto]">
-                    <OpsFormField label="Genting ID / IC No" required :error="addError(`passengers.${i}.id_no`)"><UInput v-model="p.id_no" class="w-full" @blur="paxLookup.fill(p)" /></OpsFormField>
-                    <OpsFormField :label="`Passenger ${i + 1} name (as on IC)`" :required="!paxLookup.known(p)" :error="addError(`passengers.${i}.name`)"><UInput v-model="p.name" class="w-full" /></OpsFormField>
+                    <OpsFormField label="Genting ID / IC No" required :error="addError(`passengers.${i}.id_no`)"><UInput v-model="p.id_no" class="w-full" @update:model-value="paxLookup.typed(p)" @blur="paxLookup.check(p)" /></OpsFormField>
+                    <OpsFormField :label="`Passenger ${i + 1} name (as on IC)`" :required="!paxLookup.known(p)" :error="addError(`passengers.${i}.name`)"><UInput v-model="p.name" class="w-full" :disabled="paxLookup.nameDisabled(p)" :loading="paxLookup.status(p) === 'checking'" /><p class="mt-1 text-xs text-gray-500">{{ paxLookup.hint(p) }}</p></OpsFormField>
                     <div class="flex items-end"><UButton v-if="addForm.data.passengers.length > 1" icon="i-bx-trash" color="error" variant="ghost" :aria-label="`Remove passenger ${i + 1}`" @click="addForm.data.passengers.splice(i, 1)" /></div>
                 </div>
                 <UButton v-if="addForm.data.passengers.length < 10" icon="i-bx-user-plus" label="Add passenger" variant="outline" block @click="addForm.data.passengers.push({ name: '', id_no: '' })" />
@@ -465,8 +466,8 @@ const tripCols = VAN_BOOKING_COLUMNS
                             <h3 class="text-sm font-semibold">Passenger {{ i + 1 }}</h3>
                             <UButton v-if="paxView.passengers.length > 1" icon="i-bx-trash" color="error" variant="ghost" size="xs" label="Remove" @click="paxView.passengers.splice(i, 1)" />
                         </div>
-                        <UFormField label="Genting ID / IC No" required :error="paxErr(`passengers.${i}.id_no`)"><UInput v-model="p.id_no" class="w-full" @blur="paxLookup.fill(p)" /></UFormField>
-                        <UFormField label="Name" description="The name on the IC" :required="!paxLookup.known(p)" :error="paxErr(`passengers.${i}.name`)"><UInput v-model="p.name" class="w-full" /></UFormField>
+                        <UFormField label="Genting ID / IC No" required :error="paxErr(`passengers.${i}.id_no`)"><UInput v-model="p.id_no" class="w-full" @update:model-value="paxLookup.typed(p)" @blur="paxLookup.check(p)" /></UFormField>
+                        <UFormField label="Name" :description="paxLookup.hint(p)" :required="!paxLookup.known(p)" :error="paxErr(`passengers.${i}.name`)"><UInput v-model="p.name" class="w-full" :disabled="paxLookup.nameDisabled(p)" :loading="paxLookup.status(p) === 'checking'" /></UFormField>
                     </div>
                     <UButton v-if="paxView.passengers.length < 10" icon="i-bx-user-plus" label="Add passenger" variant="outline" block @click="paxView.passengers.push({ name: '', id_no: '' })" />
                     <UAlert v-if="paxView.error" color="error" variant="soft" :title="paxView.error" />
