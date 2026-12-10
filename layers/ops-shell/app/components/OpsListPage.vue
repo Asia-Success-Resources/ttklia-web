@@ -164,6 +164,15 @@ const tableColumns = computed<TableColumn<T>[]>(() => {
                             <div class="w-72 space-y-4 p-4">
                                 <UFormField v-for="f in props.filters" :key="f.key" :label="f.label">
                                     <AppDateInput v-if="f.type === 'date'" v-model="draft[f.key] as string" />
+                                    <UInput
+                                        v-else-if="f.type === 'number'"
+                                        type="number"
+                                        min="0"
+                                        :model-value="draft[f.key] ?? ''"
+                                        :placeholder="f.placeholder"
+                                        class="w-full"
+                                        @update:model-value="draft[f.key] = $event === '' || $event === null ? undefined : String($event)"
+                                    />
                                     <USwitch
                                         v-else-if="f.type === 'switch'"
                                         :model-value="switchOn(f)"

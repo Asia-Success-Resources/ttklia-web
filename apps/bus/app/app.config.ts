@@ -247,7 +247,7 @@ export default defineAppConfig({
                         "icon": "i-bx-van"
                     },
                     {
-                        "label": "Seat Layouts",
+                        "label": "Bus Types",
                         "to": "/seat-layouts",
                         "permission": "bus.seat_layouts.read",
                         "icon": "i-bx-chair"

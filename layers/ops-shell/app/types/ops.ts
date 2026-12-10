@@ -60,12 +60,15 @@ export interface OpsAppConfig {
     v2ListHeader?: boolean
 }
 
-/** One dropdown in a list page's Filter panel (ttklia-v2 model `$filters`). `type: 'date'` shows a date field. */
+/** One dropdown in a list page's Filter panel (ttklia-v2 model `$filters`). `type: 'date'` shows a date field,
+ *  `type: 'number'` a number box (v2 Bus Types "Min / Max Seat Count"). */
 export interface OpsListFilter {
     key: string
     label: string
     items?: { label: string; value: string }[]
-    type?: 'select' | 'multi' | 'date' | 'time' | 'switch'
+    type?: 'select' | 'multi' | 'date' | 'time' | 'switch' | 'number'
+    /** `number`: the box's placeholder. */
+    placeholder?: string
     /** Label of the empty choice; v2 shows "All" (or nothing when the filter has a default). */
     emptyLabel?: string
     /** `switch`: on when the page has no value for it (the value is '1' or '0'). */
