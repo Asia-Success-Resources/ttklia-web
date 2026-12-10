@@ -2,7 +2,7 @@
 // The bus seat plan laid out as in ttklia-v2: seats on the layout's row × column grid (gaps are
 // aisles), lower and upper deck side by side, with "Available" and "Remaining" above.
 // `max` is how many seats may be picked (tickets in a booking, 1 in a collection).
-// Each seat is v2's seat icon with its number on it (user, 10 Dec 2026: "Seat layout copies v2"). A collection's
+// Seats keep v3's own look, bordered squares (user, 10 Dec 2026: "The seat style keeps the original v3"). A collection's
 // seats also carry `booked` (a ticket of ours) and `operator` (sold / free on the operator's system, null when it
 // was not asked or would not answer): shown in a legend and on hover.
 export interface SaleSeat {
@@ -36,11 +36,11 @@ const remaining = computed(() => props.max - selected.value.length)
 const isSelected = (seat: SaleSeat) => selected.value.includes(seat.seat_no)
 const disabled = (seat: SaleSeat) => !isSelected(seat) && (!seat.available || remaining.value <= 0)
 
-// As v2: available green, picked brand on a light brand tile, taken grey.
+// Selected: filled; available: green border; taken: the plain border, faded by `disabled`.
 function seatClass(seat: SaleSeat) {
-    if (isSelected(seat)) return 'text-primary bg-primary/10'
-    if (seat.available) return 'text-success hover:text-success/80'
-    return 'text-gray-300 dark:text-gray-600'
+    if (isSelected(seat)) return 'border-primary bg-primary text-white'
+    if (seat.available) return 'border-success hover:bg-success/10'
+    return 'border-(--ops-border)'
 }
 
 /** Collection details: whether the seat is booked here, and what the operator's system says. */
@@ -86,27 +86,22 @@ function toggle(seat: SaleSeat) {
                                     type="button"
                                     :disabled="disabled(seat)"
                                     :title="seatTitle(seat)"
-                                    class="relative flex items-center justify-center rounded-lg p-0.5 transition disabled:cursor-not-allowed"
+                                    class="relative size-11 rounded-md border-2 text-center text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-40"
                                     :class="seatClass(seat)"
                                     @click="toggle(seat)"
                                 >
-                                    <svg class="size-11 rotate-90" viewBox="0 0 40 40" fill="none" aria-hidden="true">
-                                        <rect x="4" y="4" width="28" height="32" rx="4" fill="currentColor" opacity="0.25" />
-                                        <rect x="6" y="6" width="22" height="28" rx="3" fill="currentColor" opacity="0.35" />
-                                        <rect x="28" y="10" width="8" height="20" rx="3" fill="currentColor" opacity="0.5" />
-                                    </svg>
-                                    <span class="absolute inset-0 flex items-center justify-center text-xs font-bold">{{ seat.seat_no }}</span>
+                                    {{ seat.seat_no }}
                                     <span v-if="seat.booked" class="absolute right-0.5 top-0.5 size-2 rounded-full bg-warning" />
                                 </button>
-                                <div v-else class="size-12" />
+                                <div v-else class="size-11" />
                             </template>
                         </div>
                     </div>
                 </div>
             </div>
             <div v-if="detailed && props.seats.length" class="mt-3 flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
-                <span><span class="me-1 inline-block size-2.5 rounded-sm bg-success" />Can collect<template v-if="operatorAnswered"> (sold on the operator's system)</template></span>
-                <span><span class="me-1 inline-block size-2.5 rounded-sm bg-gray-300 dark:bg-gray-600" />Booked here<template v-if="operatorAnswered"> or not sold on the operator's system</template></span>
+                <span><span class="me-1 inline-block size-2.5 rounded-sm border-2 border-success" />Can collect<template v-if="operatorAnswered"> (sold on the operator's system)</template></span>
+                <span><span class="me-1 inline-block size-2.5 rounded-sm border-2 border-(--ops-border)" />Booked here<template v-if="operatorAnswered"> or not sold on the operator's system</template></span>
                 <span><span class="me-1 inline-block size-2 rounded-full bg-warning" />Ticket here</span>
                 <span v-if="!operatorAnswered">The operator's system did not answer: every seat not booked here can be picked.</span>
             </div>
