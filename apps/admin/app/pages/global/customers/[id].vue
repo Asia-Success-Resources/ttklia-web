@@ -74,7 +74,9 @@ async function toggleBlock() {
         <template #body>
             <div class="rounded-2xl border border-(--ops-border) bg-(--ops-card)">
                 <h4 class="px-5 pt-5 text-lg font-semibold text-gray-800 dark:text-white/90">Orders</h4>
-                <UTable :data="orders.rows.value" :columns="columns" :loading="orders.pending.value" empty="No orders." />
+                <UTable :data="orders.rows.value" :columns="columns" :loading="orders.pending.value" empty="No orders.">
+                    <template v-if="orders.pending.value" #empty><AppFetching /></template>
+                </UTable>
                 <OpsPagination v-if="orders.pagination.value && orders.pagination.value.total > 0" :meta="orders.pagination.value" :loading="orders.pending.value" @page="orders.load" />
             </div>
         </template>

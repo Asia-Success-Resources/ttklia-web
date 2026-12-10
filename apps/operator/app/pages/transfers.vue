@@ -156,7 +156,9 @@ const historyColumns: TableColumn<Change>[] = [
             <p class="text-sm text-gray-500">Every replacement bus put on your trips, newest first.</p>
         </div>
         <div class="border-t border-gray-100 dark:border-gray-800">
-            <UTable :data="history.rows.value" :columns="historyColumns" :loading="history.pending.value" empty="No bus changes yet." />
+            <UTable :data="history.rows.value" :columns="historyColumns" :loading="history.pending.value" empty="No bus changes yet.">
+                <template v-if="history.pending.value" #empty><AppFetching /></template>
+            </UTable>
         </div>
         <OpsPagination v-if="history.pagination.value && history.pagination.value.total > 0" :meta="history.pagination.value" :loading="history.pending.value" @page="history.load" />
     </div>

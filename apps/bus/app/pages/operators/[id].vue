@@ -391,7 +391,9 @@ const card = 'rounded-2xl border border-(--ops-border) bg-(--ops-card)'
             </div>
             <div class="mt-4">
                 <h3 class="mb-3 text-base font-semibold text-gray-800 dark:text-white/90">Credit Log</h3>
-                <UTable :data="creditLog.rows.value" :columns="logColumns" :loading="creditLog.pending.value" empty="No credit log entries." />
+                <UTable :data="creditLog.rows.value" :columns="logColumns" :loading="creditLog.pending.value" empty="No credit log entries.">
+                    <template v-if="creditLog.pending.value" #empty><AppFetching /></template>
+                </UTable>
                 <OpsPagination
                     v-if="creditLog.pagination.value && creditLog.pagination.value.total > 0"
                     :meta="creditLog.pagination.value"
@@ -465,7 +467,9 @@ const card = 'rounded-2xl border border-(--ops-border) bg-(--ops-card)'
                 :ui="{ list: 'border-b border-(--ops-border) px-4', trigger: 'py-3.5 whitespace-nowrap' }"
             />
             <div class="p-6">
-                <UTable :key="tabKey" :data="active.rows.value" :columns="tabColumns[tabKey]" :loading="active.pending.value" :empty="empty[tabKey]" />
+                <UTable :key="tabKey" :data="active.rows.value" :columns="tabColumns[tabKey]" :loading="active.pending.value" :empty="empty[tabKey]">
+                    <template v-if="active.pending.value" #empty><AppFetching /></template>
+                </UTable>
                 <OpsPagination v-if="active.pagination.value && active.pagination.value.total > 0" :meta="active.pagination.value" :loading="active.pending.value" @page="active.load" />
             </div>
         </div>

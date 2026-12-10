@@ -155,7 +155,7 @@ const columns: TableColumn<Request>[] = [
             <UButton v-if="canWrite && companyItems.length" label="Request top-up" icon="i-bx-plus" @click="start()" />
         </div>
         <div class="grid gap-4 border-t border-gray-100 p-5 sm:grid-cols-2 lg:grid-cols-3 dark:border-gray-800">
-            <p v-if="loadingCompanies && !companies.length" class="text-sm text-gray-500">Loading…</p>
+            <AppFetching v-if="loadingCompanies && !companies.length" />
             <p v-else-if="!companies.length" class="text-sm text-gray-500">No bus company is linked to your account.</p>
             <div v-for="c in companies" :key="c.bus_company" class="rounded-lg border border-(--ops-border) p-4">
                 <p class="text-sm font-medium text-gray-800 dark:text-white/90">{{ c.name }}</p>

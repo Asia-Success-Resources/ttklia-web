@@ -115,7 +115,7 @@ const visible = computed(() => rows.value.map((r, i) => ({ r, i })).filter(({ r 
                     <UButton type="submit" label="Add" color="success" :disabled="!addZone" />
                 </form>
 
-                <div v-if="loading" class="py-6 text-sm text-gray-500">Loading…</div>
+                <AppFetching v-if="loading" />
                 <template v-else-if="visible.length">
                     <div class="overflow-x-auto">
                         <table class="w-full table-auto">

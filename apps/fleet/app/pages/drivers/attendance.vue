@@ -95,7 +95,7 @@ function exportCsv() {
         </div>
 
         <UAlert v-if="error" color="error" variant="soft" :title="error" />
-        <div v-else-if="loading && !data" class="py-10 text-center text-sm text-(--gm-text-soft)">Loading…</div>
+        <AppFetching v-else-if="loading && !data" />
 
         <div v-else-if="data" class="overflow-auto rounded-md border border-(--ops-border)">
             <table class="min-w-full border-collapse text-sm">

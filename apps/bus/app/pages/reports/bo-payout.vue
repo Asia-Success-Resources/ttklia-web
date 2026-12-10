@@ -90,7 +90,7 @@ const td = 'px-4 py-3 text-right tabular-nums text-toned whitespace-nowrap'
             <UAlert v-if="error" class="mx-4 mb-4" color="error" variant="soft" :title="error" />
         </div>
 
-        <p v-if="loading && !data" class="py-8 text-center text-sm text-muted">Loading…</p>
+        <AppFetching v-if="loading && !data" />
 
         <template v-if="data">
             <p class="mb-4 text-sm text-muted">{{ dmy(data.from) }} – {{ dmy(data.to) }}</p>

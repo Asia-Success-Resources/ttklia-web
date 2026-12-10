@@ -74,7 +74,7 @@ const tdTotal = 'border border-default px-3 py-2 text-center tabular-nums font-s
             <UAlert v-if="error" class="mx-4 mb-4" color="error" variant="soft" :title="error" />
         </div>
 
-        <p v-if="loading && !data" class="py-8 text-center text-sm text-muted">Loading…</p>
+        <AppFetching v-if="loading && !data" />
 
         <div v-if="data" :class="card">
             <div class="overflow-x-auto">

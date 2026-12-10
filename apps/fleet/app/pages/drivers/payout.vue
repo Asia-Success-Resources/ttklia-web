@@ -117,7 +117,7 @@ function exportCsv() {
                 <div class="border-b border-(--ops-border) p-3">
                     <UInput v-model="search" icon="i-bx-search" placeholder="Driver name or code" class="w-full" />
                 </div>
-                <p v-if="loading && !drivers.length" class="p-5 text-sm text-gray-500">Loading…</p>
+                <AppFetching v-if="loading && !drivers.length" />
                 <p v-else-if="!shownDrivers.length" class="p-5 text-sm text-gray-500">No trips in these days.</p>
                 <ul class="max-h-[70vh] divide-y divide-(--ops-border) overflow-y-auto">
                     <li v-for="d in shownDrivers" :key="d.driver_id">
@@ -139,7 +139,7 @@ function exportCsv() {
             <!-- One driver's trips -->
             <div class="rounded-xl border border-(--ops-border) bg-(--ops-card)">
                 <p v-if="!detail && !detailLoading" class="p-8 text-center text-sm text-gray-500">Pick a driver to list their trips.</p>
-                <p v-else-if="detailLoading && !detail" class="p-8 text-center text-sm text-gray-500">Loading…</p>
+                <AppFetching v-else-if="detailLoading && !detail" />
                 <template v-if="detail">
                     <div class="flex flex-wrap items-start justify-between gap-3 px-5 py-4">
                         <div>

@@ -138,6 +138,7 @@ const printer = useBoardingPassPrint()
                 <template #recent>
                     <div class="overflow-x-auto rounded-xl border border-(--ops-border)">
                         <UTable :data="recent.rows.value" :columns="recentColumns" :loading="recent.pending.value" empty="No recent bookings found.">
+                            <template v-if="recent.pending.value" #empty><AppFetching /></template>
                             <template #action-cell="{ row }">
                                 <div class="text-right">
                                     <UButton label="View" variant="link" size="sm" color="neutral" :to="resolveTo(`/bookings/${row.original.uuid}`)" />

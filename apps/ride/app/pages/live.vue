@@ -161,7 +161,8 @@ const driverOf = (o: LiveOrder): LiveDriver | undefined => (o.driver_key ? drive
 
                 <div class="min-h-0 flex-1 overflow-y-auto">
                     <template v-if="tab === 'orders'">
-                        <p v-if="!listOrders.length" class="p-4 text-sm text-gray-500">{{ data ? 'No orders under way.' : 'Loading…' }}</p>
+                        <AppFetching v-if="!listOrders.length && !data" />
+                        <p v-else-if="!listOrders.length" class="p-4 text-sm text-gray-500">No orders under way.</p>
                         <ul class="divide-y divide-(--ops-border)">
                             <li
                                 v-for="o in listOrders"
@@ -203,7 +204,8 @@ const driverOf = (o: LiveOrder): LiveDriver | undefined => (o.driver_key ? drive
                     </template>
 
                     <template v-else>
-                        <p v-if="!listDrivers.length" class="p-4 text-sm text-gray-500">{{ data ? 'No drivers to show.' : 'Loading…' }}</p>
+                        <AppFetching v-if="!listDrivers.length && !data" />
+                        <p v-else-if="!listDrivers.length" class="p-4 text-sm text-gray-500">No drivers to show.</p>
                         <ul class="divide-y divide-(--ops-border)">
                             <li
                                 v-for="d in listDrivers"

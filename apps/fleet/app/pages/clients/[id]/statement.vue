@@ -91,6 +91,6 @@ const card = 'rounded-2xl border border-(--ops-border) bg-(--ops-card) p-5'
                 </table>
             </div>
         </template>
-        <p v-else-if="loading" class="py-10 text-center text-sm text-gray-500">Loading…</p>
+        <AppFetching v-else-if="loading" />
     </div>
 </template>

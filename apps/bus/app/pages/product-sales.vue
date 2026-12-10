@@ -161,7 +161,8 @@ const money = computed<SaleStat[]>(() => [
                             </button>
                         </div>
                         <div v-if="filtered.length === 0" class="py-10 text-center">
-                            <p class="text-sm text-gray-400 dark:text-gray-500">{{ products.pending.value ? 'Loading...' : 'No products found' }}</p>
+                            <AppFetching v-if="products.pending.value" />
+                            <p v-else class="text-sm text-gray-400 dark:text-gray-500">No products found</p>
                         </div>
                     </div>
                 </div>

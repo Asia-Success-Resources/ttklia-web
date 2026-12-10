@@ -82,7 +82,7 @@ async function exportCsv() {
                         </tr>
                     </tfoot>
                 </table>
-                <p v-else-if="loading" class="px-5 py-8 text-center text-sm text-gray-500">Loading…</p>
+                <AppFetching v-else-if="loading" />
             </div>
         </div>
     </div>

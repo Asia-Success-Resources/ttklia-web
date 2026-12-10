@@ -247,7 +247,7 @@ async function createCollection() {
                         </div>
                     </div>
                     <div v-else class="rounded-lg border border-dashed border-(--ops-border) p-6 text-center text-sm text-gray-500">
-                        <p v-if="fetchingTrips">Loading...</p>
+                        <AppFetching v-if="fetchingTrips" />
                         <p v-else>No trips available</p>
                     </div>
 

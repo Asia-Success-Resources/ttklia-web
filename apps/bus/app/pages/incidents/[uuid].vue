@@ -314,7 +314,7 @@ const card = 'rounded-xl border border-(--ops-border) bg-(--ops-card) p-5'
                 </div>
             </div>
         </template>
-        <p v-else-if="!error" class="py-8 text-center text-sm text-muted">Loading…</p>
+        <AppFetching v-else-if="!error" />
 
         <UModal v-model:open="editOpen" title="Edit Incident Report" :ui="{ content: 'sm:max-w-3xl' }">
             <template #body>

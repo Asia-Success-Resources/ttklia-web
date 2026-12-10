@@ -164,7 +164,9 @@ onMounted(() => {
                 <UBadge v-for="l in LEGEND" :key="l.status" :label="l.label" :color="tripStatusColor(l.status)" variant="solid" size="sm" />
                 <span class="ml-auto">Set by the operator's system provider</span>
             </div>
-            <UTable :data="tableRows" :columns="columns" :loading="list.pending.value" :meta="tableMeta" empty="There are no trips found." />
+            <UTable :data="tableRows" :columns="columns" :loading="list.pending.value" :meta="tableMeta" empty="There are no trips found.">
+                <template v-if="list.pending.value" #empty><AppFetching /></template>
+            </UTable>
         </template>
     </OpsListPage>
 </template>

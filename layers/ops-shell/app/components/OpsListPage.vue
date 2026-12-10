@@ -210,7 +210,9 @@ const tableColumns = computed<TableColumn<T>[]>(() => {
             <UAlert v-if="props.note" :description="props.note" color="warning" variant="subtle" class="mx-5 mb-3" />
             <div class="border-t border-gray-100 dark:border-gray-800">
                 <slot name="table">
-                    <UTable :data="props.rows" :columns="tableColumns" :loading="props.loading" empty="No records yet" />
+                    <UTable :data="props.rows" :columns="tableColumns" :loading="props.loading" empty="No records yet">
+                        <template v-if="props.loading" #empty><AppFetching /></template>
+                    </UTable>
                 </slot>
             </div>
             <OpsPagination v-if="props.pagination && props.pagination.total > 0" :meta="props.pagination" :loading="props.loading" @page="emit('page', $event)" />

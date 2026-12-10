@@ -83,7 +83,7 @@ useHead({ title: () => `Namelist ${head.value.tripNo || first.value?.reference |
             <UButton label="Print" icon="i-bx-printer" @click="printPage" />
             <span class="text-sm text-gray-500">Van namelist · {{ head.tripNo ? `trip ${head.tripNo}` : 'booking' }}</span>
         </div>
-        <p v-if="loading" class="text-center text-sm text-gray-500">Loading…</p>
+        <AppFetching v-if="loading" />
         <p v-else-if="error" class="text-center text-sm text-red-600">{{ error }}</p>
 
         <div v-else class="sheet mx-auto max-w-[900px] bg-white px-10 py-8 shadow print:max-w-none print:p-0 print:shadow-none">

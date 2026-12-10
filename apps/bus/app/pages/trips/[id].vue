@@ -249,7 +249,9 @@ async function act(method: 'post' | 'patch', action: string, body: Record<string
 
                     <div class="rounded-xl border border-(--ops-border) p-6">
                         <h4 class="mb-4 text-lg font-semibold text-highlighted">Passengers</h4>
-                        <UTable :data="trip?.passengers ?? []" :columns="passengerColumns" empty="No passengers yet." />
+                        <UTable :data="trip?.passengers ?? []" :columns="passengerColumns" empty="No passengers yet.">
+                            <template v-if="!trip" #empty><AppFetching /></template>
+                        </UTable>
                     </div>
                 </div>
 

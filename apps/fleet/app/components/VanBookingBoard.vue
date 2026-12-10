@@ -317,7 +317,7 @@ const tripCols = VAN_BOOKING_COLUMNS
             </div>
 
             <div class="min-h-0 flex-1 overflow-y-auto px-4 py-4 md:px-6">
-                <p v-if="list.pending.value && !list.rows.value.length" class="py-2 text-sm text-(--gm-board-placeholder)">Loading…</p>
+                <AppFetching v-if="list.pending.value && !list.rows.value.length" />
                 <p v-else-if="groups.length === 0" class="py-2 text-sm text-(--gm-board-placeholder)">No bookings this month.</p>
 
                 <div v-for="group in groups" :key="group.date" class="mb-3">

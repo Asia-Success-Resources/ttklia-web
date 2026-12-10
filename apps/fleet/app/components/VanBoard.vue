@@ -613,7 +613,8 @@ function deletePicked() {
 
             <!-- Date groups -->
             <div class="min-h-0 flex-1 overflow-y-auto px-4 py-4 md:px-6">
-                <p v-if="groups.length === 0" class="py-2 text-sm text-(--gm-board-placeholder)">No trips this month.</p>
+                <AppFetching v-if="groups.length === 0 && (list.pending.value || waitingList.pending.value)" />
+                <p v-else-if="groups.length === 0" class="py-2 text-sm text-(--gm-board-placeholder)">No trips this month.</p>
 
                 <div v-for="group in groups" :key="group.date" class="mb-2">
                     <div class="flex items-center" style="height: 40px">
@@ -915,7 +916,7 @@ function deletePicked() {
                         <UButton type="submit" :label="paxForm.uuid ? 'Save passengers' : 'Add booking'" :loading="paxForm.saving" />
                     </div>
                 </form>
-                <div v-else-if="customers.loading" class="py-6 text-center text-sm text-gray-500">Loading…</div>
+                <AppFetching v-else-if="customers.loading" />
                 <UAlert v-else-if="customers.error" color="error" variant="soft" :title="customers.error" />
                 <div v-else-if="customerRows.length === 0" class="space-y-3 py-6 text-center text-sm text-gray-500">
                     <p>No bookings on this trip yet.</p>

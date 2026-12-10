@@ -239,6 +239,6 @@ const cardHead = 'border-b border-(--ops-border) px-6 py-4'
                 </div>
             </div>
         </template>
-        <div v-else-if="loading" class="py-16 text-center text-sm text-gray-500">Loading…</div>
+        <AppFetching v-else-if="loading" />
     </div>
 </template>

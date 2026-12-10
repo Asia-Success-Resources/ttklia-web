@@ -207,7 +207,7 @@ async function save() {
 
         <!-- Type groups -->
         <div class="min-h-0 flex-1 overflow-y-auto px-4 py-4 md:px-6">
-            <p v-if="list.pending.value && !list.rows.value.length" class="py-2 text-sm text-(--gm-board-placeholder)">Loading…</p>
+            <AppFetching v-if="list.pending.value && !list.rows.value.length" />
 
             <div v-for="group in groups" :key="group.type" class="mb-2">
                 <div class="flex items-center" style="height: 40px">

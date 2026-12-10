@@ -143,7 +143,9 @@ const ruleColumns: TableColumn<ChargeRule>[] = [
                 <USelect v-model="terminal" :items="terminals" class="w-44" />
             </div>
             <div class="border-t border-gray-100 dark:border-gray-800">
-                <UTable :data="lines" :columns="lineColumns" :loading="loading" />
+                <UTable :data="lines" :columns="lineColumns" :loading="loading">
+                    <template v-if="loading" #empty><AppFetching /></template>
+                </UTable>
             </div>
         </div>
 
@@ -162,7 +164,9 @@ const ruleColumns: TableColumn<ChargeRule>[] = [
                 description="Phase 2 tiers (from 1 Dec 2026) switch on only when TMAS confirms them (doc 30, B7)."
             />
             <div class="border-t border-gray-100 dark:border-gray-800">
-                <UTable :data="rules.rows.value" :columns="ruleColumns" :loading="loading" empty="No charge rules yet" />
+                <UTable :data="rules.rows.value" :columns="ruleColumns" :loading="loading" empty="No charge rules yet">
+                    <template v-if="loading" #empty><AppFetching /></template>
+                </UTable>
             </div>
             <OpsPagination v-if="rules.pagination.value && rules.pagination.value.total > 0" :meta="rules.pagination.value" :loading="loading" @page="rules.load" />
             <div>

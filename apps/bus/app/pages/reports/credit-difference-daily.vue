@@ -89,7 +89,7 @@ const footRow = 'border-t border-default bg-elevated font-semibold'
             <UAlert v-if="error" class="mx-4 mb-4" color="error" variant="soft" :title="error" />
         </div>
 
-        <p v-if="loading && !data" class="py-8 text-center text-sm text-muted">Loading…</p>
+        <AppFetching v-if="loading && !data" />
 
         <template v-if="data">
             <!-- All days by company -->

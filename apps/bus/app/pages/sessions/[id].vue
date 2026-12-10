@@ -179,7 +179,7 @@ const dd = 'mt-1 text-base font-semibold text-highlighted'
 
             <SessionSummaryReceipt :session="session" :generated-at="generatedAt" print />
         </template>
-        <p v-else-if="!error" class="py-8 text-center text-sm text-muted">Loading…</p>
+        <AppFetching v-else-if="!error" />
 
         <!-- End Session (v2 end-session modal) -->
         <UModal v-model:open="endOpen" title="End Session" :ui="{ overlay: 'bg-black/50', content: 'sm:max-w-2xl' }">
