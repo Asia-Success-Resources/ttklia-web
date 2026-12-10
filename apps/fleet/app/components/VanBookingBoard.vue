@@ -222,8 +222,10 @@ async function restoreBooking() {
     actions.booking = null
     if (b) await patch(b, { status: 'confirmed' }, 'Booking')
 }
+// A booking's receipt lists that booking's passengers only, also once it is on a trip (user, 10 Dec 2026): the
+// trip's car and driver still fill the header. The whole trip's namelist prints from Van > Trips.
 function openReceipt(b: VanBookingRow) {
-    window.open(`/van/namelist?${b.van_trip_id ? `trip=${b.van_trip_id}` : `booking=${b.uuid}`}`, '_blank')
+    window.open(`/van/namelist?booking=${b.uuid}`, '_blank')
 }
 
 // ---------------------------------------------------------------- inline edits (waiting bookings only for times)
