@@ -440,7 +440,7 @@ const tripCols = VAN_BOOKING_COLUMNS
             </OpsFormField>
             <OpsFormField label="Pick up" required :error="addError('pickup_time')"><UInput v-model="addForm.data.pickup" type="time" class="w-full" /></OpsFormField>
             <OpsFormField label="Return" :error="addError('return_time')"><UInput v-model="addForm.data.back" type="time" class="w-full" /></OpsFormField>
-            <OpsFormField label="Contact No" required full :error="addError('phone')">
+            <OpsFormField label="Contact No" full :error="addError('phone')">
                 <UInput v-model="addForm.data.phone" type="tel" inputmode="tel" placeholder="012-345 6789" class="w-full" />
             </OpsFormField>
             <div class="space-y-3 sm:col-span-2">
@@ -459,7 +459,7 @@ const tripCols = VAN_BOOKING_COLUMNS
         <UModal v-model:open="paxView.open" :title="`Booking ${paxView.booking?.reference ?? ''}`" :description="paxView.booking ? `${paxView.booking.pickup_point_name ?? ''} · ${paxView.booking.service_date} · ${paxView.booking.pax_count} pax${paxView.booking.trip_no ? ` · trip ${paxView.booking.trip_no}` : ' · waiting for a trip'}` : undefined">
             <template #body>
                 <form v-if="paxView.editing" class="space-y-4" @submit.prevent="savePassengers">
-                    <UFormField label="Contact No" required :error="paxErr('phone')"><UInput v-model="paxView.phone" type="tel" class="w-full" /></UFormField>
+                    <UFormField label="Contact No" :error="paxErr('phone')"><UInput v-model="paxView.phone" type="tel" class="w-full" /></UFormField>
                     <div v-for="(p, i) in paxView.passengers" :key="i" class="space-y-3 rounded-lg border border-(--ops-border) p-4">
                         <div class="flex items-center justify-between">
                             <h3 class="text-sm font-semibold">Passenger {{ i + 1 }}</h3>

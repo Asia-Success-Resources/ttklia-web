@@ -892,7 +892,7 @@ function deletePicked() {
                 <!-- Add or edit: the public booking form's fields -->
                 <form v-if="paxForm.open" class="space-y-4" @submit.prevent="savePax">
                     <p class="text-sm font-semibold">{{ paxForm.uuid ? `Edit passengers · ${paxForm.reference}` : 'New booking on this trip' }}</p>
-                    <UFormField label="Contact No" description="One number for this booking" required :error="paxErr('phone')">
+                    <UFormField label="Contact No" description="One number for this booking (optional)" :error="paxErr('phone')">
                         <UInput v-model="paxForm.phone" type="tel" inputmode="tel" placeholder="012-345 6789" class="w-full" />
                     </UFormField>
                     <div v-for="(p, i) in paxForm.passengers" :key="i" class="space-y-3 rounded-lg border border-(--ops-border) p-4">
