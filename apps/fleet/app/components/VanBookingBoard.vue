@@ -148,6 +148,26 @@ const paxErr = (key: string) => paxView.errors[key]?.[0]
 function openPassengers(b: VanBookingRow) {
     Object.assign(paxView, { open: true, booking: b, editing: false, errors: {}, error: '' })
 }
+
+// ---------------------------------------------------------------- trip popup: every passenger on the booking's trip
+// (user, 10 Dec 2026: "Trip ID in booking opens the same modal as the passenger details but list all under same trips")
+const tripView = reactive({ open: false, booking: null as VanBookingRow | null })
+const tripBookings = computed(() => {
+    const b = tripView.booking
+    if (!b?.van_trip_id) return []
+    return list.rows.value.filter((x) => x.van_trip_id === b.van_trip_id && !CLOSED_BOOKING.includes(x.status))
+        .sort((x, y) => x.reference.localeCompare(y.reference))
+})
+const tripLines = computed(() => tripBookings.value.flatMap((b) =>
+    (b.passengers.length ? b.passengers : [{ seq: 1, name: b.guest_name ?? '', id_no: null, phone: b.guest_phone }])
+        .map((p) => ({ booking: b, name: p.name, id_no: p.id_no }))))
+function openTrip(b: VanBookingRow) {
+    Object.assign(tripView, { open: true, booking: b })
+}
+function openFromTrip(b: VanBookingRow) {
+    tripView.open = false
+    openPassengers(b)
+}
 function editPassengers() {
     const b = paxView.booking!
     Object.assign(paxView, {
@@ -224,6 +244,9 @@ async function restoreBooking() {
 }
 // A booking's receipt lists that booking's passengers only, also once it is on a trip (user, 10 Dec 2026): the
 // trip's car and driver still fill the header. The whole trip's namelist prints from Van > Trips.
+function openTripNamelist(tripId: number) {
+    window.open(`/van/namelist?trip=${tripId}`, '_blank')
+}
 function openReceipt(b: VanBookingRow) {
     window.open(`/van/namelist?booking=${b.uuid}`, '_blank')
 }
@@ -397,6 +420,9 @@ const tripCols = VAN_BOOKING_COLUMNS
                                                     @blur="revertEdit($event, b.remarks)"
                                                 >{{ b.remarks }}</span>
                                             </div>
+                                            <div v-else-if="col.key === 'tripNo' && b.van_trip_id" :style="{ width: `${col.width}px` }" class="flex shrink-0 cursor-pointer select-none items-center justify-center border-l border-(--gm-board-border) text-[13px] text-(--gm-action) hover:underline" title="Everyone on this trip" @click="openTrip(b)">
+                                                <span class="truncate px-2 font-mono">{{ bookingCellValue(b, col.key) || '-' }}</span>
+                                            </div>
                                             <div v-else :style="{ width: `${col.width}px` }" class="flex shrink-0 select-none items-center justify-center border-l border-(--gm-board-border) text-[13px]" :class="['tripNo', 'driverName', 'driverPhone', 'vehicleNumber'].includes(col.key) ? 'text-(--gm-board-text)' : 'text-(--gm-board-text-muted)'" :title="bookingCellValue(b, col.key) || undefined">
                                                 <span class="truncate px-2" :class="{ 'font-mono': col.key === 'tripNo' }">{{ bookingCellValue(b, col.key) || '-' }}</span>
                                             </div>
@@ -495,6 +521,31 @@ const tripCols = VAN_BOOKING_COLUMNS
                     <div class="flex justify-end gap-2">
                         <UButton icon="i-bx-printer" label="Receipt" color="neutral" variant="outline" size="sm" @click="openReceipt(paxView.booking)" />
                         <UButton v-if="canWrite && !CLOSED_BOOKING.includes(paxView.booking.status)" icon="i-bx-edit" label="Edit passengers" size="sm" @click="editPassengers" />
+                    </div>
+                </div>
+            </template>
+        </UModal>
+
+        <!-- Trip popup: every passenger on the trip, by booking -->
+        <UModal v-model:open="tripView.open" :title="`Trip ${tripView.booking?.trip_no ?? ''}`" :description="tripView.booking ? `${tripView.booking.pickup_point_name ?? ''} · ${tripView.booking.service_date} · ${tripLines.length} pax${tripView.booking.drivers.length ? ` · ${tripView.booking.drivers.map((d) => [d.name, d.vehicle_plate].filter(Boolean).join(' ')).join(', ')}` : ''}` : undefined">
+            <template #body>
+                <div v-if="tripView.booking" class="space-y-3">
+                    <table class="min-w-full text-sm">
+                        <thead class="text-left text-[11px] uppercase tracking-wider text-gray-500">
+                            <tr><th class="w-10 px-3 py-1.5">No</th><th class="px-3 py-1.5">Name</th><th class="px-3 py-1.5">Genting ID</th><th class="px-3 py-1.5">Booking ID</th></tr>
+                        </thead>
+                        <tbody class="divide-y divide-(--ops-border)">
+                            <tr v-for="(p, i) in tripLines" :key="i" :class="{ 'bg-(--ops-nav-hover-bg)': p.booking.uuid === tripView.booking.uuid }">
+                                <td class="px-3 py-1.5 text-gray-500">{{ i + 1 }}</td>
+                                <td class="px-3 py-1.5 font-medium">{{ p.name || '-' }}</td>
+                                <td class="px-3 py-1.5">{{ p.id_no || '-' }}</td>
+                                <td class="px-3 py-1.5"><button type="button" class="font-mono text-(--gm-action) hover:underline" @click="openFromTrip(p.booking)">{{ p.booking.reference }}</button></td>
+                            </tr>
+                            <tr v-if="!tripLines.length"><td colspan="4" class="px-3 py-3 text-center text-gray-500">No passengers on this trip.</td></tr>
+                        </tbody>
+                    </table>
+                    <div class="flex justify-end">
+                        <UButton icon="i-bx-printer" label="Namelist" color="neutral" variant="outline" size="sm" @click="openTripNamelist(tripView.booking.van_trip_id!)" />
                     </div>
                 </div>
             </template>

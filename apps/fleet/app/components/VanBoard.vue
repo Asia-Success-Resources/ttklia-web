@@ -17,8 +17,8 @@ import type { VanBookingRow } from '~/utils/vanBookings'
 // bookings still waiting there; "Make trip" (VanAssignModal, POST /fleet/van-trips/plan) puts waiting bookings on a new
 // trip with one van (14 pax) or limos (5 each). In a trip's passenger popup a booking can move to a later trip at the
 // same point (exchange driver) or go back to waiting, and the trip's namelist prints (pages/van/namelist.vue).
-// Since 10 Dec 2026 (user) this board shows only what has no driver yet: waiting bookings and trips without a driver.
-// Once a trip has its driver it leaves this board; its bookings show it on Van > Bookings.
+// Since 10 Dec 2026 (user) each pickup point shows first what has no driver yet (trips without a driver, then waiting
+// bookings) and, under them, the trips that have their driver ("those that assign put under the pending driver").
 
 const props = withDefaults(
     defineProps<{
@@ -100,8 +100,6 @@ const rowsByDate = computed(() => {
     const byDate: Record<string, VanRow[]> = {}
     for (const row of list.rows.value) {
         if (props.statuses && !props.statuses.includes(row.status)) continue
-        // Trips shows only what has no driver yet; a trip with a driver is on Van > Bookings (user, 10 Dec 2026).
-        if (row.drivers?.length || row.driver_id) continue
         ;(byDate[row.service_date] ||= []).push(row)
     }
     for (const rows of Object.values(byDate)) rows.sort((a, b) => a.pickup_at.localeCompare(b.pickup_at))
@@ -141,16 +139,21 @@ function bookingMatches(b: VanBookingRow): boolean {
         .some((v) => v?.toLowerCase().includes(q))
 }
 
-interface PointGroup { key: string; name: string; routeId: number | null; trips: VanRow[]; waiting: VanBookingRow[] }
+interface PointGroup { key: string; name: string; routeId: number | null; trips: VanRow[]; pending: VanRow[]; assigned: VanRow[]; waiting: VanBookingRow[] }
+const hasDriver = (row: VanRow) => !!(row.drivers?.length || row.driver_id)
 /** A date's trips and waiting bookings by pickup point (user, 9 Dec 2026: "group them by pickup point"), by name. */
 function byPoint(trips: VanRow[], waiting: VanBookingRow[]): PointGroup[] {
     const points = new Map<string, PointGroup>()
     const at = (routeId: number | null, name: string | null) => {
         const key = pointKey(routeId, name)
-        if (!points.has(key)) points.set(key, { key, name: name ?? '-', routeId, trips: [], waiting: [] })
+        if (!points.has(key)) points.set(key, { key, name: name ?? '-', routeId, trips: [], pending: [], assigned: [], waiting: [] })
         return points.get(key)!
     }
-    for (const t of trips) at(t.van_route_id, t.pickup_point_name ?? t.route_name).trips.push(t)
+    for (const t of trips) {
+        const point = at(t.van_route_id, t.pickup_point_name ?? t.route_name)
+        point.trips.push(t)
+        ;(hasDriver(t) ? point.assigned : point.pending).push(t)
+    }
     for (const b of waiting) at(b.van_route_id, b.pickup_point_name).waiting.push(b)
     return [...points.values()].sort((a, b) => a.name.localeCompare(b.name))
 }
@@ -674,7 +677,7 @@ function deletePicked() {
 
                                 <!-- Rows -->
                                 <div
-                                    v-for="row in point.trips"
+                                    v-for="row in point.pending"
                                     :key="row.id"
                                     class="group/row flex items-stretch border-b border-(--gm-board-border) bg-(--gm-board-row) transition-colors hover:bg-(--gm-board-row-hover)"
                                     style="height: 38px"
@@ -811,6 +814,124 @@ function deletePicked() {
                                                 : col.key === 'remarks' ? (b.remarks ?? '')
                                                 : ''
                                             }}</span>
+                                        </div>
+                                    </template>
+                                </div>
+                                <div v-if="point.assigned.length" class="flex items-stretch border-b border-(--gm-board-border) bg-zinc-900" style="height: 28px">
+                                    <div class="sticky left-0 z-30 flex items-center gap-2 bg-zinc-900 pl-3 pr-4 text-xs text-(--gm-board-placeholder)">
+                                        <UIcon name="i-bx-check-circle" class="size-4 shrink-0 text-emerald-400" />
+                                        Driver assigned · {{ point.assigned.length }} trip{{ point.assigned.length === 1 ? '' : 's' }}
+                                    </div>
+                                    <div class="flex-1 bg-zinc-900" />
+                                </div>
+                                <!-- Trips with their driver, under the pending ones -->
+                                <div
+                                    v-for="row in point.assigned"
+                                    :key="row.id"
+                                    class="group/row flex items-stretch border-b border-(--gm-board-border) bg-(--gm-board-row) transition-colors hover:bg-(--gm-board-row-hover)"
+                                    style="height: 38px"
+                                >
+                                    <div :style="{ width: `${CHECKBOX_WIDTH}px` }" class="sticky left-0 z-30 flex shrink-0 items-center justify-center bg-(--gm-board-row) group-hover/row:bg-(--gm-board-row-hover)">
+                                        <div class="absolute bottom-0 left-0 top-0 w-1.5" :style="{ backgroundColor: group.color }" />
+                                        <input type="checkbox" class="size-4 rounded border border-(--gm-board-checkbox) bg-transparent accent-(--gm-focus) opacity-70 group-hover/row:opacity-100" :aria-label="`Select ${row.trip_no}`" :checked="isPicked(row)" @change="togglePick(row)">
+                                    </div>
+                                    <div :style="{ width: `${VAN_NAME_WIDTH}px`, left: `${CHECKBOX_WIDTH}px` }" class="sticky z-30 flex shrink-0 select-none items-center justify-center border-l border-(--gm-board-border) bg-(--gm-board-row) text-[13px] group-hover/row:bg-(--gm-board-row-hover)">
+                                        <span class="truncate px-2">{{ row.trip_no }}</span>
+                                        <button type="button" class="absolute right-1 flex size-6 items-center justify-center rounded text-(--gm-board-placeholder) opacity-0 hover:text-white group-hover/row:opacity-100" title="Namelist" @click="openNamelist(row)">
+                                            <UIcon name="i-bx-printer" class="size-4" />
+                                        </button>
+                                    </div>
+
+                                    <template v-for="col in VAN_COLUMNS" :key="col.key">
+                                        <!-- Status chip -->
+                                        <div v-if="col.type === 'status'" :style="{ width: `${col.width}px` }" class="shrink-0 border-l border-(--gm-board-border)">
+                                            <button
+                                                type="button"
+                                                class="flex size-full items-center justify-center px-2 text-center text-[13px] font-medium"
+                                                :class="{ 'outline-2 -outline-offset-2 outline-(--gm-action) outline': statusMenu.row === row }"
+                                                :style="statusStyle(row.status)"
+                                                title="Change status"
+                                                :disabled="!canWrite"
+                                                @click="openStatusMenu(row, $event)"
+                                            >
+                                                {{ vanStatus(row.status)?.label ?? row.status }}
+                                            </button>
+                                        </div>
+
+                                        <!-- Searchable picker (driver, route) -->
+                                        <div v-else-if="col.type === 'picker'" :style="{ width: `${col.width}px` }" class="shrink-0 border-l border-(--gm-board-border)">
+                                            <button
+                                                type="button"
+                                                class="group/picker flex size-full items-center justify-center gap-1 px-2 text-[13px] hover:bg-(--gm-board-cell-hover)"
+                                                :class="{ 'outline-2 -outline-offset-2 outline-(--gm-action) outline': pickerMenu.row === row && pickerMenu.key === col.key }"
+                                                :disabled="!canWrite"
+                                                :title="vanCellValue(row, col.key) || undefined"
+                                                @click="openPickerMenu(row, col.key, $event)"
+                                            >
+                                                <span class="truncate" :class="vanCellValue(row, col.key) ? 'text-(--gm-board-text)' : 'text-(--gm-board-placeholder)'">
+                                                    {{ vanCellValue(row, col.key) || `Select ${col.key === 'driverName' ? 'driver' : 'route'}` }}
+                                                </span>
+                                                <UIcon name="i-bx-chevron-down" class="size-4 text-(--gm-board-placeholder) opacity-0 group-hover/picker:opacity-100" />
+                                            </button>
+                                        </div>
+
+                                        <!-- Read-only, from a linked record -->
+                                        <div
+                                            v-else-if="col.type === 'readonly' && col.key === 'customers' && row.customers?.length"
+                                            :style="{ width: `${col.width}px` }"
+                                            class="flex shrink-0 cursor-pointer select-none items-center justify-center border-l border-(--gm-board-border) text-[13px] text-(--gm-action) hover:underline"
+                                            :title="`${row.customers.join('\n')}\n\nClick for the details`"
+                                            @click="openCustomers(row)"
+                                        >
+                                            <span class="truncate px-2">{{ vanCellValue(row, col.key) || '-' }}</span>
+                                        </div>
+                                        <!-- No bookings yet: staff can open the popup to add one -->
+                                        <div
+                                            v-else-if="col.type === 'readonly' && col.key === 'customers' && canWrite && row.status !== 'cancelled'"
+                                            :style="{ width: `${col.width}px` }"
+                                            class="group/cust flex shrink-0 cursor-pointer select-none items-center justify-center border-l border-(--gm-board-border) text-[13px] text-(--gm-board-text-muted) hover:text-(--gm-action)"
+                                            title="Add passengers"
+                                            @click="openCustomers(row)"
+                                        >
+                                            <span class="hidden items-center gap-1 group-hover/cust:flex"><UIcon name="i-bx-user-plus" /> Add</span>
+                                            <span class="group-hover/cust:hidden">-</span>
+                                        </div>
+                                        <div
+                                            v-else-if="col.type === 'readonly' && col.key === 'pickupPoint' && row.pickup_point_name"
+                                            :style="{ width: `${col.width}px` }"
+                                            class="flex shrink-0 cursor-pointer select-none items-center justify-center border-l border-(--gm-board-border) text-[13px] text-(--gm-board-text-muted) hover:text-(--gm-board-text)"
+                                            :title="row.pickup_point_name"
+                                            @click="pickupView = row"
+                                        >
+                                            <span class="truncate px-2">{{ row.pickup_point_name }}</span>
+                                        </div>
+                                        <div v-else-if="col.type === 'readonly'" :style="{ width: `${col.width}px` }" class="flex shrink-0 cursor-not-allowed select-none items-center justify-center border-l border-(--gm-board-border) text-[13px] text-(--gm-board-text-muted)" :title="vanCellValue(row, col.key) || 'Filled automatically'">
+                                            <span class="truncate px-2">{{ vanCellValue(row, col.key) || '-' }}</span>
+                                        </div>
+
+                                        <!-- Pick up / return time -->
+                                        <div v-else-if="col.type === 'time'" :style="{ width: `${col.width}px` }" class="flex shrink-0 items-center justify-center border-l border-(--gm-board-border) text-[13px]">
+                                            <input
+                                                type="time"
+                                                :value="vanCellValue(row, col.key)"
+                                                class="time-input w-full rounded bg-transparent px-2 text-center text-[13px] outline-none focus:ring-2 focus:ring-(--gm-focus)"
+                                                :aria-label="`${col.label} time for ${row.trip_no}`"
+                                                :disabled="!canWrite"
+                                                @change="saveTime(row, col.key, ($event.target as HTMLInputElement).value)"
+                                            >
+                                        </div>
+
+                                        <!-- Editable text or number -->
+                                        <div v-else :style="{ width: `${col.width}px` }" class="flex shrink-0 items-center justify-center border-l border-(--gm-board-border) text-[13px]">
+                                            <span
+                                                class="w-full truncate px-2 text-center outline-none"
+                                                :inputmode="col.type === 'number' ? 'numeric' : undefined"
+                                                :contenteditable="canWrite"
+                                                spellcheck="false"
+                                                @keydown.enter.prevent="commitEdit($event, row, col.key, col.label)"
+                                                @keydown.esc="($event.target as HTMLElement).blur()"
+                                                @blur="revertEdit($event, vanCellValue(row, col.key))"
+                                            >{{ vanCellValue(row, col.key) }}</span>
                                         </div>
                                     </template>
                                 </div>
