@@ -17,8 +17,9 @@ import type { VanBookingRow } from '~/utils/vanBookings'
 // bookings still waiting there; "Make trip" (VanAssignModal, POST /fleet/van-trips/plan) puts waiting bookings on a new
 // trip with one van (14 pax) or limos (5 each). In a trip's passenger popup a booking can move to a later trip at the
 // same point (exchange driver) or go back to waiting, and the trip's namelist prints (pages/van/namelist.vue).
-// Since 10 Dec 2026 (user) each pickup point shows first what has no driver yet (trips without a driver, then waiting
-// bookings) and, under them, the trips that have their driver ("those that assign put under the pending driver").
+// Since 10 Dec 2026 (user) each date shows first, by pickup point, what has no driver yet (trips without a driver,
+// then bookings waiting for a trip), and at the bottom of the date the trips that have their driver ("The assigned
+// driver at the bottom. Keep waiting for trip above assign").
 
 const props = withDefaults(
     defineProps<{
@@ -139,21 +140,17 @@ function bookingMatches(b: VanBookingRow): boolean {
         .some((v) => v?.toLowerCase().includes(q))
 }
 
-interface PointGroup { key: string; name: string; routeId: number | null; trips: VanRow[]; pending: VanRow[]; assigned: VanRow[]; waiting: VanBookingRow[] }
+interface PointGroup { key: string; name: string; routeId: number | null; trips: VanRow[]; waiting: VanBookingRow[] }
 const hasDriver = (row: VanRow) => !!(row.drivers?.length || row.driver_id)
 /** A date's trips and waiting bookings by pickup point (user, 9 Dec 2026: "group them by pickup point"), by name. */
 function byPoint(trips: VanRow[], waiting: VanBookingRow[]): PointGroup[] {
     const points = new Map<string, PointGroup>()
     const at = (routeId: number | null, name: string | null) => {
         const key = pointKey(routeId, name)
-        if (!points.has(key)) points.set(key, { key, name: name ?? '-', routeId, trips: [], pending: [], assigned: [], waiting: [] })
+        if (!points.has(key)) points.set(key, { key, name: name ?? '-', routeId, trips: [], waiting: [] })
         return points.get(key)!
     }
-    for (const t of trips) {
-        const point = at(t.van_route_id, t.pickup_point_name ?? t.route_name)
-        point.trips.push(t)
-        ;(hasDriver(t) ? point.assigned : point.pending).push(t)
-    }
+    for (const t of trips) at(t.van_route_id, t.pickup_point_name ?? t.route_name).trips.push(t)
     for (const b of waiting) at(b.van_route_id, b.pickup_point_name).waiting.push(b)
     return [...points.values()].sort((a, b) => a.name.localeCompare(b.name))
 }
@@ -165,7 +162,8 @@ const groups = computed(() => {
         .map((date, i) => {
             const items = (rowsByDate.value[date] ?? []).filter(matches)
             const waiting = (waitingByDate.value[date] ?? []).filter(bookingMatches)
-            return { date, title: groupTitle(date), color: GROUP_COLOURS[i % GROUP_COLOURS.length]!, items, waiting, points: byPoint(items, waiting) }
+            const assigned = items.filter(hasDriver)
+            return { date, title: groupTitle(date), color: GROUP_COLOURS[i % GROUP_COLOURS.length]!, items, waiting, assigned, assignedPoints: byPoint(assigned, []), points: byPoint(items.filter((t) => !hasDriver(t)), waiting) }
         })
         .reverse()
 })
@@ -677,7 +675,7 @@ function deletePicked() {
 
                                 <!-- Rows -->
                                 <div
-                                    v-for="row in point.pending"
+                                    v-for="row in point.trips"
                                     :key="row.id"
                                     class="group/row flex items-stretch border-b border-(--gm-board-border) bg-(--gm-board-row) transition-colors hover:bg-(--gm-board-row-hover)"
                                     style="height: 38px"
@@ -817,16 +815,35 @@ function deletePicked() {
                                         </div>
                                     </template>
                                 </div>
-                                <div v-if="point.assigned.length" class="flex items-stretch border-b border-(--gm-board-border) bg-zinc-900" style="height: 28px">
+                                </template>
+                                <div v-if="group.assigned.length" class="flex items-stretch border-b border-(--gm-board-border) bg-zinc-900" style="height: 28px">
                                     <div class="sticky left-0 z-30 flex items-center gap-2 bg-zinc-900 pl-3 pr-4 text-xs text-(--gm-board-placeholder)">
                                         <UIcon name="i-bx-check-circle" class="size-4 shrink-0 text-emerald-400" />
-                                        Driver assigned · {{ point.assigned.length }} trip{{ point.assigned.length === 1 ? '' : 's' }}
+                                        Driver assigned · {{ group.assigned.length }} trip{{ group.assigned.length === 1 ? '' : 's' }}
                                     </div>
                                     <div class="flex-1 bg-zinc-900" />
                                 </div>
-                                <!-- Trips with their driver, under the pending ones -->
+                                <!-- Trips with their driver, at the bottom of the date, by pickup point. Where a waiting point has
+                                     Make trip, an assigned trip has its passenger list and its namelist (user, 10 Dec 2026). -->
+                                <template v-for="point in group.assignedPoints" :key="`a-${point.key}`">
+                                <div class="flex items-stretch border-b border-(--gm-board-border) bg-zinc-800" style="height: 34px">
+                                    <div class="sticky left-0 z-30 flex items-center gap-2 bg-zinc-800 pl-3 pr-4 text-[13px]">
+                                        <UIcon name="i-bx-map-pin" class="size-4 shrink-0" :style="{ color: group.color }" />
+                                        <span class="truncate font-semibold text-white">{{ point.name }}</span>
+                                        <span class="shrink-0 text-xs text-(--gm-board-placeholder)">{{ point.trips.length }} trip{{ point.trips.length === 1 ? '' : 's' }} · {{ pointSeats(point.trips) }}</span>
+                                        <template v-for="t in point.trips" :key="t.id">
+                                            <button type="button" class="flex shrink-0 items-center gap-1 rounded bg-zinc-700 px-2 py-0.5 text-xs font-medium text-white hover:bg-zinc-600" @click="openCustomers(t)">
+                                                <UIcon name="i-bx-list-ul" class="size-3.5" /> Passengers{{ point.trips.length > 1 ? ` ${t.trip_no}` : '' }}
+                                            </button>
+                                            <button type="button" class="flex shrink-0 items-center gap-1 rounded bg-(--gm-action) px-2 py-0.5 text-xs font-medium text-white hover:bg-(--gm-action-hover)" @click="openNamelist(t)">
+                                                <UIcon name="i-bx-printer" class="size-3.5" /> Print namelist{{ point.trips.length > 1 ? ` ${t.trip_no}` : '' }}
+                                            </button>
+                                        </template>
+                                    </div>
+                                    <div class="flex-1 bg-zinc-800" />
+                                </div>
                                 <div
-                                    v-for="row in point.assigned"
+                                    v-for="row in point.trips"
                                     :key="row.id"
                                     class="group/row flex items-stretch border-b border-(--gm-board-border) bg-(--gm-board-row) transition-colors hover:bg-(--gm-board-row-hover)"
                                     style="height: 38px"
