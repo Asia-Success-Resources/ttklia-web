@@ -135,7 +135,8 @@ async function pickTrip(trip: Trip) {
     seats.value = []
     fetchingSeats.value = true
     try {
-        const res = await api.get<{ data: SaleSeat[] }>(path(`/bus/trips/${trip.uuid}/seats`))
+        // v2 override seats: each with `booked` and `operator`; an operator that blocked selling does not stop it.
+        const res = await api.get<{ data: SaleSeat[] }>(path(`/bus/trips/${trip.uuid}/seats`), { collection: 1 })
         seats.value = res?.data ?? []
     } catch (e) {
         error.value = problemText(e, 'Unable to load seats.')
