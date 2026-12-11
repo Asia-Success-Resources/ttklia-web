@@ -216,7 +216,7 @@ async function act(method: 'post' | 'patch', action: string, body: Record<string
                                 <dd class="font-medium text-highlighted">{{ f.value ?? '-' }}</dd>
                             </template>
                             <dt class="text-muted">Status</dt>
-                            <dd><UBadge :label="tripStatusLabels[status] ?? status" :color="tripStatusColor(status)" variant="soft" /></dd>
+                            <dd><UBadge :label="tripStatusLabels[status] ?? status" :color="tripStatusColor(status)" variant="soft" class="rounded-full" /></dd>
                         </dl>
                         <USkeleton v-else class="h-64 w-full" />
                     </div>
@@ -241,7 +241,7 @@ async function act(method: 'post' | 'patch', action: string, body: Record<string
                                 <span v-else class="font-medium text-highlighted">{{ l.zone ?? l.destination ?? `Trip ${l.id}` }} <span class="text-muted">(this trip)</span></span>
                                 <span class="flex items-center gap-3">
                                     <span class="text-muted">{{ l.available_seats ?? '-' }} seats left</span>
-                                    <UBadge :label="tripStatusLabels[l.display_status ?? l.status] ?? l.status" :color="tripStatusColor(l.display_status ?? l.status)" variant="soft" />
+                                    <UBadge :label="tripStatusLabels[l.display_status ?? l.status] ?? l.status" :color="tripStatusColor(l.display_status ?? l.status)" variant="soft" class="rounded-full" />
                                 </span>
                             </li>
                         </ul>

@@ -68,7 +68,7 @@ const LEGEND = [
 
 function statusCell(r: Row) {
     const s = statusOf(r)
-    return h(resolveComponent('UBadge'), { label: tripStatusLabels[s] ?? s, variant: 'solid', color: tripStatusColor(s), class: 'min-w-20 justify-center' })
+    return h(resolveComponent('UBadge'), { label: tripStatusLabels[s] ?? s, variant: 'solid', color: tripStatusColor(s), class: 'min-w-20 justify-center rounded-full' })
 }
 
 const columns: TableColumn<Row>[] = [
@@ -161,7 +161,7 @@ onMounted(() => {
         <template #table>
             <div class="flex flex-wrap items-center gap-2 px-5 py-3 text-xs text-muted">
                 <span>Status:</span>
-                <UBadge v-for="l in LEGEND" :key="l.status" :label="l.label" :color="tripStatusColor(l.status)" variant="solid" size="sm" />
+                <UBadge v-for="l in LEGEND" :key="l.status" :label="l.label" :color="tripStatusColor(l.status)" variant="solid" size="sm" class="rounded-full" />
                 <span class="ml-auto">Set by the operator's system provider</span>
             </div>
             <UTable :data="tableRows" :columns="columns" :loading="list.pending.value" :meta="tableMeta" empty="There are no trips found.">
