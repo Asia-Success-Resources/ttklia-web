@@ -58,6 +58,8 @@ export interface OpsAppConfig {
      * title row, instead of the search on its own row below. The bus app turns it on.
      */
     v2ListHeader?: boolean
+    /** A full screen button in the header, also on F11 (user, 11/12/2026: the fleet app). */
+    fullscreen?: boolean
 }
 
 /** One dropdown in a list page's Filter panel (ttklia-v2 model `$filters`). `type: 'date'` shows a date field,

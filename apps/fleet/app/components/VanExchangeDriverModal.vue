@@ -115,7 +115,7 @@ async function save() {
                 <UAlert v-if="form.error" color="error" variant="soft" :title="form.error" />
                 <div class="flex justify-end gap-2">
                     <UButton label="Cancel" color="neutral" variant="ghost" @click="open = false" />
-                    <UButton type="submit" icon="i-bx-swap-horizontal" label="Exchange driver" :loading="form.saving" />
+                    <UButton type="submit" color="warning" icon="i-bx-swap-horizontal" label="Exchange driver" :loading="form.saving" />
                 </div>
             </form>
         </template>

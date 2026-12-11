@@ -8,6 +8,8 @@ const { links } = useOpsMenu()
 const { me } = useMe()
 const api = useApi()
 const { logout } = useAuth()
+/** The full screen button (app.config ops.fullscreen: the fleet app). */
+const fullscreen = computed(() => !!(useAppConfig().ops as { fullscreen?: boolean } | undefined)?.fullscreen)
 
 function toggleSidebar() {
     if (import.meta.client && window.innerWidth < 1024) mobileOpen.value = !mobileOpen.value
@@ -71,6 +73,7 @@ const userItems = computed<DropdownMenuItem[][]>(() => [
 
         <div class="flex-1" />
 
+        <OpsFullscreenToggle v-if="fullscreen" />
         <ThemeToggle />
         <OpsWorkspaceSwitcher />
         <OpsNotifications />

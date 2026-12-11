@@ -739,8 +739,8 @@ function deletePicked() {
                                     </div>
                                     <div :style="{ width: `${VAN_NAME_WIDTH}px`, left: `${CHECKBOX_WIDTH}px` }" class="sticky z-30 flex shrink-0 select-none items-center justify-center border-l border-(--gm-board-border) bg-(--gm-board-row) text-[13px] group-hover/row:bg-(--gm-board-row-hover)">
                                         <span class="truncate px-2">{{ row.trip_no }}</span>
-                                        <button type="button" class="absolute right-1 flex size-6 items-center justify-center rounded text-(--gm-board-placeholder) opacity-0 hover:text-white group-hover/row:opacity-100" title="Namelist" @click="openNamelist(row)">
-                                            <UIcon name="i-bx-printer" class="size-4" />
+                                        <button type="button" class="absolute right-1 flex size-6 items-center justify-center rounded text-(--gm-board-placeholder) opacity-0 hover:text-white group-hover/row:opacity-100" title="Driver's namelist" @click="openNamelist(row)">
+                                            <UIcon name="i-bx-clipboard-detail" class="size-4" />
                                         </button>
                                     </div>
 
@@ -891,12 +891,12 @@ function deletePicked() {
                                                 <UIcon name="i-bx-list-ul" class="size-3.5" /> Passengers
                                             </button>
                                             <button type="button" class="flex shrink-0 items-center gap-1 rounded bg-(--gm-action) px-2 py-0.5 text-xs font-medium text-white hover:bg-(--gm-action-hover)" @click="openNamelist(point.trips[0]!)">
-                                                <UIcon name="i-bx-printer" class="size-3.5" /> Driver's namelist
+                                                <UIcon name="i-bx-clipboard-detail" class="size-3.5" /> Driver's namelist
                                             </button>
-                                            <button type="button" class="flex shrink-0 items-center gap-1 rounded bg-zinc-700 px-2 py-0.5 text-xs font-medium text-white hover:bg-zinc-600" @click="openNamelist(point.trips[0]!, 'manifest')">
-                                                <UIcon name="i-bx-file" class="size-3.5" /> Genting Manifest
+                                            <button type="button" class="flex shrink-0 items-center gap-1 rounded bg-[#da1f2c] px-2 py-0.5 text-xs font-medium text-white hover:bg-[#b81824]" @click="openNamelist(point.trips[0]!, 'manifest')">
+                                                <GentingIcon /> Genting Manifest
                                             </button>
-                                            <button v-if="canWrite && canExchangeTrip(point.trips[0]!)" type="button" class="flex shrink-0 items-center gap-1 rounded bg-zinc-700 px-2 py-0.5 text-xs font-medium text-white hover:bg-zinc-600" @click="openExchange(point.trips[0]!)">
+                                            <button v-if="canWrite && canExchangeTrip(point.trips[0]!)" type="button" class="flex shrink-0 items-center gap-1 rounded bg-amber-600 px-2 py-0.5 text-xs font-medium text-white hover:bg-amber-500" @click="openExchange(point.trips[0]!)">
                                                 <UIcon name="i-bx-swap-horizontal" class="size-3.5" /> Exchange driver
                                             </button>
                                             <span v-if="point.trips[0]!.status === 'completed'" class="flex shrink-0 items-center gap-1 rounded bg-emerald-700/40 px-2 py-0.5 text-xs font-medium text-emerald-300">
@@ -915,18 +915,18 @@ function deletePicked() {
                                         </UDropdownMenu>
                                         <UDropdownMenu :items="tripPick(point.trips, 'namelist')" :content="{ align: 'start' }">
                                             <button type="button" class="flex shrink-0 items-center gap-1 rounded bg-(--gm-action) px-2 py-0.5 text-xs font-medium text-white hover:bg-(--gm-action-hover)">
-                                                <UIcon name="i-bx-printer" class="size-3.5" /> Driver's namelist
+                                                <UIcon name="i-bx-clipboard-detail" class="size-3.5" /> Driver's namelist
                                                 <UIcon name="i-bx-chevron-down" class="size-3.5" />
                                             </button>
                                         </UDropdownMenu>
                                         <UDropdownMenu :items="tripPick(point.trips, 'manifest')" :content="{ align: 'start' }">
-                                            <button type="button" class="flex shrink-0 items-center gap-1 rounded bg-zinc-700 px-2 py-0.5 text-xs font-medium text-white hover:bg-zinc-600">
-                                                <UIcon name="i-bx-file" class="size-3.5" /> Genting Manifest
+                                            <button type="button" class="flex shrink-0 items-center gap-1 rounded bg-[#da1f2c] px-2 py-0.5 text-xs font-medium text-white hover:bg-[#b81824]">
+                                                <GentingIcon /> Genting Manifest
                                                 <UIcon name="i-bx-chevron-down" class="size-3.5" />
                                             </button>
                                         </UDropdownMenu>
                                         <UDropdownMenu v-if="canWrite" :items="tripPick(point.trips, 'exchange')" :content="{ align: 'start' }">
-                                            <button type="button" class="flex shrink-0 items-center gap-1 rounded bg-zinc-700 px-2 py-0.5 text-xs font-medium text-white hover:bg-zinc-600">
+                                            <button type="button" class="flex shrink-0 items-center gap-1 rounded bg-amber-600 px-2 py-0.5 text-xs font-medium text-white hover:bg-amber-500">
                                                 <UIcon name="i-bx-swap-horizontal" class="size-3.5" /> Exchange driver
                                                 <UIcon name="i-bx-chevron-down" class="size-3.5" />
                                             </button>
@@ -953,8 +953,8 @@ function deletePicked() {
                                     </div>
                                     <div :style="{ width: `${VAN_NAME_WIDTH}px`, left: `${CHECKBOX_WIDTH}px` }" class="sticky z-30 flex shrink-0 select-none items-center justify-center border-l border-(--gm-board-border) bg-(--gm-board-row) text-[13px] group-hover/row:bg-(--gm-board-row-hover)">
                                         <span class="truncate px-2">{{ row.trip_no }}</span>
-                                        <button type="button" class="absolute right-1 flex size-6 items-center justify-center rounded text-(--gm-board-placeholder) opacity-0 hover:text-white group-hover/row:opacity-100" title="Namelist" @click="openNamelist(row)">
-                                            <UIcon name="i-bx-printer" class="size-4" />
+                                        <button type="button" class="absolute right-1 flex size-6 items-center justify-center rounded text-(--gm-board-placeholder) opacity-0 hover:text-white group-hover/row:opacity-100" title="Driver's namelist" @click="openNamelist(row)">
+                                            <UIcon name="i-bx-clipboard-detail" class="size-4" />
                                         </button>
                                     </div>
 
@@ -1159,12 +1159,12 @@ function deletePicked() {
                 <UAlert v-else-if="customers.error" color="error" variant="soft" :title="customers.error" />
                 <div v-else-if="customerRows.length === 0" class="space-y-3 py-6 text-center text-sm text-gray-500">
                     <p>No bookings on this trip yet.</p>
-                    <UButton v-if="customers.trip" icon="i-bx-printer" label="Driver's namelist" color="neutral" variant="outline" @click="openNamelist(customers.trip)" />
+                    <UButton v-if="customers.trip" icon="i-bx-clipboard-detail" label="Driver's namelist" color="neutral" variant="outline" @click="openNamelist(customers.trip)" />
                     <UButton v-if="canWrite && customers.trip?.status !== 'cancelled'" icon="i-bx-user-plus" label="Add booking" @click="openPaxForm()" />
                 </div>
                 <div v-else class="space-y-4">
                     <div class="flex justify-end gap-2">
-                        <UButton v-if="customers.trip" icon="i-bx-printer" label="Driver's namelist" color="neutral" variant="outline" size="sm" @click="openNamelist(customers.trip)" />
+                        <UButton v-if="customers.trip" icon="i-bx-clipboard-detail" label="Driver's namelist" color="neutral" variant="outline" size="sm" @click="openNamelist(customers.trip)" />
                         <UButton v-if="canWrite && customers.trip?.status !== 'cancelled'" icon="i-bx-user-plus" label="Add booking" size="sm" @click="openPaxForm()" />
                     </div>
                     <div v-for="b in customers.rows" :key="b.reference">

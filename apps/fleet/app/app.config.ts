@@ -7,6 +7,8 @@ export default defineAppConfig({
         "title": "Fleet Management",
         "badgeIcon": "i-bx-car",
         "locationInPath": false,
+        // Full screen button in the header, also on F11 (user, 11/12/2026).
+        "fullscreen": true,
         "menu": [
                 {
                         "title": "Today",

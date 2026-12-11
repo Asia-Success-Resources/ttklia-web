@@ -602,8 +602,10 @@ const tripCols = VAN_BOOKING_COLUMNS
                         </tbody>
                     </table>
                     <div class="flex justify-end gap-2">
-                        <UButton icon="i-bx-printer" label="Driver's namelist" color="neutral" variant="outline" size="sm" @click="openTripNamelist(tripView.booking.van_trip_id!)" />
-                        <UButton icon="i-bx-file" label="Genting Manifest" color="neutral" variant="outline" size="sm" @click="openTripNamelist(tripView.booking.van_trip_id!, 'manifest')" />
+                        <UButton icon="i-bx-clipboard-detail" label="Driver's namelist" color="neutral" variant="outline" size="sm" @click="openTripNamelist(tripView.booking.van_trip_id!)" />
+                        <UButton label="Genting Manifest" size="sm" class="bg-[#da1f2c] text-white hover:bg-[#b81824]" @click="openTripNamelist(tripView.booking.van_trip_id!, 'manifest')">
+                            <template #leading><GentingIcon /></template>
+                        </UButton>
                     </div>
                 </div>
             </template>
