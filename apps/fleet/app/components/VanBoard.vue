@@ -873,7 +873,7 @@ function deletePicked() {
                                                 <UIcon name="i-bx-file" class="size-3.5" /> Genting Manifest
                                             </button>
                                             <button v-if="canWrite && point.trips[0]!.drivers?.length" type="button" class="flex shrink-0 items-center gap-1 rounded bg-zinc-700 px-2 py-0.5 text-xs font-medium text-white hover:bg-zinc-600" @click="openExchange(point.trips[0]!)">
-                                                <UIcon name="i-bx-transfer" class="size-3.5" /> Exchange driver
+                                                <UIcon name="i-bx-swap-horizontal" class="size-3.5" /> Exchange driver
                                             </button>
                                         </template>
                                         <template v-else>
@@ -897,7 +897,7 @@ function deletePicked() {
                                         </UDropdownMenu>
                                         <UDropdownMenu v-if="canWrite" :items="tripPick(point.trips, 'exchange')" :content="{ align: 'start' }">
                                             <button type="button" class="flex shrink-0 items-center gap-1 rounded bg-zinc-700 px-2 py-0.5 text-xs font-medium text-white hover:bg-zinc-600">
-                                                <UIcon name="i-bx-transfer" class="size-3.5" /> Exchange driver
+                                                <UIcon name="i-bx-swap-horizontal" class="size-3.5" /> Exchange driver
                                                 <UIcon name="i-bx-chevron-down" class="size-3.5" />
                                             </button>
                                         </UDropdownMenu>
@@ -1192,7 +1192,7 @@ function deletePicked() {
                             <div v-for="d in pickerMenu.row.drivers" :key="d.assignment_id" class="flex items-center gap-2 text-[13px]">
                                 <span class="min-w-0 flex-1 truncate">{{ d.name ?? '?' }} <span class="text-[11px] text-(--gm-board-text-sub)">{{ d.vehicle_plate }} · {{ d.is_van ? 'Van' : 'Limo' }}{{ d.is_van ? '' : ` · ${VAN_LEGS.find((l) => l.value === d.leg)?.label}` }}</span></span>
                                 <button type="button" class="flex size-6 shrink-0 items-center justify-center rounded text-(--gm-board-placeholder) hover:bg-(--gm-board-chip) hover:text-white" :aria-label="`Exchange ${d.name}`" title="Exchange driver (with reason)" @click="openExchange(pickerMenu.row, d.assignment_id)">
-                                    <UIcon name="i-bx-transfer" class="size-4" />
+                                    <UIcon name="i-bx-swap-horizontal" class="size-4" />
                                 </button>
                                 <button type="button" class="flex size-6 shrink-0 items-center justify-center rounded text-(--gm-board-placeholder) hover:bg-(--gm-board-chip) hover:text-white" :aria-label="`Take ${d.name} off`" @click="removeDriver(pickerMenu.row, d.assignment_id, d.name)">
                                     <UIcon name="i-bx-x" class="size-4" />

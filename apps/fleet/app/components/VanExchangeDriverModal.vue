@@ -27,10 +27,10 @@ const pool = useApiAll<{ id: number; name: string; usual_vehicle: string | null;
     query: () => ({ date: props.date }),
 })
 
-const form = reactive({ replace: null as number | null, driverId: undefined as number | undefined, reason: '', saving: false, error: '', errors: {} as Record<string, string[]> })
+const form = reactive({ replace: null as number | null, driverId: undefined as number | undefined, query: '', reason: '', saving: false, error: '', errors: {} as Record<string, string[]> })
 watch(open, (o) => {
     if (!o) return
-    Object.assign(form, { replace: props.preselect ?? props.drivers[0]?.assignment_id ?? null, driverId: props.preselectDriver ?? undefined, reason: '', saving: false, error: '', errors: {} })
+    Object.assign(form, { replace: props.preselect ?? props.drivers[0]?.assignment_id ?? null, driverId: props.preselectDriver ?? undefined, query: '', reason: '', saving: false, error: '', errors: {} })
     pool.load()
 }, { immediate: true })
 
@@ -42,6 +42,10 @@ const driverItems = computed(() => pool.rows.value.filter((d) => !onTrip.value.h
         ? [d.usual_vehicle, d.usual_vehicle_type ? (d.usual_vehicle_type === 'van' ? 'Van' : 'Limo') : ''].filter(Boolean).join(' · ') || 'No usual vehicle'
         : d.day_status.replace(/_/g, ' '),
 })))
+const shownDrivers = computed(() => {
+    const q = form.query.trim().toLowerCase()
+    return q ? driverItems.value.filter((d) => d.label.toLowerCase().includes(q)) : driverItems.value
+})
 const newDriver = computed(() => pool.rows.value.find((d) => d.id === form.driverId) ?? null)
 const comingOff = computed(() => {
     if (newDriver.value?.usual_vehicle_type === 'van') return props.drivers
@@ -53,7 +57,7 @@ async function save() {
     form.error = ''
     form.errors = {}
     if (!form.replace) { form.error = 'Choose the driver coming off'; return }
-    if (!newDriver.value) { form.errors = { driver_id: ['Choose the new driver'] }; return }
+    if (!newDriver.value) { form.errors = { driver_id: ['Choose New Driver'] }; return }
     if (!newDriver.value.usual_vehicle_id) { form.errors = { driver_id: ['This driver has no usual vehicle; set today\'s car on Drivers first'] }; return }
     if (!form.reason.trim()) { form.errors = { reason: ['Give the reason for the exchange'] }; return }
     form.saving = true
@@ -85,8 +89,24 @@ async function save() {
                     </div>
                 </UFormField>
                 <p v-else-if="drivers[0]" class="text-sm">Coming off: <span class="font-medium">{{ drivers[0].name ?? '?' }}</span> <span class="text-gray-500">{{ drivers[0].vehicle_plate }}</span></p>
-                <UFormField label="New driver" required :error="err('driver_id') || err('vehicle_id')">
-                    <USelectMenu v-model="form.driverId" :items="driverItems" value-key="value" :loading="pool.pending.value" placeholder="Choose the driver" class="w-full" />
+                <!-- A list inside the modal, not a dropdown, so it never runs past the modal (user, 11 Dec 2026). -->
+                <UFormField label="Choose New Driver" required :error="err('driver_id') || err('vehicle_id')">
+                    <UInput v-model="form.query" icon="i-bx-search" placeholder="Search driver" class="mb-2 w-full" />
+                    <AppFetching v-if="pool.pending.value && !pool.rows.value.length" />
+                    <div v-else class="max-h-56 overflow-y-auto rounded border border-(--ops-border)">
+                        <button
+                            v-for="d in shownDrivers"
+                            :key="d.value"
+                            type="button"
+                            class="flex w-full items-center justify-between gap-2 border-b border-(--ops-border) px-3 py-2 text-left text-sm last:border-b-0 hover:bg-elevated"
+                            :class="form.driverId === d.value ? 'bg-(--gm-action)/15 font-semibold' : ''"
+                            @click="form.driverId = d.value"
+                        >
+                            <span class="truncate">{{ d.label }}</span>
+                            <span class="shrink-0 text-xs text-gray-500">{{ d.description }}</span>
+                        </button>
+                        <p v-if="!shownDrivers.length" class="px-3 py-3 text-sm text-gray-500">No driver found.</p>
+                    </div>
                 </UFormField>
                 <p v-if="newDriver?.usual_vehicle_type === 'van' && drivers.length > 1" class="text-sm text-warning">A van takes everyone off: {{ comingOff.map((d) => d.name ?? '?').join(', ') }}.</p>
                 <UFormField label="Reason" required :error="err('reason')">
@@ -95,7 +115,7 @@ async function save() {
                 <UAlert v-if="form.error" color="error" variant="soft" :title="form.error" />
                 <div class="flex justify-end gap-2">
                     <UButton label="Cancel" color="neutral" variant="ghost" @click="open = false" />
-                    <UButton type="submit" icon="i-bx-transfer" label="Exchange driver" :loading="form.saving" />
+                    <UButton type="submit" icon="i-bx-swap-horizontal" label="Exchange driver" :loading="form.saving" />
                 </div>
             </form>
         </template>
