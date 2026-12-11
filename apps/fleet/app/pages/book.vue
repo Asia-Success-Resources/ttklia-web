@@ -73,9 +73,9 @@ function clock(t: string): string {
     return m ? `${h12}.${String(m).padStart(2, '0')}${suffix}` : `${h12}${suffix}`
 }
 
-const pickupItems = computed(() =>
-    (info.value?.pickup_points ?? []).map((p) => ({ label: `${p.name}  (${clock(p.departs)} to ${clock(p.returns)})`, value: p.id })),
-)
+// The point by name only; its pickup and return times show in their own fields below it (user, 11 Dec 2026).
+const pickupItems = computed(() => (info.value?.pickup_points ?? []).map((p) => ({ label: p.name, value: p.id })))
+const pickedPoint = computed(() => info.value?.pickup_points.find((p) => p.id === form.pickup_point_id) ?? null)
 
 async function load() {
     loadError.value = ''
@@ -198,7 +198,7 @@ function fmtDate(d: string): string {
 
                 <div class="rounded-2xl bg-(--ops-card) p-6 shadow-sm">
                     <UFormField
-                        label="接送地点包括 (出发时间 & 回程时间) Pickup Point included (Departure time & Return time)"
+                        label="接送地点 Pickup Point"
                         required
                         :error="errors.pickup_point_id"
                     >
@@ -213,6 +213,14 @@ function fmtDate(d: string): string {
                             size="lg"
                         />
                     </UFormField>
+                    <div class="mt-4 grid grid-cols-2 gap-4">
+                        <UFormField label="出发时间 Pickup">
+                            <UInput :model-value="pickedPoint ? clock(pickedPoint.departs) : ''" placeholder="-" disabled class="w-full" size="lg" />
+                        </UFormField>
+                        <UFormField label="回程时间 Return">
+                            <UInput :model-value="pickedPoint ? clock(pickedPoint.returns) : ''" placeholder="-" disabled class="w-full" size="lg" />
+                        </UFormField>
+                    </div>
                 </div>
 
                 <UAlert v-if="error" color="error" variant="soft" :title="error" />

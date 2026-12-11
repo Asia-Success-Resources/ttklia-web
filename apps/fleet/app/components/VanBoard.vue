@@ -482,6 +482,16 @@ async function setPicker(id: number) {
     await reloadAll()
 }
 
+/** The menu of an assigned pickup point band with several trips: per trip, its passengers and its two sheets. */
+function assignedTripMenu(trips: VanRow[]) {
+    return trips.map((t) => [
+        { type: 'label' as const, label: `${t.trip_no} · ${pickupTime(t.pickup_at)} · ${vanDriversLabel(t) || 'no driver'}` },
+        { label: 'Passengers', icon: 'i-bx-list-ul', onSelect: () => openCustomers(t) },
+        { label: "Driver's namelist", icon: 'i-bx-printer', onSelect: () => openNamelist(t) },
+        { label: 'Genting Manifest', icon: 'i-bx-file', onSelect: () => openNamelist(t, 'manifest') },
+    ])
+}
+
 /** The leg a limo driver picked next is added on (a van always drives both ways). */
 const limoLeg = ref<VanLeg>('both')
 async function removeDriver(row: VanRow, assignmentId: number, name: string | null) {
@@ -832,17 +842,25 @@ function deletePicked() {
                                         <UIcon name="i-bx-map-pin" class="size-4 shrink-0" :style="{ color: group.color }" />
                                         <span class="truncate font-semibold text-white">{{ point.name }}</span>
                                         <span class="shrink-0 text-xs text-(--gm-board-placeholder)">{{ point.trips.length }} trip{{ point.trips.length === 1 ? '' : 's' }} · {{ pointSeats(point.trips) }}</span>
-                                        <template v-for="t in point.trips" :key="t.id">
-                                            <button type="button" class="flex shrink-0 items-center gap-1 rounded bg-zinc-700 px-2 py-0.5 text-xs font-medium text-white hover:bg-zinc-600" @click="openCustomers(t)">
-                                                <UIcon name="i-bx-list-ul" class="size-3.5" /> Passengers{{ point.trips.length > 1 ? ` ${t.trip_no}` : '' }}
+                                        <!-- One trip: its buttons. Several (one driver each): one menu, so the band does not run off the
+                                             screen (user, 11 Dec 2026). -->
+                                        <template v-if="point.trips.length === 1">
+                                            <button type="button" class="flex shrink-0 items-center gap-1 rounded bg-zinc-700 px-2 py-0.5 text-xs font-medium text-white hover:bg-zinc-600" @click="openCustomers(point.trips[0]!)">
+                                                <UIcon name="i-bx-list-ul" class="size-3.5" /> Passengers
                                             </button>
-                                            <button type="button" class="flex shrink-0 items-center gap-1 rounded bg-(--gm-action) px-2 py-0.5 text-xs font-medium text-white hover:bg-(--gm-action-hover)" @click="openNamelist(t)">
-                                                <UIcon name="i-bx-printer" class="size-3.5" /> Print namelist{{ point.trips.length > 1 ? ` ${t.trip_no}` : '' }}
+                                            <button type="button" class="flex shrink-0 items-center gap-1 rounded bg-(--gm-action) px-2 py-0.5 text-xs font-medium text-white hover:bg-(--gm-action-hover)" @click="openNamelist(point.trips[0]!)">
+                                                <UIcon name="i-bx-printer" class="size-3.5" /> Driver's namelist
                                             </button>
-                                            <button type="button" class="flex shrink-0 items-center gap-1 rounded bg-zinc-700 px-2 py-0.5 text-xs font-medium text-white hover:bg-zinc-600" @click="openNamelist(t, 'manifest')">
-                                                <UIcon name="i-bx-file" class="size-3.5" /> Manifest Namelist{{ point.trips.length > 1 ? ` ${t.trip_no}` : '' }}
+                                            <button type="button" class="flex shrink-0 items-center gap-1 rounded bg-zinc-700 px-2 py-0.5 text-xs font-medium text-white hover:bg-zinc-600" @click="openNamelist(point.trips[0]!, 'manifest')">
+                                                <UIcon name="i-bx-file" class="size-3.5" /> Genting Manifest
                                             </button>
                                         </template>
+                                        <UDropdownMenu v-else :items="assignedTripMenu(point.trips)" :content="{ align: 'start' }">
+                                            <button type="button" class="flex shrink-0 items-center gap-1 rounded bg-(--gm-action) px-2 py-0.5 text-xs font-medium text-white hover:bg-(--gm-action-hover)">
+                                                <UIcon name="i-bx-list-ul" class="size-3.5" /> Passengers &amp; namelists · {{ point.trips.length }} trips
+                                                <UIcon name="i-bx-chevron-down" class="size-3.5" />
+                                            </button>
+                                        </UDropdownMenu>
                                     </div>
                                     <div class="flex-1 bg-zinc-800" />
                                 </div>
@@ -1063,12 +1081,12 @@ function deletePicked() {
                 <UAlert v-else-if="customers.error" color="error" variant="soft" :title="customers.error" />
                 <div v-else-if="customerRows.length === 0" class="space-y-3 py-6 text-center text-sm text-gray-500">
                     <p>No bookings on this trip yet.</p>
-                    <UButton v-if="customers.trip" icon="i-bx-printer" label="Namelist" color="neutral" variant="outline" @click="openNamelist(customers.trip)" />
+                    <UButton v-if="customers.trip" icon="i-bx-printer" label="Driver's namelist" color="neutral" variant="outline" @click="openNamelist(customers.trip)" />
                     <UButton v-if="canWrite && customers.trip?.status !== 'cancelled'" icon="i-bx-user-plus" label="Add booking" @click="openPaxForm()" />
                 </div>
                 <div v-else class="space-y-4">
                     <div class="flex justify-end gap-2">
-                        <UButton v-if="customers.trip" icon="i-bx-printer" label="Namelist" color="neutral" variant="outline" size="sm" @click="openNamelist(customers.trip)" />
+                        <UButton v-if="customers.trip" icon="i-bx-printer" label="Driver's namelist" color="neutral" variant="outline" size="sm" @click="openNamelist(customers.trip)" />
                         <UButton v-if="canWrite && customers.trip?.status !== 'cancelled'" icon="i-bx-user-plus" label="Add booking" size="sm" @click="openPaxForm()" />
                     </div>
                     <div v-for="b in customers.rows" :key="b.reference">

@@ -11,7 +11,7 @@ import type { VanRow } from '~/utils/vanBoard'
 // The Central Van Manifest (user, 10 Dec 2026: "Latest Manifest NVIP - for GMH Van v2.pdf" in Research) is the second
 // sheet: the Resorts World Genting NVIP arrival manifest, A4 landscape, 14 lines, filled from the same trip. The
 // checker's box, parking bay, NN buy-in and the driver's MyKad stay blank for hand-filling. No ?sheet= opens the
-// namelist; ?sheet=manifest the manifest ("Manifest Namelist" button); ?sheet=both both, the manifest on its own page.
+// namelist; ?sheet=manifest the manifest ("Genting Manifest" button); ?sheet=both both, the manifest on its own page.
 definePageMeta({ layout: 'blank' })
 
 const route = useRoute()
@@ -82,9 +82,9 @@ const printPage = () => window.print()
 type Sheet = 'both' | 'namelist' | 'manifest'
 const sheet = ref<Sheet>(['both', 'manifest'].includes(String(route.query.sheet)) ? (route.query.sheet as Sheet) : 'namelist')
 const sheetItems = [
-    { label: 'Namelist + manifest', value: 'both' },
-    { label: 'Van namelist', value: 'namelist' },
-    { label: 'Manifest Namelist', value: 'manifest' },
+    { label: "Driver's namelist + Genting Manifest", value: 'both' },
+    { label: "Driver's namelist", value: 'namelist' },
+    { label: 'Genting Manifest', value: 'manifest' },
 ]
 const showNamelist = computed(() => sheet.value !== 'manifest')
 const showManifest = computed(() => sheet.value !== 'namelist')

@@ -226,7 +226,6 @@ const columns = computed<TableColumn<Row>[]>(() => [
         :pagination="list.pagination.value"
         :can-export="false"
         :details="false"
-        note="Search by plate."
         @page="list.load"
     >
         <template #actions>
