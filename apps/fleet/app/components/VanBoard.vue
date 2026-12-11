@@ -487,14 +487,38 @@ async function setPicker(id: number) {
 }
 
 /** A multi-trip assigned band's dropdown for one action: the trip numbers (with time and driver) to pick from. */
-function tripPick(trips: VanRow[], action: 'passengers' | 'namelist' | 'manifest' | 'exchange') {
-    return trips.filter((t) => action !== 'exchange' || t.drivers?.length).map((t) => ({
-        label: `${t.trip_no} · ${pickupTime(t.pickup_at)} · ${vanDriversLabel(t) || 'no driver'}`,
+function tripPick(trips: VanRow[], action: 'passengers' | 'namelist' | 'manifest' | 'exchange' | 'complete') {
+    return trips.filter((t) => action === 'exchange' ? canExchangeTrip(t) : action === 'complete' ? t.drivers?.length : true).map((t) => ({
+        label: `${t.trip_no} · ${pickupTime(t.pickup_at)} · ${vanDriversLabel(t) || 'no driver'}${action === 'complete' && t.status === 'completed' ? ' · completed' : ''}`,
+        disabled: action === 'complete' && !canComplete(t),
         onSelect: () => action === 'passengers' ? openCustomers(t)
             : action === 'namelist' ? openNamelist(t)
             : action === 'manifest' ? openNamelist(t, 'manifest')
+            : action === 'complete' ? completeTrip(t)
             : openExchange(t),
     }))
+}
+
+/** A done or cancelled trip keeps its driver: no exchange. */
+const canExchangeTrip = (t: VanRow) => !!t.drivers?.length && !['completed', 'cancelled'].includes(t.status)
+
+// Trip complete (user, 11 Dec 2026): once the trip is done, staff mark it complete; the drivers' jobs complete with
+// it and each driver's commission (the van rate of the route's zone) is keyed for Driver payout.
+const nowTick = ref(Date.now())
+let nowTimer: ReturnType<typeof setInterval> | undefined
+onMounted(() => { nowTimer = setInterval(() => { nowTick.value = Date.now() }, 30_000) })
+onBeforeUnmount(() => clearInterval(nowTimer))
+const canComplete = (t: VanRow) => canWrite.value && !!t.drivers?.length && !['completed', 'cancelled'].includes(t.status)
+    && new Date(t.pickup_at).getTime() <= nowTick.value
+async function completeTrip(t: VanRow) {
+    if (!canComplete(t) || !confirm(`Mark ${t.trip_no} as complete? The driver's commission is then fixed for Driver payout.`)) return
+    try {
+        await api.post(`/fleet/van-trips/${t.id}/complete`)
+        toast.add({ title: `${t.trip_no} completed`, color: 'success' })
+    } catch (e) {
+        failed('Trip', e)
+    }
+    await reloadAll()
 }
 
 // Exchange the driver of an assigned trip, with a reason (VanExchangeDriverModal; user, 11 Dec 2026).
@@ -872,8 +896,14 @@ function deletePicked() {
                                             <button type="button" class="flex shrink-0 items-center gap-1 rounded bg-zinc-700 px-2 py-0.5 text-xs font-medium text-white hover:bg-zinc-600" @click="openNamelist(point.trips[0]!, 'manifest')">
                                                 <UIcon name="i-bx-file" class="size-3.5" /> Genting Manifest
                                             </button>
-                                            <button v-if="canWrite && point.trips[0]!.drivers?.length" type="button" class="flex shrink-0 items-center gap-1 rounded bg-zinc-700 px-2 py-0.5 text-xs font-medium text-white hover:bg-zinc-600" @click="openExchange(point.trips[0]!)">
+                                            <button v-if="canWrite && canExchangeTrip(point.trips[0]!)" type="button" class="flex shrink-0 items-center gap-1 rounded bg-zinc-700 px-2 py-0.5 text-xs font-medium text-white hover:bg-zinc-600" @click="openExchange(point.trips[0]!)">
                                                 <UIcon name="i-bx-swap-horizontal" class="size-3.5" /> Exchange driver
+                                            </button>
+                                            <span v-if="point.trips[0]!.status === 'completed'" class="flex shrink-0 items-center gap-1 rounded bg-emerald-700/40 px-2 py-0.5 text-xs font-medium text-emerald-300">
+                                                <UIcon name="i-bx-check-circle" class="size-3.5" /> Trip completed
+                                            </span>
+                                            <button v-else-if="canComplete(point.trips[0]!)" type="button" class="flex shrink-0 items-center gap-1 rounded bg-emerald-600 px-2 py-0.5 text-xs font-medium text-white hover:bg-emerald-500" @click="completeTrip(point.trips[0]!)">
+                                                <UIcon name="i-bx-check-circle" class="size-3.5" /> Trip complete
                                             </button>
                                         </template>
                                         <template v-else>
@@ -898,6 +928,12 @@ function deletePicked() {
                                         <UDropdownMenu v-if="canWrite" :items="tripPick(point.trips, 'exchange')" :content="{ align: 'start' }">
                                             <button type="button" class="flex shrink-0 items-center gap-1 rounded bg-zinc-700 px-2 py-0.5 text-xs font-medium text-white hover:bg-zinc-600">
                                                 <UIcon name="i-bx-swap-horizontal" class="size-3.5" /> Exchange driver
+                                                <UIcon name="i-bx-chevron-down" class="size-3.5" />
+                                            </button>
+                                        </UDropdownMenu>
+                                        <UDropdownMenu v-if="canWrite" :items="tripPick(point.trips, 'complete')" :content="{ align: 'start' }">
+                                            <button type="button" class="flex shrink-0 items-center gap-1 rounded bg-emerald-600 px-2 py-0.5 text-xs font-medium text-white hover:bg-emerald-500">
+                                                <UIcon name="i-bx-check-circle" class="size-3.5" /> Trip complete
                                                 <UIcon name="i-bx-chevron-down" class="size-3.5" />
                                             </button>
                                         </UDropdownMenu>
