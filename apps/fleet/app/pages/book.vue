@@ -74,7 +74,17 @@ function clock(t: string): string {
 }
 
 // The point by name only; its pickup and return times show in their own fields below it (user, 11 Dec 2026).
-const pickupItems = computed(() => (info.value?.pickup_points ?? []).map((p) => ({ label: p.name, value: p.id })))
+// Today, a point closes at its pickup time (Malaysia time; the API refuses it too, user 11 Dec 2026).
+const nowMyt = ref('')
+const tickMyt = () => { nowMyt.value = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kuala_Lumpur', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date()) }
+onMounted(() => { tickMyt(); const t = setInterval(tickMyt, 30_000); onBeforeUnmount(() => clearInterval(t)) })
+const closedToday = (p: PickupPoint) => !!info.value && form.date === info.value.today && !!nowMyt.value && p.departs.slice(0, 5) <= nowMyt.value
+const pickupItems = computed(() => (info.value?.pickup_points ?? []).map((p) => ({
+    label: closedToday(p) ? `${p.name} (closed today 今天已截止)` : p.name, value: p.id, disabled: closedToday(p),
+})))
+watch(pickupItems, (items) => {
+    if (items.find((i) => i.value === form.pickup_point_id)?.disabled) form.pickup_point_id = undefined
+})
 const pickedPoint = computed(() => info.value?.pickup_points.find((p) => p.id === form.pickup_point_id) ?? null)
 
 async function load() {

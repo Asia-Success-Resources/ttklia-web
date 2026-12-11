@@ -62,6 +62,7 @@ const months = computed(() => {
     return [...keys].sort().map((month) => ({ month, groups: month === activeMonth.value ? list.rows.value.length : (counts.get(month) ?? 0) }))
 })
 function selectMonth(month: string) {
+    if (dateFilter.value && !dateFilter.value.startsWith(month)) dateFilter.value = ''
     activeMonth.value = month
 }
 function addMonth() {
@@ -82,11 +83,14 @@ function matches(b: VanBookingRow): boolean {
         .some((v) => v?.toLowerCase().includes(q))
 }
 
+// Date filter (user, 11 Dec 2026): one day only; its month opens with it.
+const dateFilter = ref('')
+watch(dateFilter, (d) => { if (d && !d.startsWith(activeMonth.value)) activeMonth.value = d.slice(0, 7) })
 /** Dates of the month (newest first), each with its bookings by pickup time. */
 const groups = computed(() => {
     const byDate: Record<string, VanBookingRow[]> = {}
     for (const b of list.rows.value) (byDate[b.service_date] ||= []).push(b)
-    const dates = [...new Set([...Object.keys(byDate), ...addedDates.value])].filter((d) => d.startsWith(activeMonth.value)).sort()
+    const dates = [...new Set([...Object.keys(byDate), ...addedDates.value])].filter((d) => d.startsWith(activeMonth.value) && (!dateFilter.value || d === dateFilter.value)).sort()
     return dates.map((date, i) => {
         const all = byDate[date] ?? []
         const items = all.filter(matches).sort((a, b) => a.pickup_at.localeCompare(b.pickup_at) || a.reference.localeCompare(b.reference))
@@ -423,6 +427,12 @@ const tripCols = VAN_BOOKING_COLUMNS
                             New booking
                         </button>
                     </template>
+                    <div class="flex items-center gap-1">
+                        <input v-model="dateFilter" type="date" class="time-input h-8 rounded border border-(--gm-board-border-strong) bg-transparent px-2 text-sm" aria-label="Show one date" title="Show one date">
+                        <button v-if="dateFilter" type="button" class="flex size-8 items-center justify-center rounded text-(--gm-board-placeholder) hover:bg-(--gm-board-chip) hover:text-white" aria-label="Clear date filter" @click="dateFilter = ''">
+                            <UIcon name="i-bx-x" class="size-4" />
+                        </button>
+                    </div>
                     <div class="relative">
                         <UIcon name="i-bx-search" class="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-(--gm-board-placeholder)" />
                         <input v-model="searchQuery" type="text" placeholder="Search booking, trip, name, Genting ID" aria-label="Search bookings" class="h-8 w-72 rounded border-none bg-transparent pl-8 pr-2 text-sm text-(--gm-board-text) placeholder-(--gm-board-placeholder) focus:outline-none focus:ring-2 focus:ring-(--gm-focus)">

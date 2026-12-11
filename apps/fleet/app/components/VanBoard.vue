@@ -155,9 +155,12 @@ function byPoint(trips: VanRow[], waiting: VanBookingRow[]): PointGroup[] {
     return [...points.values()].sort((a, b) => a.name.localeCompare(b.name))
 }
 
+// Date filter (user, 11 Dec 2026): one day only; its month opens with it.
+const dateFilter = ref('')
+watch(dateFilter, (d) => { if (d && !d.startsWith(activeMonth.value)) activeMonth.value = d.slice(0, 7) })
 /** Date groups of the open month, newest first, as the limo board; each split by pickup point. */
 const groups = computed(() => {
-    const dates = allDates.value.filter((d) => d.startsWith(activeMonth.value))
+    const dates = allDates.value.filter((d) => d.startsWith(activeMonth.value) && (!dateFilter.value || d === dateFilter.value))
     return dates
         .map((date, i) => {
             const items = (rowsByDate.value[date] ?? []).filter(matches)
@@ -199,6 +202,7 @@ const monthBounds = computed(() => {
 })
 
 function selectMonth(month: string) {
+    if (dateFilter.value && !dateFilter.value.startsWith(month)) dateFilter.value = ''
     activeMonth.value = month
     cancelAddGroup()
 }
@@ -602,6 +606,12 @@ function deletePicked() {
                         Import
                     </NuxtLink>
 
+                    <div class="flex items-center gap-1">
+                        <input v-model="dateFilter" type="date" class="time-input h-8 rounded border border-(--gm-board-border-strong) bg-transparent px-2 text-sm" aria-label="Show one date" title="Show one date">
+                        <button v-if="dateFilter" type="button" class="flex size-8 items-center justify-center rounded text-(--gm-board-placeholder) hover:bg-(--gm-board-chip) hover:text-white" aria-label="Clear date filter" @click="dateFilter = ''">
+                            <UIcon name="i-bx-x" class="size-4" />
+                        </button>
+                    </div>
                     <div class="relative">
                         <UIcon name="i-bx-search" class="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-(--gm-board-placeholder)" />
                         <input
