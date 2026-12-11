@@ -473,9 +473,9 @@ async function setPicker(id: number) {
     const isVan = driver.usual_vehicle_type === 'van'
     const current = row.drivers ?? []
     const off = isVan ? current : current.filter((d) => d.is_van)
-    if (off.length && !confirm(`Take ${off.map((d) => d.name ?? '?').join(', ')} off ${row.trip_no}?`)) return
+    // Someone comes off an assigned trip: that is an exchange, which needs a reason (user, 11 Dec 2026).
+    if (off.length) return openExchange(row, off[0]!.assignment_id, driver.id)
     try {
-        for (const d of off) await api.post(`/fleet/assignments/${d.assignment_id}/release`)
         await api.post('/fleet/assignments', {
             van_trip_id: row.id, driver_id: driver.id, vehicle_id: driver.usual_vehicle_id, ...(isVan ? {} : { leg: limoLeg.value }),
         })
@@ -486,14 +486,22 @@ async function setPicker(id: number) {
     await reloadAll()
 }
 
-/** The menu of an assigned pickup point band with several trips: per trip, its passengers and its two sheets. */
-function assignedTripMenu(trips: VanRow[]) {
-    return trips.map((t) => [
-        { type: 'label' as const, label: `${t.trip_no} · ${pickupTime(t.pickup_at)} · ${vanDriversLabel(t) || 'no driver'}` },
-        { label: 'Passengers', icon: 'i-bx-list-ul', onSelect: () => openCustomers(t) },
-        { label: "Driver's namelist", icon: 'i-bx-printer', onSelect: () => openNamelist(t) },
-        { label: 'Genting Manifest', icon: 'i-bx-file', onSelect: () => openNamelist(t, 'manifest') },
-    ])
+/** A multi-trip assigned band's dropdown for one action: the trip numbers (with time and driver) to pick from. */
+function tripPick(trips: VanRow[], action: 'passengers' | 'namelist' | 'manifest' | 'exchange') {
+    return trips.filter((t) => action !== 'exchange' || t.drivers?.length).map((t) => ({
+        label: `${t.trip_no} · ${pickupTime(t.pickup_at)} · ${vanDriversLabel(t) || 'no driver'}`,
+        onSelect: () => action === 'passengers' ? openCustomers(t)
+            : action === 'namelist' ? openNamelist(t)
+            : action === 'manifest' ? openNamelist(t, 'manifest')
+            : openExchange(t),
+    }))
+}
+
+// Exchange the driver of an assigned trip, with a reason (VanExchangeDriverModal; user, 11 Dec 2026).
+const exchange = reactive({ open: false, trip: null as VanRow | null, preselect: null as number | null, driverId: null as number | null })
+function openExchange(trip: VanRow, assignmentId: number | null = null, driverId: number | null = null) {
+    pickerMenu.row = null
+    Object.assign(exchange, { open: true, trip, preselect: assignmentId, driverId })
 }
 
 /** The leg a limo driver picked next is added on (a van always drives both ways). */
@@ -864,13 +872,36 @@ function deletePicked() {
                                             <button type="button" class="flex shrink-0 items-center gap-1 rounded bg-zinc-700 px-2 py-0.5 text-xs font-medium text-white hover:bg-zinc-600" @click="openNamelist(point.trips[0]!, 'manifest')">
                                                 <UIcon name="i-bx-file" class="size-3.5" /> Genting Manifest
                                             </button>
+                                            <button v-if="canWrite && point.trips[0]!.drivers?.length" type="button" class="flex shrink-0 items-center gap-1 rounded bg-zinc-700 px-2 py-0.5 text-xs font-medium text-white hover:bg-zinc-600" @click="openExchange(point.trips[0]!)">
+                                                <UIcon name="i-bx-transfer" class="size-3.5" /> Exchange driver
+                                            </button>
                                         </template>
-                                        <UDropdownMenu v-else :items="assignedTripMenu(point.trips)" :content="{ align: 'start' }">
-                                            <button type="button" class="flex shrink-0 items-center gap-1 rounded bg-(--gm-action) px-2 py-0.5 text-xs font-medium text-white hover:bg-(--gm-action-hover)">
-                                                <UIcon name="i-bx-list-ul" class="size-3.5" /> Passengers &amp; namelists · {{ point.trips.length }} trips
+                                        <template v-else>
+                                        <UDropdownMenu :items="tripPick(point.trips, 'passengers')" :content="{ align: 'start' }">
+                                            <button type="button" class="flex shrink-0 items-center gap-1 rounded bg-zinc-700 px-2 py-0.5 text-xs font-medium text-white hover:bg-zinc-600">
+                                                <UIcon name="i-bx-list-ul" class="size-3.5" /> Passengers
                                                 <UIcon name="i-bx-chevron-down" class="size-3.5" />
                                             </button>
                                         </UDropdownMenu>
+                                        <UDropdownMenu :items="tripPick(point.trips, 'namelist')" :content="{ align: 'start' }">
+                                            <button type="button" class="flex shrink-0 items-center gap-1 rounded bg-(--gm-action) px-2 py-0.5 text-xs font-medium text-white hover:bg-(--gm-action-hover)">
+                                                <UIcon name="i-bx-printer" class="size-3.5" /> Driver's namelist
+                                                <UIcon name="i-bx-chevron-down" class="size-3.5" />
+                                            </button>
+                                        </UDropdownMenu>
+                                        <UDropdownMenu :items="tripPick(point.trips, 'manifest')" :content="{ align: 'start' }">
+                                            <button type="button" class="flex shrink-0 items-center gap-1 rounded bg-zinc-700 px-2 py-0.5 text-xs font-medium text-white hover:bg-zinc-600">
+                                                <UIcon name="i-bx-file" class="size-3.5" /> Genting Manifest
+                                                <UIcon name="i-bx-chevron-down" class="size-3.5" />
+                                            </button>
+                                        </UDropdownMenu>
+                                        <UDropdownMenu v-if="canWrite" :items="tripPick(point.trips, 'exchange')" :content="{ align: 'start' }">
+                                            <button type="button" class="flex shrink-0 items-center gap-1 rounded bg-zinc-700 px-2 py-0.5 text-xs font-medium text-white hover:bg-zinc-600">
+                                                <UIcon name="i-bx-transfer" class="size-3.5" /> Exchange driver
+                                                <UIcon name="i-bx-chevron-down" class="size-3.5" />
+                                            </button>
+                                        </UDropdownMenu>
+                                        </template>
                                     </div>
                                     <div class="flex-1 bg-zinc-800" />
                                 </div>
@@ -1051,6 +1082,7 @@ function deletePicked() {
         </div>
 
         <!-- Status and picker popovers: teleported, so the groups' scroll containers do not clip them -->
+        <VanExchangeDriverModal v-if="exchange.trip" v-model:open="exchange.open" :trip-no="exchange.trip.trip_no" :date="exchange.trip.service_date" :drivers="exchange.trip.drivers ?? []" :preselect="exchange.preselect" :preselect-driver="exchange.driverId" @saved="reloadAll" />
         <VanAssignModal v-model:open="assign.open" :date="assign.date" :route-id="assign.routeId" :waiting="waitingList.rows.value" :preselect="assign.preselect" @saved="onTripMade" />
 
         <UModal :open="!!pickupView" title="Pick Up Point" :description="pickupView ? `${pickupView.trip_no} · ${pickupView.route_name ?? ''}` : undefined" :ui="{ content: 'max-w-md' }" @update:open="(o) => { if (!o) pickupView = null }">
@@ -1159,6 +1191,9 @@ function deletePicked() {
                         <div v-if="pickerMenu.row.drivers?.length" class="flex flex-col gap-1 border-b border-(--gm-board-border-strong) pb-2">
                             <div v-for="d in pickerMenu.row.drivers" :key="d.assignment_id" class="flex items-center gap-2 text-[13px]">
                                 <span class="min-w-0 flex-1 truncate">{{ d.name ?? '?' }} <span class="text-[11px] text-(--gm-board-text-sub)">{{ d.vehicle_plate }} · {{ d.is_van ? 'Van' : 'Limo' }}{{ d.is_van ? '' : ` · ${VAN_LEGS.find((l) => l.value === d.leg)?.label}` }}</span></span>
+                                <button type="button" class="flex size-6 shrink-0 items-center justify-center rounded text-(--gm-board-placeholder) hover:bg-(--gm-board-chip) hover:text-white" :aria-label="`Exchange ${d.name}`" title="Exchange driver (with reason)" @click="openExchange(pickerMenu.row, d.assignment_id)">
+                                    <UIcon name="i-bx-transfer" class="size-4" />
+                                </button>
                                 <button type="button" class="flex size-6 shrink-0 items-center justify-center rounded text-(--gm-board-placeholder) hover:bg-(--gm-board-chip) hover:text-white" :aria-label="`Take ${d.name} off`" @click="removeDriver(pickerMenu.row, d.assignment_id, d.name)">
                                     <UIcon name="i-bx-x" class="size-4" />
                                 </button>

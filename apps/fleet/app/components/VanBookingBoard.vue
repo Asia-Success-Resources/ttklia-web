@@ -117,46 +117,38 @@ function statusBreakdown(items: VanBookingRow[]) {
 // ---------------------------------------------------------------- add a booking (staff), with the public form's fields
 const paxLookup = usePassengerLookup()
 const { form: addForm, fieldError: addError, show: showAdd, submit: submitAdd } = useFormModal(() => ({
-    date: '', van_route_id: undefined as number | undefined, pickup: '09:00', back: '', remarks: '',
+    date: '', pickup_point_id: undefined as number | undefined, remarks: '',
     phone: '', passengers: [{ name: '', id_no: '' }] as { name: string; id_no: string }[],
 }))
-const routeItems = computed(() => routes.rows.value.filter((r) => r.status === 'active').map((r) => ({ label: `${r.name} (${r.code})`, value: r.id })))
-// Pick up and return times come with the pickup point (user, 11 Dec 2026: "disable the time input as from pickup point
-// there's already pickup and return time"): the online form's points (GET /fleet/online-booking, config
-// fleet_online_booking.php) by van_route code. A route with no point there, or points at different times, stays typed.
+// The pickup point, pickup and return times as on the public form (user, 11 Dec 2026): the online form's points
+// (GET /fleet/online-booking, config fleet_online_booking.php), by name; their times show locked. The API takes
+// `pickup_point_id` and uses the point's route, times and name.
+interface PickupPoint { id: number; name: string; departs: string; returns: string; van_route?: string }
 const publicApi = useApi()
-const pointTimes = ref<Map<string, { departs: string; returns: string } | null>>(new Map())
-async function loadPointTimes() {
-    if (pointTimes.value.size) return
+const points = ref<PickupPoint[]>([])
+async function loadPoints() {
+    if (points.value.length) return
     try {
-        const points = (await publicApi.get<{ data: { pickup_points: { van_route?: string; departs: string; returns: string }[] } }>('/fleet/online-booking')).data.pickup_points
-        const map = new Map<string, { departs: string; returns: string } | null>()
-        for (const p of points) {
-            if (!p.van_route) continue
-            const seen = map.get(p.van_route)
-            map.set(p.van_route, seen === undefined || (seen && seen.departs === p.departs && seen.returns === p.returns) ? { departs: p.departs, returns: p.returns } : null)
-        }
-        pointTimes.value = map
+        points.value = (await publicApi.get<{ data: { pickup_points: PickupPoint[] } }>('/fleet/online-booking')).data.pickup_points
     } catch {
-        // Times stay typed by hand.
+        toast.add({ title: 'Pickup points could not be loaded', color: 'error', icon: 'i-bx-alert-circle' })
     }
 }
-const addTimes = computed(() => {
-    const code = routes.rows.value.find((r) => r.id === addForm.data.van_route_id)?.code
-    return code ? pointTimes.value.get(code) ?? null : null
-})
-watch(addTimes, (t) => {
-    if (t) Object.assign(addForm.data, { pickup: t.departs, back: t.returns })
-})
-function addBooking(date: string, routeId?: number | null) {
-    loadPointTimes()
-    showAdd({ date, van_route_id: routeId ?? undefined })
+const pointItems = computed(() => points.value.map((p) => ({ label: p.name, value: p.id })))
+const addPoint = computed(() => points.value.find((p) => p.id === addForm.data.pickup_point_id) ?? null)
+async function addBooking(date: string, routeId?: number | null) {
+    showAdd({ date })
+    await loadPoints()
+    // From a pickup point band: its point, when only one online point uses that route.
+    const code = routeId ? routes.rows.value.find((r) => r.id === routeId)?.code : null
+    const match = code ? points.value.filter((p) => p.van_route === code) : []
+    if (match.length === 1) addForm.data.pickup_point_id = match[0]!.id
 }
 async function saveBooking() {
     let made = ''
     const saved = await submitAdd(async (d) => {
         made = (await api.post<{ data: VanBookingRow }>('/fleet/van-bookings', {
-        date: d.date, van_route_id: d.van_route_id, pickup_time: d.pickup, return_time: d.back || null, remarks: d.remarks || null,
+        date: d.date, pickup_point_id: d.pickup_point_id, remarks: d.remarks || null,
         phone: d.phone, passengers: d.passengers.map((p) => ({ name: p.name, id_no: p.id_no })),
         })).data.reference
     })
@@ -263,14 +255,8 @@ async function moveTo(tripId: number | null) {
     await Promise.all([list.load(), trips.load()])
 }
 // ---------------------------------------------------------------- driver exchange on an assigned booking's trip
-// The Driver cell of a booking on a trip with a driver opens a picker that swaps the trip's driver, with their usual
-// car (user, 11 Dec 2026: "allow driver exchange after driver has been set"; chosen: change the trip's driver). It
-// changes the whole trip, as on Van > Trips: release the driver being replaced (a van replaces everyone), then
-// POST /fleet/assignments. A limo takes the replaced driver's leg. Not once the trip has left.
-const drivers = useApiAll<{ id: number; name: string; usual_vehicle: string | null; usual_vehicle_id: number | null; usual_vehicle_type: string | null; day_status: string }>({
-    path: '/fleet/drivers/today',
-    workspaceScoped: true,
-})
+// The Driver cell of a booking on a trip with a driver opens VanExchangeDriverModal: the trip's driver is exchanged,
+// with a reason (user, 11 Dec 2026). It changes the whole trip. Not once the trip has left.
 const WORKED_TRIP = ['completed', 'cancelled', 'departed', 'at_destination', 'returned']
 const tripOf = (b: VanBookingRow) => (b.van_trip_id ? trips.rows.value.find((t) => t.id === b.van_trip_id) ?? null : null)
 /** On a trip with a driver that has not left: its driver may be exchanged. */
@@ -278,53 +264,12 @@ const canExchange = (b: VanBookingRow) => {
     const t = tripOf(b)
     return canPlan.value && !!t && !!b.drivers.length && !WORKED_TRIP.includes(t.status) && !CLOSED_BOOKING.includes(b.status)
 }
-const driverPick = reactive({ booking: null as VanBookingRow | null, replace: null as number | null, query: '', x: 0, y: 0, anchor: 0, saving: false })
-function openDriverPick(b: VanBookingRow, event: MouseEvent) {
+const exchange = reactive({ open: false, booking: null as VanBookingRow | null })
+function openDriverPick(b: VanBookingRow) {
     actions.booking = null
-    if (driverPick.booking === b) { driverPick.booking = null; return }
-    if (!drivers.rows.value.length) drivers.load()
-    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
-    Object.assign(driverPick, { booking: b, replace: b.drivers[0]?.assignment_id ?? null, query: '', x: rect.left + rect.width / 2, y: rect.bottom + 8, anchor: rect.top })
+    Object.assign(exchange, { open: true, booking: b })
 }
-const driverOptions = computed(() => {
-    const q = driverPick.query.trim().toLowerCase()
-    const onTrip = new Set(driverPick.booking?.drivers.map((d) => d.driver_id) ?? [])
-    return drivers.rows.value
-        .filter((d) => !onTrip.has(d.id) && (!q || d.name.toLowerCase().includes(q)))
-        .map((d) => ({
-            ...d,
-            sub: d.day_status === 'available' ? [d.usual_vehicle, d.usual_vehicle_type ? (d.usual_vehicle_type === 'van' ? 'Van' : 'Limo') : ''].filter(Boolean).join(' · ') : d.day_status.replace(/_/g, ' '),
-        }))
-})
-async function exchangeDriver(driverId: number) {
-    const b = driverPick.booking
-    const trip = b ? tripOf(b) : null
-    const driver = drivers.rows.value.find((d) => d.id === driverId)
-    if (!b || !trip || !driver) return
-    if (!driver.usual_vehicle_id) {
-        toast.add({ title: 'No usual vehicle for this driver', color: 'warning', icon: 'i-bx-alert-circle' })
-        return
-    }
-    const isVan = driver.usual_vehicle_type === 'van'
-    const replaced = b.drivers.find((d) => d.assignment_id === driverPick.replace) ?? b.drivers[0]!
-    const off = isVan ? b.drivers : b.drivers.filter((d) => d.assignment_id === replaced.assignment_id || d.is_van)
-    const others = list.rows.value.filter((r) => r.van_trip_id === trip.id && r.uuid !== b.uuid && !CLOSED_BOOKING.includes(r.status)).length
-    if (!confirm(`Change the driver of trip ${trip.trip_no}: ${off.map((d) => d.name ?? '?').join(', ')} off, ${driver.name} on.${others ? ` This changes the driver for ${others} other booking${others === 1 ? '' : 's'} on the trip too.` : ''}`)) return
-    driverPick.saving = true
-    try {
-        for (const d of off) await api.post(`/fleet/assignments/${d.assignment_id}/release`)
-        await api.post('/fleet/assignments', {
-            van_trip_id: trip.id, driver_id: driver.id, vehicle_id: driver.usual_vehicle_id, ...(isVan ? {} : { leg: replaced.is_van ? 'both' : replaced.leg }),
-        })
-        toast.add({ title: `${driver.name} now drives ${trip.trip_no}`, color: 'success' })
-    } catch (e) {
-        toast.add({ title: 'Driver not changed', description: fleetError(e), color: 'error', icon: 'i-bx-alert-circle' })
-    } finally {
-        driverPick.saving = false
-        driverPick.booking = null
-    }
-    await Promise.all([list.load(), trips.load(), drivers.load()])
-}
+const onExchanged = () => Promise.all([list.load(), trips.load()])
 async function cancelBooking() {
     const b = actions.booking
     actions.booking = null
@@ -514,9 +459,8 @@ const tripCols = VAN_BOOKING_COLUMNS
                                                 <button
                                                     type="button"
                                                     class="group/picker flex size-full items-center justify-center gap-1 px-2 text-[13px] text-(--gm-board-text) hover:bg-(--gm-board-cell-hover)"
-                                                    :class="{ 'outline-2 -outline-offset-2 outline-(--gm-action) outline': driverPick.booking === b }"
-                                                    :title="`${bookingCellValue(b, col.key) || ''}\nClick to change the trip's driver`"
-                                                    @click="openDriverPick(b, $event)"
+                                                                                                        :title="`${bookingCellValue(b, col.key) || ''}\nClick to exchange the trip's driver`"
+                                                    @click="openDriverPick(b)"
                                                 >
                                                     <span class="truncate">{{ bookingCellValue(b, col.key) || '-' }}</span>
                                                     <UIcon name="i-bx-chevron-down" class="size-4 shrink-0 text-(--gm-board-placeholder) opacity-0 group-hover/picker:opacity-100" />
@@ -577,11 +521,11 @@ const tripCols = VAN_BOOKING_COLUMNS
 
         <!-- Add a booking -->
         <OpsFormModal v-model:open="addForm.open" :title="`New booking: ${addForm.data.date}`" :saving="addForm.saving" :error="addForm.error" submit-label="Make booking" @submit="saveBooking">
-            <OpsFormField label="Pick up point" required full :error="addError('van_route_id')">
-                <USelectMenu v-model="addForm.data.van_route_id" :items="routeItems" value-key="value" class="w-full" placeholder="Choose the pickup point" />
+            <OpsFormField label="Pick up point" required full :error="addError('pickup_point_id') || addError('van_route_id')">
+                <USelectMenu v-model="addForm.data.pickup_point_id" :items="pointItems" value-key="value" :loading="!points.length" class="w-full" placeholder="Choose the pickup point" />
             </OpsFormField>
-            <OpsFormField label="Pick up" required :error="addError('pickup_time')"><UInput v-model="addForm.data.pickup" type="time" class="w-full" :disabled="!!addTimes" :title="addTimes ? 'The pickup point\'s time' : undefined" /></OpsFormField>
-            <OpsFormField label="Return" :error="addError('return_time')"><UInput v-model="addForm.data.back" type="time" class="w-full" :disabled="!!addTimes" :title="addTimes ? 'The pickup point\'s time' : undefined" /></OpsFormField>
+            <OpsFormField label="Pick up"><UInput :model-value="addPoint?.departs ?? ''" type="time" disabled class="w-full" title="The pickup point's time" /></OpsFormField>
+            <OpsFormField label="Return"><UInput :model-value="addPoint?.returns ?? ''" type="time" disabled class="w-full" title="The pickup point's time" /></OpsFormField>
             <OpsFormField label="Contact No" full :error="addError('phone')">
                 <UInput v-model="addForm.data.phone" type="tel" inputmode="tel" placeholder="012-345 6789" class="w-full" />
             </OpsFormField>
@@ -667,53 +611,7 @@ const tripCols = VAN_BOOKING_COLUMNS
 
         <VanAssignModal v-model:open="assign.open" :date="assign.date" :route-id="assign.routeId" :waiting="waitingAll" :preselect="assign.preselect" @saved="reload" />
 
-        <!-- Driver exchange: swap the driver of the booking's trip -->
-        <Teleport to="body">
-            <template v-if="driverPick.booking">
-                <div class="fixed inset-0 z-[100]" @click="driverPick.booking = null" />
-                <div class="group fixed z-[101] flex w-[300px] -translate-x-1/2 flex-col gap-2 rounded-lg bg-(--gm-board-popover) p-3 text-[13px] shadow-[0_8px_24px_var(--gm-board-shadow)]" v-popover-fit="{ top: driverPick.y, anchor: driverPick.anchor }" :style="{ left: `${driverPick.x}px`, top: `${driverPick.y}px` }">
-                    <p class="font-semibold text-white">Change driver · {{ driverPick.booking.trip_no }}</p>
-                    <div class="flex flex-col gap-1 border-b border-(--gm-board-border-strong) pb-2">
-                        <span class="text-[11px] text-(--gm-board-text-sub)">{{ driverPick.booking.drivers.length > 1 ? 'Replace (a van replaces everyone):' : 'Replace:' }}</span>
-                        <button
-                            v-for="d in driverPick.booking.drivers"
-                            :key="d.assignment_id"
-                            type="button"
-                            class="flex items-center gap-2 rounded-sm px-2 py-1 text-left"
-                            :class="driverPick.replace === d.assignment_id ? 'bg-(--gm-action) text-white' : 'bg-(--gm-board-chip) text-(--gm-board-text-soft) hover:bg-(--gm-board-chip-hover)'"
-                            @click="driverPick.replace = d.assignment_id"
-                        >
-                            <span class="min-w-0 flex-1 truncate">{{ d.name ?? '?' }} <span class="text-[11px] opacity-80">{{ d.vehicle_plate }} · {{ d.is_van ? 'Van' : 'Limo' }}</span></span>
-                        </button>
-                    </div>
-                    <div class="relative">
-                        <UIcon name="i-bx-search" class="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-(--gm-board-placeholder)" />
-                        <input
-                            v-model="driverPick.query"
-                            type="text"
-                            placeholder="Search driver"
-                            class="h-8 w-full rounded border border-(--gm-board-border-strong) bg-(--gm-board-input) pl-8 pr-2 text-[13px] text-(--gm-board-text) placeholder-(--gm-board-placeholder) outline-none focus:border-(--gm-focus)"
-                        >
-                    </div>
-                    <div data-popover-scroll class="flex max-h-64 flex-col gap-1 overflow-y-auto">
-                        <AppFetching v-if="drivers.pending.value && !drivers.rows.value.length" />
-                        <button
-                            v-for="d in driverOptions"
-                            v-else
-                            :key="d.id"
-                            type="button"
-                            class="flex flex-col rounded-sm bg-(--gm-board-chip) px-3 py-1.5 text-left text-white hover:bg-(--gm-board-chip-hover) disabled:opacity-40"
-                            :disabled="driverPick.saving"
-                            @click="exchangeDriver(d.id)"
-                        >
-                            <span class="truncate font-medium">{{ d.name }}</span>
-                            <span v-if="d.sub" class="truncate text-[11px] text-(--gm-board-text-sub)">{{ d.sub }}</span>
-                        </button>
-                        <p v-if="!drivers.pending.value && !driverOptions.length" class="text-(--gm-board-placeholder)">No driver found.</p>
-                    </div>
-                </div>
-            </template>
-        </Teleport>
+        <VanExchangeDriverModal v-if="exchange.booking" v-model:open="exchange.open" :trip-no="exchange.booking.trip_no ?? ''" :date="exchange.booking.service_date" :drivers="exchange.booking.drivers" @saved="onExchanged" />
 
         <!-- Booking actions: trip, move to a later trip, back to waiting, cancel -->
         <Teleport to="body">
