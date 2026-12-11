@@ -262,7 +262,6 @@ export default defineAppConfig({
                         "label": "Bus Registration",
                         "to": "/buses/registrations",
                         "permission": "bus.buses_registrations.read",
-                        "noTableYet": true,
                         "countKey": "bus.buses.registrations",
                         "icon": "i-bx-user-id-card"
                     }
