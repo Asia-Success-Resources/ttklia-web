@@ -206,7 +206,11 @@ const columns: TableColumn<Request>[] = [
                     <UInput v-model="form.reference" maxlength="80" placeholder="Reference on the bank slip" class="w-full" />
                 </UFormField>
                 <UFormField label="Bank slip" required :hint="`Photo or PDF, up to ${MAX_MB} MB`" :error="fieldErrors.receipt || undefined">
-                    <input type="file" accept="image/jpeg,image/png,image/webp,image/heic,application/pdf" class="block w-full text-sm" @change="pickFile">
+                    <label class="flex cursor-pointer items-center gap-3 rounded-md border border-default bg-default px-3 py-2 hover:bg-elevated/50">
+                        <input type="file" accept="image/jpeg,image/png,image/webp,image/heic,application/pdf" class="hidden" @change="pickFile">
+                        <span class="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md bg-primary px-2.5 text-xs font-medium text-inverted"><UIcon name="i-bx-file" class="size-4" />{{ file ? 'Change file' : 'Choose file' }}</span>
+                        <span class="truncate text-sm" :class="file ? 'text-highlighted' : 'text-muted'">{{ file?.name ?? 'No file chosen' }}</span>
+                    </label>
                 </UFormField>
                 <UProgress v-if="progress !== null" :model-value="progress" />
                 <div class="flex justify-end gap-2">

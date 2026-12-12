@@ -256,7 +256,11 @@ const columns = computed<TableColumn<Row>[]>(() => [
         <OpsFormField label="Amount (RM)" required :error="fieldError('amount')"><UInput v-model="form.data.amount" type="number" min="1" step="0.01" class="w-full" /></OpsFormField>
         <OpsFormField label="Bank reference" :error="fieldError('bank_reference')"><UInput v-model="form.data.bank_reference" maxlength="80" class="w-full" /></OpsFormField>
         <OpsFormField :label="editing?.receipt_url ? 'Bank slip (choose a file to replace it)' : 'Bank slip'" full :error="fieldError('receipt')">
-            <input type="file" accept=".jpg,.jpeg,.png,.webp,.heic,.pdf" class="block w-full text-sm" @change="pickSlip">
+            <label class="flex cursor-pointer items-center gap-3 rounded-md border border-default bg-default px-3 py-2 hover:bg-elevated/50">
+                <input type="file" accept=".jpg,.jpeg,.png,.webp,.heic,.pdf" class="hidden" @change="pickSlip">
+                <span class="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md bg-primary px-2.5 text-xs font-medium text-inverted"><UIcon name="i-bx-file" class="size-4" />{{ slip ? 'Change file' : 'Choose file' }}</span>
+                <span class="truncate text-sm" :class="slip ? 'text-highlighted' : 'text-muted'">{{ slip?.name ?? 'No file chosen (JPG, PNG, WEBP, HEIC or PDF)' }}</span>
+            </label>
             <a v-if="editing?.receipt_url" :href="editing.receipt_url" target="_blank" rel="noopener" class="mt-1 inline-block text-sm text-primary hover:underline">View the current slip</a>
             <p v-if="progress !== null" class="mt-1 text-xs text-muted">Uploading {{ progress }}%</p>
         </OpsFormField>
