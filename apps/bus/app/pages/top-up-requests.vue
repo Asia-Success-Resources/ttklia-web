@@ -8,7 +8,10 @@ import type { TableColumn } from '@nuxt/ui'
 // As in v2 (user, 8 Dec 2026): operators send them from the operator portal with the bank slip; the list shows the slip,
 // who asked and who decided. Layout as v2's Top-up Requests page (user, 9 Dec 2026: "Same layout as v2. Reviewed by who
 // with the time and reason for rejection"): pending first, company and status pickers, "N pending" count (now in the sidebar), Reviewed
-// cell (who, when, “reason”), and Approve / Reason + Reject buttons on pending rows.
+// cell (who, when, “reason”), and Approve / Reject buttons on pending rows.
+// Same style as Bus Registration (user, 12 Dec 2026: "same style as bus registration. Popup when click rejection"):
+// v3 theme colours, Approve / Reject / edit / delete in one row, and one review modal for both: Approve with the slip
+// and an optional note, Reject with the reason required (no longer typed in the row).
 // CRUD (user, 9 Dec 2026: "Enable CRUD with approval and rejection"): staff add a request for a bus company (POST
 // …/top-up-requests, multipart with the optional slip), edit a pending one (POST …/{id}) and delete a pending or
 // rejected one (DELETE …/{id}); an approved request has credited the wallet and stays. The list opens on All.
@@ -37,8 +40,6 @@ const api = useApi()
 const { slug } = useWorkspace()
 const path = (p: string) => api.workspacePath(slug.value ?? '', p)
 const toast = useToast()
-const confirmRow = ref<Row | null>(null)
-const note = ref('')
 const canWrite = computed(() => can('bus.top_up_requests.write'))
 
 const search = ref('')
@@ -52,42 +53,32 @@ watch([status, company], () => list.load())
 const pendingCount = useTopUpPendingCount()
 const reload = async () => { await Promise.all([list.load(list.pagination.value?.current_page ?? 1), pendingCount.refresh()]) }
 
-// OpsModal emits confirm before it closes, so the row is taken first.
-async function approve() {
-    const row = confirmRow.value
+// ---------------------------------------------------------------- approve / reject (one modal, as Bus Registration)
+const reviewing = ref<Row | null>(null)
+const mode = ref<'approve' | 'reject'>('approve')
+const review = useFormModal(() => ({ reason: '' }))
+function openReview(row: Row, action: 'approve' | 'reject') {
+    reviewing.value = row
+    mode.value = action
+    review.show({ reason: '' })
+}
+async function submitReview() {
+    const row = reviewing.value
     if (!row) return
-    try {
-        await api.post(path(`/top-up-requests/${row.id}/approve`), { note: note.value.trim() || null }, `topup-approve-${row.id}`)
-        toast.add({ title: `${formatSen(row.amount_sen)} added to ${row.organisation_name ?? 'the operator'}'s credit`, color: 'success' })
-        await reload()
-    } catch (e) {
-        toast.add({ title: toProblem(e)?.detail ?? 'Unable to approve', color: 'error' })
-    }
-}
-function askApprove(row: Row) {
-    note.value = ''
-    confirmRow.value = row
-}
-// v2: the reason is typed in the row, next to Reject, and is required.
-const reasons = reactive<Record<number, string>>({})
-const rejectRow = ref<Row | null>(null)
-function askReject(row: Row) {
-    if (!(reasons[row.id] ?? '').trim()) {
-        toast.add({ title: 'Please give a reason for rejecting.', color: 'error' })
+    const approve = mode.value === 'approve'
+    const reason = review.form.data.reason.trim()
+    if (!approve && !reason) {
+        review.form.errors = { reason: ['Please give a reason for rejecting.'] }
         return
     }
-    rejectRow.value = row
-}
-async function reject() {
-    const row = rejectRow.value
-    if (!row) return
-    try {
-        await api.post(path(`/top-up-requests/${row.id}/reject`), { reason: (reasons[row.id] ?? '').trim() }, `topup-reject-${row.id}`)
-        delete reasons[row.id]
-        toast.add({ title: 'Request rejected.', color: 'success' })
+    const ok = await review.submit(() => api.post(
+        path(`/top-up-requests/${row.id}/${mode.value}`),
+        approve ? { note: reason || null } : { reason },
+        `topup-${mode.value}-${row.id}`,
+    ))
+    if (ok) {
+        toast.add({ title: approve ? `${formatSen(row.amount_sen)} added to ${row.organisation_name ?? 'the operator'}'s credit` : 'Request rejected.', color: 'success' })
         await reload()
-    } catch (e) {
-        toast.add({ title: toProblem(e)?.detail ?? 'Unable to reject', color: 'error' })
     }
 }
 
@@ -135,35 +126,34 @@ const askDelete = (row: Row) => del.ask({
 const STATUS_COLOR: Record<string, 'warning' | 'success' | 'error' | 'neutral'> = { pending: 'warning', approved: 'success', rejected: 'error' }
 const STATUS_TEXT: Record<string, string> = { pending: 'Pending', approved: 'Approved', rejected: 'Rejected' }
 const UButton = resolveComponent('UButton')
-const UInput = resolveComponent('UInput')
 const UBadge = resolveComponent('UBadge')
 const NuxtLink = resolveComponent('NuxtLink')
-const muted = (text = '—') => h('span', { class: 'text-gray-400' }, text)
+const muted = (text = '—') => h('span', { class: 'text-dimmed' }, text)
 
 // v2's columns: # · Submitted · Company · Requested By · Amount · Reference · Slip · Status · Reviewed (who, when,
-// “reason”) · Action (Approve, or the reason and Reject, on pending rows). Edit and delete sit under them (v3 CRUD).
+// “reason”) · Action (Approve and Reject on pending rows, then edit and delete: v3 CRUD).
 const columns = computed<TableColumn<Row>[]>(() => [
-    { accessorKey: 'created_at', header: 'Submitted', cell: ({ row }) => h('span', { class: 'whitespace-nowrap' }, formatDateTime(row.original.created_at)) },
+    { accessorKey: 'created_at', header: 'Submitted', cell: ({ row }) => h('span', { class: 'whitespace-nowrap text-toned' }, formatDateTime(row.original.created_at)) },
     {
         accessorKey: 'organisation_name',
         header: 'Company',
         cell: ({ row }) => (row.original.bus_company
-            ? h(NuxtLink, { to: `/operators/${row.original.bus_company}`, class: 'font-medium hover:underline' }, () => row.original.organisation_name ?? '—')
-            : h('span', { class: 'font-medium' }, row.original.organisation_name ?? '—')),
+            ? h(NuxtLink, { to: `/operators/${row.original.bus_company}`, class: 'font-medium text-highlighted hover:underline' }, () => row.original.organisation_name ?? '—')
+            : h('span', { class: 'font-medium text-highlighted' }, row.original.organisation_name ?? '—')),
     },
-    { accessorKey: 'requested_by_name', header: 'Requested By', cell: ({ row }) => row.original.requested_by_name ?? '—' },
+    { accessorKey: 'requested_by_name', header: 'Requested By', cell: ({ row }) => h('span', { class: 'text-toned' }, row.original.requested_by_name ?? '—') },
     {
         accessorKey: 'amount_sen',
         header: () => h('div', { class: 'text-right' }, 'Amount'),
-        cell: ({ row }) => h('div', { class: 'text-right font-semibold whitespace-nowrap' }, `${formatSen(row.original.amount_sen)}`),
+        cell: ({ row }) => h('div', { class: 'text-right font-semibold whitespace-nowrap text-highlighted' }, `${formatSen(row.original.amount_sen)}`),
     },
-    { accessorKey: 'bank_reference', header: 'Reference', cell: ({ row }) => h('span', { class: 'max-w-56 break-words' }, row.original.bank_reference || '—') },
+    { accessorKey: 'bank_reference', header: 'Reference', cell: ({ row }) => h('span', { class: 'max-w-56 break-words text-toned' }, row.original.bank_reference || '—') },
     {
         id: 'receipt',
         header: 'Slip',
         cell: ({ row }) => (row.original.receipt_url
             ? h('a', { href: row.original.receipt_url, target: '_blank', rel: 'noopener', class: 'inline-flex items-center gap-1 text-primary hover:underline', title: row.original.receipt_name ?? undefined }, [h('i', { class: 'i-bx-file' }), 'View'])
-            : row.original.receipt_in_v2 ? h('span', { class: 'text-gray-500', title: 'The slip was sent on v2; open it there.' }, 'In v2') : muted()),
+            : row.original.receipt_in_v2 ? h('span', { class: 'text-muted', title: 'The slip was sent on v2; open it there.' }, 'In v2') : muted()),
     },
     {
         accessorKey: 'status',
@@ -178,9 +168,9 @@ const columns = computed<TableColumn<Row>[]>(() => [
             if (!r.reviewed_at) return muted()
             const why = r.reject_reason ?? r.review_note
             return h('div', { class: 'text-xs' }, [
-                h('div', r.reviewed_by_name ?? '—'),
-                h('div', { class: 'text-gray-500' }, formatDateTime(r.reviewed_at)),
-                ...(why ? [h('div', { class: `mt-1 italic ${r.status === 'rejected' ? 'text-error' : 'text-gray-500'}` }, `“${why}”`)] : []),
+                h('div', { class: 'text-toned' }, r.reviewed_by_name ?? '—'),
+                h('div', { class: 'text-muted' }, formatDateTime(r.reviewed_at)),
+                ...(why ? [h('div', { class: `mt-1 italic ${r.status === 'rejected' ? 'text-error' : 'text-muted'}` }, `“${why}”`)] : []),
             ])
         },
     },
@@ -189,18 +179,15 @@ const columns = computed<TableColumn<Row>[]>(() => [
         header: () => h('div', { class: 'text-right' }, 'Action'),
         cell: ({ row }: { row: { original: Row } }) => {
             const r = row.original
-            const crud = h('div', { class: 'flex justify-end gap-1' }, [
+            const crud = [
                 ...(r.status === 'pending' ? [h(UButton, { icon: 'i-bx-edit', size: 'xs', color: 'neutral', variant: 'ghost', 'aria-label': 'Edit', title: 'Edit', onClick: () => openForm(r) })] : []),
                 ...(r.status !== 'approved' ? [h(UButton, { icon: 'i-bx-trash', size: 'xs', color: 'error', variant: 'ghost', 'aria-label': 'Delete', title: 'Delete', onClick: () => askDelete(r) })] : []),
-            ])
-            if (r.status !== 'pending') return r.status === 'approved' ? h('div', { class: 'text-right' }, muted()) : crud
-            return h('div', { class: 'flex flex-col items-end gap-2' }, [
-                h(UButton, { icon: 'i-bx-check', label: 'Approve', size: 'xs', color: 'success', onClick: () => askApprove(r) }),
-                h('div', { class: 'flex items-center gap-1' }, [
-                    h(UInput, { modelValue: reasons[r.id] ?? '', 'onUpdate:modelValue': (v: string) => { reasons[r.id] = v }, placeholder: 'Reason', maxlength: 500, size: 'xs', class: 'w-32' }),
-                    h(UButton, { icon: 'i-bx-x', label: 'Reject', size: 'xs', color: 'error', onClick: () => askReject(r) }),
-                ]),
-                crud,
+            ]
+            if (r.status !== 'pending') return crud.length ? h('div', { class: 'flex justify-end gap-1' }, crud) : h('div', { class: 'text-right' }, muted())
+            return h('div', { class: 'flex items-center justify-end gap-2' }, [
+                h(UButton, { icon: 'i-bx-check', label: 'Approve', size: 'xs', color: 'success', onClick: () => openReview(r, 'approve') }),
+                h(UButton, { icon: 'i-bx-x', label: 'Reject', size: 'xs', color: 'error', onClick: () => openReview(r, 'reject') }),
+                ...crud,
             ])
         },
     } as TableColumn<Row>] : []),
@@ -209,7 +196,7 @@ const columns = computed<TableColumn<Row>[]>(() => [
 
 <template>
     <!-- v2: a plain line under the title, not a coloured box -->
-    <p class="mb-4 text-sm text-gray-500 dark:text-gray-400">Review operator top-up requests. Approving credits the company balance and writes a credit log.</p>
+    <p class="mb-4 text-sm text-muted">Review operator top-up requests. Approving credits the company balance and writes a credit log.</p>
     <OpsListPage
         v-model:search="search"
         title="Top-up Requests"
@@ -232,25 +219,36 @@ const columns = computed<TableColumn<Row>[]>(() => [
             <UButton v-if="canWrite" label="Add Request" icon="i-bx-plus" @click="openForm()" />
         </template>
     </OpsListPage>
-    <OpsModal :open="!!confirmRow" title="Approve Top-up Request" confirm-label="Approve" @update:open="(v: boolean) => { if (!v) confirmRow = null }" @confirm="approve">
-        <p v-if="confirmRow">
-            Add <strong>{{ formatSen(confirmRow.amount_sen) }}</strong> to {{ confirmRow.organisation_name ?? 'the operator' }}'s credit?
-            <span v-if="confirmRow.bank_reference">Bank reference {{ confirmRow.bank_reference }}.</span>
+    <OpsFormModal
+        v-model:open="review.form.open"
+        :title="mode === 'approve' ? 'Approve Top-up Request' : 'Reject Top-up Request'"
+        :saving="review.form.saving"
+        :error="review.form.error"
+        :submit-label="mode === 'approve' ? 'Approve' : 'Reject'"
+        @submit="submitReview"
+    >
+        <p v-if="reviewing" class="col-span-full text-sm text-muted">
+            <span class="font-semibold text-highlighted">{{ formatSen(reviewing.amount_sen) }}</span> · {{ reviewing.organisation_name ?? '—' }}
+            <span v-if="reviewing.bank_reference"> · {{ reviewing.bank_reference }}</span>
         </p>
-        <p v-if="confirmRow && !confirmRow.receipt_url" class="mt-2 text-sm text-warning">
-            {{ confirmRow.receipt_in_v2 ? 'The bank slip was sent on v2: check it there first.' : 'No bank slip attached.' }}
-        </p>
-        <a v-else-if="confirmRow?.receipt_url" :href="confirmRow.receipt_url" target="_blank" rel="noopener" class="mt-2 inline-block text-sm text-primary hover:underline">View the bank slip</a>
-        <UFormField label="Note" class="mt-4">
-            <UInput v-model="note" maxlength="500" placeholder="Optional" class="w-full" />
-        </UFormField>
-    </OpsModal>
-    <OpsModal :open="!!rejectRow" title="Reject Top-up Request" confirm-label="Reject" @update:open="(v: boolean) => { if (!v) rejectRow = null }" @confirm="reject">
-        <p v-if="rejectRow">
-            Reject <strong>{{ formatSen(rejectRow.amount_sen) }}</strong> for {{ rejectRow.organisation_name ?? 'the operator' }}?
-        </p>
-        <p v-if="rejectRow" class="mt-2 text-sm italic text-gray-500">“{{ (reasons[rejectRow.id] ?? '').trim() }}”</p>
-    </OpsModal>
+        <template v-if="reviewing && mode === 'approve'">
+            <a v-if="reviewing.receipt_url" :href="reviewing.receipt_url" target="_blank" rel="noopener" class="col-span-full inline-flex items-center gap-1 text-sm text-primary hover:underline">
+                <i class="i-bx-file" /> View the bank slip
+            </a>
+            <UAlert
+                v-else
+                class="col-span-full"
+                color="warning"
+                variant="soft"
+                icon="i-bx-alert-triangle"
+                :description="reviewing.receipt_in_v2 ? 'The bank slip was sent on v2: check it there first.' : 'No bank slip attached.'"
+            />
+            <p class="col-span-full text-sm text-toned">Approving adds this amount to the company's credit.</p>
+        </template>
+        <OpsFormField :label="mode === 'approve' ? 'Note' : 'Reason'" :required="mode === 'reject'" full :error="review.fieldError('reason') ?? review.fieldError('note')">
+            <UInput v-model="review.form.data.reason" maxlength="500" :placeholder="mode === 'approve' ? 'Optional' : 'Why is it rejected?'" class="w-full" autofocus />
+        </OpsFormField>
+    </OpsFormModal>
     <OpsFormModal v-model:open="form.open" :title="editing ? 'Edit Top-up Request' : 'Add Top-up Request'" :saving="form.saving" :error="form.error" submit-label="Save" @submit="save">
         <OpsFormField label="Bus company" required full :error="fieldError('bus_company')">
             <USelectMenu v-model="form.data.bus_company" :items="options.operators.value" value-key="value" placeholder="Choose the bus company" class="w-full" />
@@ -260,7 +258,7 @@ const columns = computed<TableColumn<Row>[]>(() => [
         <OpsFormField :label="editing?.receipt_url ? 'Bank slip (choose a file to replace it)' : 'Bank slip'" full :error="fieldError('receipt')">
             <input type="file" accept=".jpg,.jpeg,.png,.webp,.heic,.pdf" class="block w-full text-sm" @change="pickSlip">
             <a v-if="editing?.receipt_url" :href="editing.receipt_url" target="_blank" rel="noopener" class="mt-1 inline-block text-sm text-primary hover:underline">View the current slip</a>
-            <p v-if="progress !== null" class="mt-1 text-xs text-gray-500">Uploading {{ progress }}%</p>
+            <p v-if="progress !== null" class="mt-1 text-xs text-muted">Uploading {{ progress }}%</p>
         </OpsFormField>
     </OpsFormModal>
     <OpsDeleteModal :action="del" />
