@@ -1,10 +1,16 @@
 <script setup lang="ts">
 // Reports (ttklia-v2 admin/bus/reports index: a card per report). Permission: bus.reports.read (doc 27).
-// TODO(api): v2's other bus reports (sales, QR, commissions, system provider, bus entry…) come one by one.
+// TODO(api): v2's other bus reports (sales, QR, system provider, bus entry…) come one by one.
 useHead({ title: 'Reports' })
 
 const { slug } = useWorkspace()
 const reports = computed(() => [
+    {
+        to: '/reports/commissions',
+        icon: 'i-bx-receipt',
+        name: 'Commission Report',
+        desc: 'Sales per route, operator payout with or without the commercial charge, per-operator figures and the PnL',
+    },
     {
         to: '/reports/bo-payout',
         icon: 'i-bx-bus',

@@ -260,7 +260,7 @@ async function createCollection() {
                                 <UInput v-model="manualSeatNo" placeholder="Enter seat number" size="lg" class="w-full" />
                             </UFormField>
                             <UFormField label="Time" required>
-                                <UInput v-model="manualTime" type="time" size="lg" class="w-full" />
+                                <AppTimeInput v-model="manualTime" size="lg" />
                             </UFormField>
                         </div>
                     </div>

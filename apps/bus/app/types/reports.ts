@@ -80,3 +80,117 @@ export interface LthRevenueReport {
     months: ({ month: string; from: string; to: string } & LthRevenueCells)[]
     totals: LthRevenueCells
 }
+
+// Commission Report (GET bus/reports/commissions): v2 Commissions Report + Commission Report (With Commercial Charge).
+export interface CommissionCells {
+    bookings: number
+    bookings_pax: number
+    collections: number
+    collections_pax: number
+    cancelled: number
+    online_pax: number
+    online_sales_sen: number
+    offline_pax: number
+    offline_sales_sen: number
+    kiosk_pax: number
+    kiosk_sales_sen: number
+    sales_sen: number
+    cash_sen: number
+    card_sen: number
+    wallet_sen: number
+    online_payment_sen: number
+    other_payment_sen: number
+    pending_sen: number
+    commission_sen: number
+    terminal_fee_sen: number
+    qr_fee_sen: number
+    counter_collection_pax: number
+    counter_collection_sen: number
+    kiosk_collection_pax: number
+    kiosk_collection_sen: number
+    online_collection_pax: number
+    online_collection_sen: number
+    ota_collection_pax: number
+    ota_collection_sen: number
+    checkin_pax: number
+    commercial_charge_sen: number
+    trips: number
+    platform_charge_sen: number
+    platform_charge_paid_sen: number
+    platform_charge_unpaid_sen: number
+    payout_sen: number
+    debt_sen: number
+}
+export interface CommissionOperator extends CommissionCells {
+    id: number | null
+    name: string
+}
+export interface CommissionRouteCells {
+    online_pax: number
+    online_sen: number
+    offline_pax: number
+    offline_sen: number
+    kiosk_pax: number
+    kiosk_sen: number
+    checkin_pax: number
+    checkin_sen: number
+    revenue_sen: number
+    tickets: number
+}
+export interface CommissionRoute extends CommissionRouteCells {
+    route: string
+    /** per pax, terminal fee included; null = check-in rows */
+    display_price_sen: number | null
+}
+export interface CommissionPnlItem {
+    item: string
+    rate: string
+    applies_to: string
+    borne_by: string
+    amount_sen: number
+    count: number
+    unit: string
+}
+export interface CommissionUnpriced {
+    order_uuid: string
+    created_at: string
+    reference: string | null
+    ticket_type: string
+    company: string | null
+    route: string | null
+    zone: string | null
+    trip_no: string | null
+    departure: string
+    reason: string
+}
+export interface CommissionTrip {
+    company: string
+    trip_no: string | null
+    date: string
+    time: string
+    zone: string | null
+    platform_charge_sen: number
+    payment_status: string
+}
+export interface CommissionReport {
+    from: string
+    to: string
+    commercial_charge: boolean
+    operators: CommissionOperator[]
+    totals: CommissionCells
+    routes: CommissionRoute[]
+    route_totals: CommissionRouteCells
+    pnl: CommissionPnlItem[]
+    pnl_total_sen: number
+    commercial: {
+        enabled: boolean
+        mode: 'flat' | 'tiered'
+        flat_sen: number
+        rate_text: string
+        pax: number
+        total_sen: number
+        unpriced: number
+        unpriced_rows: CommissionUnpriced[]
+    }
+    trips: CommissionTrip[]
+}

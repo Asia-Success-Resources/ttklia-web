@@ -61,6 +61,10 @@ interface Charges {
     sst_rate_percent: number
     terminal_fee_sst: SstMode
     qr_fee_sst: SstMode
+    commercial_charge_rm: number
+    commercial_charge_mode: 'flat' | 'tiered'
+    commercial_charge_tiered_from: string
+    commercial_charge_tier_text: string
     history: ChargesHistory[]
 }
 const charges = ref<Charges | null>(null)
@@ -74,6 +78,38 @@ function showCharges(c: Charges) {
     charges.value = c
     collectionFee.value = c.collection_fee_rm.toFixed(2)
     showSst(c)
+    commercial.rate = c.commercial_charge_rm.toFixed(2)
+    commercial.mode = c.commercial_charge_mode
+}
+
+// Commercial charge (v2 Bus Settings commercial_charge / commercial_charge_mode): what the operator pays per check-in
+// pax, read by the Commission Report. PATCH /api/ops/w/{workspace}/settings/commercial-charge.
+const COMMERCIAL_MODES = [
+    { value: 'flat' as const, label: 'Flat', example: 'The rate below for every check-in pax' },
+    { value: 'tiered' as const, label: 'Tiered', example: 'By the base fare, for bookings from the tier start date' },
+]
+const commercial = reactive({ rate: '', mode: 'flat' as 'flat' | 'tiered' })
+const commercialSaving = ref(false)
+const commercialError = ref<string | null>(null)
+const commercialChanged = computed(() => !!charges.value
+    && (Number(commercial.rate) !== charges.value.commercial_charge_rm || commercial.mode !== charges.value.commercial_charge_mode))
+
+async function saveCommercial() {
+    if (!slug.value) return
+    commercialSaving.value = true
+    commercialError.value = null
+    try {
+        const res = await api.patch<{ data: Charges }>(`/ops/w/${slug.value}/settings/commercial-charge`,
+            { commercial_charge_rm: commercial.rate, commercial_charge_mode: commercial.mode })
+        showCharges(res.data)
+        toast.add({ title: 'Commercial charge saved', description: 'The Commission Report uses it from now.', color: 'success' })
+    } catch (e) {
+        const p = toProblem(e)
+        commercialError.value = p?.errors ? Object.values(p.errors)[0]?.[0] ?? null : null
+        commercialError.value ??= p?.detail ?? 'Unable to save the commercial charge.'
+    } finally {
+        commercialSaving.value = false
+    }
 }
 
 // SST: one switch for SST on the terminal's charges, then per charge (Terminal fee, QR fee) whether it has SST and
@@ -277,6 +313,40 @@ async function saveDisplay() {
         <p v-if="sstError" class="mt-3 text-sm text-error">{{ sstError }}</p>
         <div v-if="canWrite" class="mt-4 flex justify-end">
             <UButton label="Save" :loading="sstSaving" :disabled="!sstChanged" @click="saveSst" />
+        </div>
+    </div>
+
+    <div class="mt-6 rounded-lg border border-(--ops-border) bg-(--ops-card) p-5">
+        <h3 class="mb-1 text-lg font-semibold text-gray-800 dark:text-white">Commercial charge</h3>
+        <p class="mb-4 text-sm text-gray-500">
+            What the bus operator pays the terminal for every check-in pax (a ticket bought elsewhere and collected here).
+            The Commission Report takes it off the operator's payout when it is run with the commercial charge.
+        </p>
+        <UFormField label="Rate (RM, per check-in pax)" name="commercial_charge_rm" required help="0.00 for no charge. In tiered mode this rate still applies to bookings made before the tier start date.">
+            <UInput v-model="commercial.rate" type="number" min="0" step="0.01" :disabled="!canWrite || !charges" class="w-48" />
+        </UFormField>
+        <UFormField label="Mode" class="mt-4" required>
+            <div class="flex flex-wrap gap-3">
+                <button
+                    v-for="m in COMMERCIAL_MODES"
+                    :key="m.value"
+                    type="button"
+                    :disabled="!canWrite || !charges"
+                    class="rounded-xl border-2 px-5 py-3 text-left transition disabled:cursor-not-allowed disabled:opacity-60"
+                    :class="commercial.mode === m.value ? 'border-primary bg-primary/10' : 'border-gray-200 hover:border-primary/50 dark:border-gray-700'"
+                    @click="commercial.mode = m.value"
+                >
+                    <div class="font-semibold text-gray-800 dark:text-white">{{ m.label }}</div>
+                    <div class="text-sm text-gray-500">{{ m.example }}</div>
+                </button>
+            </div>
+        </UFormField>
+        <p v-if="charges && commercial.mode === 'tiered'" class="mt-3 text-sm text-gray-600 dark:text-gray-300">
+            From {{ charges.commercial_charge_tiered_from.split('-').reverse().join('/') }}: {{ charges.commercial_charge_tier_text }}.
+        </p>
+        <p v-if="commercialError" class="mt-3 text-sm text-error">{{ commercialError }}</p>
+        <div v-if="canWrite" class="mt-4 flex justify-end">
+            <UButton label="Save" :loading="commercialSaving" :disabled="!commercialChanged" @click="saveCommercial" />
         </div>
     </div>
 
