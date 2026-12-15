@@ -497,7 +497,9 @@ const tripCols = VAN_BOOKING_COLUMNS
                                 <div :style="{ width: `${CHECKBOX_WIDTH + REF_WIDTH}px` }" class="sticky left-0 z-30 shrink-0 bg-zinc-900" />
                                 <div class="flex min-w-0 flex-1 items-stretch overflow-hidden rounded-b-md border-x border-b border-(--gm-board-border-group) bg-(--gm-board-row)">
                                     <template v-for="(col, i) in tripCols" :key="col.key">
-                                        <div v-if="col.type === 'time'" :style="{ width: `${col.width}px` }" class="flex shrink-0 items-center justify-center border-l border-(--gm-board-border)">
+                                        <div v-if="col.type === 'time'" :style="{ width: `${col.width}px` }" class="flex shrink-0 flex-col items-center justify-center gap-0.5 border-l border-(--gm-board-border) leading-tight">
+                                            <!-- Small heading so the two time pills read apart (user, 15 Dec 2026). -->
+                                            <span class="text-[10px] uppercase tracking-wide text-(--gm-board-placeholder)">{{ col.label }}</span>
                                             <span v-if="timeRange(group.items, col.key as 'pickupTime' | 'returnTime')" class="whitespace-nowrap rounded-full bg-(--gm-time-pill) px-3 py-1 text-xs font-medium text-white">{{ timeRange(group.items, col.key as 'pickupTime' | 'returnTime') }}</span>
                                         </div>
                                         <div v-else-if="col.type === 'status'" :style="{ width: `${col.width}px` }" class="flex shrink-0 items-center px-3">
