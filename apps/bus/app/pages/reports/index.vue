@@ -12,6 +12,12 @@ const reports = computed(() => [
         desc: 'Sales per route, operator payout with or without the commercial charge, per-operator figures and the PnL',
     },
     {
+        to: '/reports/entry-ranking',
+        icon: 'i-bx-trophy',
+        name: 'Bus Entry Ranking',
+        desc: 'Bus operators ranked by how many times their buses came in at the entry gate',
+    },
+    {
         to: '/reports/bo-payout',
         icon: 'i-bx-bus',
         name: 'Bus Operator Payout',

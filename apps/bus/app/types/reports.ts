@@ -194,3 +194,24 @@ export interface CommissionReport {
     }
     trips: CommissionTrip[]
 }
+
+/** GET /bus/reports/entry-ranking: operators ranked by how many times their buses came in at the entry gate. */
+export interface EntryRankingRow {
+    rank?: number
+    id: number | null
+    name: string
+    came_in: number
+    refused: number
+    reads: number
+    buses: number
+    trips: number
+    last_entry_at: string | null
+    share_percent?: number
+}
+export interface EntryRankingReport {
+    from: string
+    to: string
+    operators: EntryRankingRow[]
+    unmatched: EntryRankingRow | null
+    totals: { came_in: number; refused: number; reads: number; trips: number }
+}
