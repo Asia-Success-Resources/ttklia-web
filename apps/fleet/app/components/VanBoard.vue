@@ -15,7 +15,7 @@ import type { VanBookingRow } from '~/utils/vanBookings'
 // Trips are made each night from the rosters (doc 19). Since 9 Dec 2026 (user) bookings come first (Van > Bookings)
 // and a trip gets its trip ID with its driver: each date is split by pickup point, with that point's trips and the
 // bookings still waiting there; "Make trip" (VanAssignModal, POST /fleet/van-trips/plan) puts waiting bookings on a new
-// trip with one van (14 pax) or limos (5 each). In a trip's passenger popup a booking can move to a later trip at the
+// trip with one van (14 pax) or limos (6 each). In a trip's passenger popup a booking can move to a later trip at the
 // same point (exchange driver) or go back to waiting, and the trip's namelist prints (pages/van/namelist.vue).
 // Since 10 Dec 2026 (user) each date shows first, by pickup point, what has no driver yet (trips without a driver,
 // then bookings waiting for a trip), and at the bottom of the date the trips that have their driver ("The assigned

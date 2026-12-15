@@ -38,7 +38,7 @@ export interface VanRow {
     customers?: string[]
     /** Van seat bookings on the trip (Van > Bookings). */
     bookings_count?: number
-    /** Passengers the cars take: 14 with a van, 5 per limo; null with no car yet. */
+    /** Passengers the cars take: 14 with a van, 6 per limo; null with no car yet. */
     capacity?: number | null
 }
 
@@ -50,7 +50,7 @@ export const VAN_LEGS: { value: VanLeg; label: string; short: string }[] = [
     { value: 'return', label: 'Return', short: 'return' },
 ]
 /** Passengers one limo takes when a trip goes by limo (no van free; user, 9 Dec 2026: 5 per car). */
-export const LIMO_PAX = 5
+export const LIMO_PAX = 6
 /** Passengers one van takes (user, 9 Dec 2026). */
 export const VAN_PAX = 14
 
