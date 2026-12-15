@@ -9,7 +9,10 @@ import type { PrintedTicket } from '~/composables/useBoardingPassPrint'
 // GET /api/ops/w/{workspace}/orders/{uuid}; printing POSTs …/orders/{uuid}/reprint, which logs the reprint.
 // Permission: bus.bookings.read (or bus.orders.read / bus.sales.read). Phone, e-mail and ID numbers need
 // bus.customers.pii.read.
-// TODO: v2's phone update, cancel and refund decision buttons come with their API.
+// "Cancel Booking" (v2's button, user 15 Dec 2026: missing for purchased tickets): a reason popup, then
+// POST …/orders/{uuid}/cancel, which releases the seats, reverses the payment and cancels at the operator. Shown
+// for a purchase that is not already cancelled or refunded, with bus.bookings.delete or bus.bookings.write.
+// TODO: v2's phone update and refund decision buttons come with their API.
 useHead({ title: 'Booking' })
 
 interface Ticket {
@@ -82,6 +85,23 @@ onMounted(load)
 
 const b = computed(() => booking.value)
 const departs = computed(() => b.value?.tickets[0]?.departs_at ?? b.value?.travel_date ?? null)
+const { can } = useMe()
+const toast = useToast()
+const cancelAction = useReasonAction()
+const cancellable = computed(() => !!b.value && !b.value.is_collection && !['cancelled', 'refunded', 'expired'].includes(b.value.status)
+    && (can('bus.bookings.delete') || can('bus.bookings.write')))
+function askCancel() {
+    cancelAction.ask({
+        title: `Cancel booking #${b.value?.code ?? ''}`,
+        label: 'Cancel reason',
+        submitLabel: 'Cancel Booking',
+        run: async (reason) => {
+            await api.post(api.workspacePath(slug.value ?? '', `/orders/${uuid}/cancel`), { reason })
+            toast.add({ title: 'Booking cancelled', color: 'success', icon: 'i-bx-check-circle' })
+            await load()
+        },
+    })
+}
 const printable = computed(() => !!b.value && ['paid', 'partially_refunded'].includes(b.value.status) && b.value.bus_tickets.length > 0)
 const typeSummary = computed(() => {
     const counts: Record<string, number> = {}
@@ -281,6 +301,7 @@ const h3 = 'mb-4 border-b border-(--ops-border) pb-2 text-lg font-semibold text-
 
                     <div class="flex flex-wrap gap-3">
                         <UButton label="Back to Bookings" icon="i-bx-arrow-left" color="neutral" variant="outline" :to="resolveTo('/bookings')" />
+                        <UButton v-if="cancellable" label="Cancel Booking" icon="i-bx-x-circle" color="error" @click="askCancel" />
                     </div>
                 </div>
 
@@ -305,5 +326,6 @@ const h3 = 'mb-4 border-b border-(--ops-border) pb-2 text-lg font-semibold text-
         </template>
 
         <BoardingPassPrint />
+        <OpsReasonModal :action="cancelAction" />
     </div>
 </template>
