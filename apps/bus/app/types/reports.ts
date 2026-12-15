@@ -215,3 +215,26 @@ export interface EntryRankingReport {
     unmatched: EntryRankingRow | null
     totals: { came_in: number; refused: number; reads: number; trips: number }
 }
+
+/** One payment of the Bus Entry Payments report (GET /bus/reports/entry-payments). Times are Malaysia time. */
+export interface EntryPaymentRow {
+    paid_at: string
+    card_no: string | null
+    method: string | null
+    operator: string | null
+    plate_number: string | null
+    amount: number
+    charge: number
+    surcharge: number
+    reference: string | null
+    approval_code: string | null
+    gate: string | null
+    entry_at: string | null
+}
+
+export interface EntryPaymentReport {
+    from: string
+    to: string
+    payments: EntryPaymentRow[]
+    totals: { count: number; amount: number; by_method: { method: string; count: number; amount: number }[] }
+}

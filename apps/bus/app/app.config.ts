@@ -294,6 +294,12 @@ export default defineAppConfig({
                         "icon": "i-bx-list-ul"
                     },
                     {
+                        "label": "Bus Entry Payments",
+                        "to": "/logs/entry-payments",
+                        "permission": "bus.logs_entries.read",
+                        "icon": "i-bx-credit-card"
+                    },
+                    {
                         "label": "Credit Logs",
                         "to": "/logs/credit",
                         "permission": "bus.logs_credit.read",

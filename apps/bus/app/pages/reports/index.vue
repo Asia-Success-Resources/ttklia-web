@@ -18,6 +18,12 @@ const reports = computed(() => [
         desc: 'Bus operators ranked by how many times their buses came in at the entry gate',
     },
     {
+        to: '/logs/entry-payments',
+        icon: 'i-bx-credit-card',
+        name: 'Bus Entry Payments',
+        desc: 'Buses refused at the entry gate that paid at the terminal: card no, transaction date, operator, plate and amount',
+    },
+    {
         to: '/reports/bo-payout',
         icon: 'i-bx-bus',
         name: 'Bus Operator Payout',
