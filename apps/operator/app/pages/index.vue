@@ -49,8 +49,8 @@ const tripColumns: TableColumn<TodayTrip>[] = [
 ]
 const logColumns: TableColumn<Log>[] = [
     { id: 'date', header: 'Date', cell: ({ row }) => klTime(row.original.posted_at, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) },
-    { id: 'type', header: 'Type', cell: ({ row }) => h(resolveComponent('UBadge'), { label: ENTRY[row.original.entry_type] ?? row.original.entry_type, color: row.original.amount_sen >= 0 ? 'success' : 'error', variant: 'soft' }) },
-    { id: 'amount', header: 'Amount', cell: ({ row }) => h('span', { class: row.original.amount_sen >= 0 ? 'text-success' : 'text-error' }, `${row.original.amount_sen >= 0 ? '+' : '−'}${rm(Math.abs(row.original.amount_sen))}`) },
+    { id: 'type', header: 'Type', cell: ({ row }) => h(resolveComponent('UBadge'), { label: ENTRY[row.original.entry_type] ?? row.original.entry_type, color: 'neutral', variant: 'soft', class: 'rounded-full' }) },
+    { id: 'amount', header: 'Amount', cell: ({ row }) => `${row.original.amount_sen >= 0 ? '+' : '−'}${rm(Math.abs(row.original.amount_sen))}` },
     { id: 'balance', header: 'Balance After', cell: ({ row }) => rm(row.original.balance_after_sen) },
     { id: 'reference', header: 'Reference', cell: ({ row }) => [row.original.memo, (data.value?.companies.length ?? 0) > 1 ? row.original.company : null].filter(Boolean).join(' · ') || '-' },
 ]
@@ -61,10 +61,12 @@ const logColumns: TableColumn<Log>[] = [
         <OpsBreadcrumb title="Dashboard" />
         <UAlert v-if="error" color="error" variant="soft" icon="i-bx-alert-circle" :title="error" class="mb-4" />
 
-        <div class="grid grid-cols-1 gap-4 sm:grid-cols-3 md:gap-6">
-            <OpsMetricCard label="Credit Balance" :value="data ? data.balance_sen / 100 : null" :money="true" icon="i-bx-wallet" />
-            <OpsMetricCard label="Paid This Month" :value="data ? data.paid_this_month_sen / 100 : null" :money="true" icon="i-bx-receipt" />
-            <OpsMetricCard label="Topped Up This Month" :value="data ? data.topped_up_this_month_sen / 100 : null" :money="true" icon="i-bx-coin" />
+        <!-- v3 dashboard look (user, 15 Dec 2026: keep the original v3 style and colouring): four metric cards, then cards. -->
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4 md:gap-6">
+            <OpsMetricCard label="Credit balance" :value="data ? data.balance_sen : null" :money="true" icon="i-bx-wallet" />
+            <OpsMetricCard label="Paid this month" :value="data ? data.paid_this_month_sen : null" :money="true" icon="i-bx-receipt" />
+            <OpsMetricCard label="Topped up this month" :value="data ? data.topped_up_this_month_sen : null" :money="true" icon="i-bx-coin" />
+            <OpsMetricCard label="My trips today" :value="data ? data.today_trips.length : null" icon="i-bx-bus" />
         </div>
 
         <UAlert
@@ -77,19 +79,16 @@ const logColumns: TableColumn<Log>[] = [
             :actions="[{ label: 'View', to: '/credit', color: 'warning', variant: 'outline' }]"
         />
 
-        <div v-if="(data?.companies.length ?? 0) > 1" class="mt-4 rounded-2xl border border-(--ops-border) bg-(--ops-card) p-5">
-            <h3 class="mb-3 text-sm font-semibold text-highlighted">Credit per terminal</h3>
-            <ul class="divide-y divide-default text-sm">
-                <li v-for="c in data!.companies" :key="c.bus_company" class="flex items-center justify-between py-2">
-                    <span>{{ c.name }}<span v-if="c.terminal" class="text-muted"> · {{ c.terminal }}</span></span>
-                    <span class="font-medium text-highlighted">{{ rm(c.balance_sen) }}</span>
-                </li>
-            </ul>
-        </div>
+        <OpsListCard
+            v-if="(data?.companies.length ?? 0) > 1"
+            class="mt-6"
+            title="Credit per terminal"
+            :items="data!.companies.map((c) => ({ label: c.terminal ? `${c.name} · ${c.terminal}` : c.name, value: rm(c.balance_sen) }))"
+        />
 
         <div class="mt-6 rounded-2xl border border-(--ops-border) bg-(--ops-card)">
             <div class="flex items-center justify-between px-5 py-4">
-                <h3 class="text-lg font-semibold text-highlighted">Today's Trips</h3>
+                <h3 class="text-lg font-semibold text-gray-800 dark:text-white/90">Today's trips</h3>
                 <UButton label="All trips" variant="link" to="/trips" trailing-icon="i-bx-chevron-right" />
             </div>
             <UTable :data="data?.today_trips ?? []" :columns="tripColumns" empty="No trips scheduled for today.">
@@ -99,7 +98,7 @@ const logColumns: TableColumn<Log>[] = [
 
         <div class="mt-6 rounded-2xl border border-(--ops-border) bg-(--ops-card)">
             <div class="flex items-center justify-between px-5 py-4">
-                <h3 class="text-lg font-semibold text-highlighted">Recent Credit Movements</h3>
+                <h3 class="text-lg font-semibold text-gray-800 dark:text-white/90">Recent credit movements</h3>
                 <UButton label="All logs" variant="link" to="/credit-logs" trailing-icon="i-bx-chevron-right" />
             </div>
             <UTable :data="data?.recent_logs ?? []" :columns="logColumns" empty="No credit movements yet.">

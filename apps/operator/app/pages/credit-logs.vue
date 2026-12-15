@@ -35,8 +35,8 @@ const when = (iso: string) => klTime(iso, { day: '2-digit', month: '2-digit', ye
 
 const columns: TableColumn<Log>[] = [
     { id: 'date', header: 'Date', cell: ({ row }) => when(row.original.posted_at) },
-    { id: 'type', header: 'Type', cell: ({ row }) => h(resolveComponent('UBadge'), { label: typeOf(row.original), color: row.original.amount_sen >= 0 ? 'success' : 'error', variant: 'soft' }) },
-    { id: 'amount', header: 'Amount', cell: ({ row }) => h('span', { class: row.original.amount_sen >= 0 ? 'text-success' : 'text-error' }, `${row.original.amount_sen >= 0 ? '+' : '−'}${rm(Math.abs(row.original.amount_sen))}`) },
+    { id: 'type', header: 'Type', cell: ({ row }) => h(resolveComponent('UBadge'), { label: typeOf(row.original), color: 'neutral', variant: 'soft', class: 'rounded-full' }) },
+    { id: 'amount', header: 'Amount', cell: ({ row }) => `${row.original.amount_sen >= 0 ? '+' : '−'}${rm(Math.abs(row.original.amount_sen))}` },
     { id: 'old', header: 'Old Balance', cell: ({ row }) => rm(row.original.old_balance_sen) },
     { id: 'new', header: 'New Balance', cell: ({ row }) => rm(row.original.new_balance_sen) },
     { id: 'reference', header: 'Reference', cell: ({ row }) => row.original.memo ?? '-' },

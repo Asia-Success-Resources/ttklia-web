@@ -45,14 +45,8 @@ function zonesColor(r: Row): 'error' | 'warning' | 'success' {
     const off = legs.filter((l) => statusOf(l) === 'disabled').length
     return legs.length && off === legs.length ? 'error' : off > 0 ? 'warning' : 'success'
 }
-const ROW_TINT: Record<string, string> = {
-    success: 'bg-success/5', warning: 'bg-warning/15', info: 'bg-info/10', error: 'bg-error/10', neutral: 'bg-elevated',
-}
-const LEGEND = [
-    { label: 'On Time', status: 'scheduled' }, { label: 'Delayed', status: 'delayed' }, { label: 'Boarding / Departing', status: 'boarding' },
-    { label: 'Departed', status: 'departed' }, { label: 'Partial', status: 'partial' }, { label: 'Disabled', status: 'disabled' },
-]
-const badge = (s: string) => h(resolveComponent('UBadge'), { label: tripStatusLabels[s] ?? s, variant: 'solid', color: tripStatusColor(s), class: 'min-w-20 justify-center rounded-full' })
+// v3 look (user, 15 Dec 2026: keep the original v3 style and colouring): plain rows, soft status badges, no v2 legend.
+const badge = (s: string) => h(resolveComponent('UBadge'), { label: tripStatusLabels[s] ?? s, variant: 'soft', color: tripStatusColor(s), class: 'rounded-full' })
 
 const columns: TableColumn<Row>[] = [
     {
@@ -120,7 +114,6 @@ const list = useApiList<Row>({
 })
 const tableRows = computed<Row[]>(() => list.rows.value.flatMap((r) =>
     opened.value.has(r.id) && r.legs?.length ? [r, ...r.legs.map((l) => ({ ...l, _leg: true }))] : [r]))
-const tableMeta = { class: { tr: (row: { original: Row }) => ROW_TINT[tripStatusColor(statusOf(row.original))] ?? '' } }
 onMounted(() => list.load())
 
 // ---------------------------------------------------------------- Excel export (v2 TripController@export)
@@ -181,12 +174,7 @@ async function runExport() {
             <UButton label="Export Excel" icon="i-bx-download" color="neutral" variant="outline" @click="exportForm.open = true; exportForm.error = ''" />
         </template>
         <template #table>
-            <div class="flex flex-wrap items-center gap-2 px-5 py-3 text-xs text-muted">
-                <span>Status:</span>
-                <UBadge v-for="l in LEGEND" :key="l.status" :label="l.label" :color="tripStatusColor(l.status)" variant="solid" size="sm" class="rounded-full" />
-                <span class="ml-auto">Set by your system provider</span>
-            </div>
-            <UTable :data="tableRows" :columns="columns" :loading="list.pending.value" :meta="tableMeta" empty="There are no trips found.">
+            <UTable :data="tableRows" :columns="columns" :loading="list.pending.value" empty="There are no trips found.">
                 <template v-if="list.pending.value" #empty><AppFetching /></template>
             </UTable>
         </template>
