@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { EntryRankingReport, EntryRankingRow } from '~/types/reports'
-import type { XlsxRow } from '~/utils/xlsx'
+import type { XlsxRow } from '../../../../../layers/bus-common/app/utils/xlsx'
 
 // Bus Entry Ranking (user, 14/12/2026): operators ranked by how many times their buses came in at the entry gate, from
 // the gate's entry log (v2's rows before the gate moved to v3, v3's after). A bus read twice within 5 minutes with the

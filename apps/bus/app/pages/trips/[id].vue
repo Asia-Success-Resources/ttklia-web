@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { TableColumn } from '@nuxt/ui'
-import type { Waybill } from '~/components/WaybillPrint.vue'
+import type { Waybill } from '../../../../../layers/bus-common/app/components/WaybillPrint.vue'
 
 // View Trip, as ttklia-v2's admin/bus/trips/show (TripForm.vue): Details and Logs tabs. Details: the Information card
 // (Trip No, Destination, Operator, Date, Departure Time, Plate Number, Bus Type, Platform, Driver, Status, Platform

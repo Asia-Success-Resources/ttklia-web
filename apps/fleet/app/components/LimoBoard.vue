@@ -212,8 +212,11 @@ const { form: addForm, fieldError: addError, show: showAdd, submit: submitAdd } 
 const addTripDate = ref('')
 const addZoneItems = computed(() => [{ label: '—', value: undefined }, ...zones.rows.value.map((z) => ({ label: z.name, value: z.id }))])
 const clients = useApiAll<{ id: number; name: string }>({ path: '/clients', workspaceScoped: true })
-async function addTrip(date: string) {
+/** Opened from the header's "New booking" (user, 15 Dec 2026, in place of "New Date"): the same popup, with a Date field. */
+const addPickDate = ref(false)
+async function addTrip(date: string, pickDate = false) {
     addTripDate.value = date
+    addPickDate.value = pickDate
     if (!clients.rows.value.length) clients.load().catch(() => {})
     showAdd()
 }
@@ -239,6 +242,7 @@ async function saveTrip() {
     })
     if (saved) {
         toast.add({ title: `Booking ${rsvn} added`, color: 'success' })
+        if (!addTripDate.value.startsWith(activeMonth.value)) activeMonth.value = addTripDate.value.slice(0, 7)
         await reload()
     }
 }
@@ -465,24 +469,15 @@ function deletePicked() {
                 </div>
 
                 <div class="flex flex-wrap items-center gap-1.5 py-2.5">
-                    <div class="mr-2 flex items-center">
-                        <button
-                            type="button"
-                            class="flex h-8 items-center rounded-l bg-(--gm-action) px-3.5 text-sm font-medium text-white transition hover:bg-(--gm-action-hover)"
-                            @click="addDate(nextGroupDate())"
-                        >
-                            New Date
-                        </button>
-                        <button
-                            type="button"
-                            class="flex size-8 items-center justify-center rounded-r border-l border-white/20 bg-(--gm-action) text-white hover:bg-(--gm-action-hover)"
-                            title="Pick a date"
-                            aria-label="Pick a date"
-                            @click="startAddGroup"
-                        >
-                            <UIcon name="i-bx-chevron-down" class="size-5" />
-                        </button>
-                    </div>
+                    <button
+                        v-if="props.canAdd && canWrite"
+                        type="button"
+                        class="mr-2 flex h-8 items-center gap-1.5 rounded bg-(--gm-action) px-3.5 text-sm font-medium text-white transition hover:bg-(--gm-action-hover)"
+                        @click="addTrip(today.startsWith(activeMonth) ? today : nextGroupDate(), true)"
+                    >
+                        <UIcon name="i-bx-plus" class="size-4" />
+                        New booking
+                    </button>
 
                     <NuxtLink
                         v-if="props.canAdd && canWrite"
@@ -737,7 +732,8 @@ function deletePicked() {
 
         <OpsReasonModal :action="reasonAction" />
 
-        <OpsFormModal v-model:open="addForm.open" :title="`Add trip: ${addTripDate}`" wide :saving="addForm.saving" :error="addForm.error" submit-label="Add Trip" @submit="saveTrip">
+        <OpsFormModal v-model:open="addForm.open" :title="addPickDate ? 'Add trip' : `Add trip: ${addTripDate}`" wide :saving="addForm.saving" :error="addForm.error" submit-label="Add Trip" @submit="saveTrip">
+            <OpsFormField v-if="addPickDate" label="Date" required full :error="addError('pickup_at')"><UInput v-model="addTripDate" type="date" required class="w-full" /></OpsFormField>
             <OpsFormField label="RSVN" required full :error="addError('client_reference')"><UInput v-model="addForm.data.client_reference" class="w-full" /></OpsFormField>
             <OpsFormField label="Pickup Zone" :error="addError('from_zone_id') ?? addError('from_text')">
                 <USelectMenu v-model="addForm.data.from_zone_id" :items="addZoneItems" value-key="value" class="w-full" />

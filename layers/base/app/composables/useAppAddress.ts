@@ -13,6 +13,7 @@
 const SUBDOMAIN: Record<string, string> = {
     public: 'www', // doc 16: the public app is www.ttklia.com
     ride: 'teeko', // Teeko (e-hailing): the ride app is teeko.ttklia.com (doc 00, "Ride = Teeko")
+    operator: 'bus-operator', // the bus operator portal is bus-operator.ttklia.com (user, 15 Dec 2026)
 }
 
 /** Keep in step with APPS in scripts/dev-all.mjs. */

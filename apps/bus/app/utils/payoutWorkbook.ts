@@ -2,7 +2,7 @@
 // each operator's own sheet, then one sheet per operator with its Trips, Ticket Sales, Summary, Trip List and Bus
 // Entries, then the entries no operator was matched to. Headers bold and bordered (utils/xlsx).
 import type { BusEntryRow, PayoutReport } from '../types/reports'
-import type { XlsxRow, XlsxSheet } from './xlsx'
+import type { XlsxRow, XlsxSheet } from '../../../../layers/bus-common/app/utils/xlsx'
 
 const dmy = (ymd: string) => ymd.split('-').reverse().join('/')
 

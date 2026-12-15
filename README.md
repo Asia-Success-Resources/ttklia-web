@@ -13,7 +13,7 @@ The TTKLIA v2 web front end: Nuxt 4, npm workspaces, eight apps on three shared 
 | `apps/fleet` | fleet.ttklia.com (Sitemap 3) |
 | `apps/ride` | ride.ttklia.com (Sitemap 4) |
 | `apps/admin` | admin.ttklia.com: global and finance (Sitemaps 1, 4) |
-| `apps/operator` | operator.ttklia.com: the bus companies' portal (Sitemap 4, doc 27) |
+| `apps/operator` | bus-operator.ttklia.com: the bus companies' portal (Sitemap 4, doc 27) |
 | `apps/vendor` | vendor.ttklia.com/{outlet}: the POS till (`/pos`, full screen) and the vendor back office (Sitemap 6, doc 32) |
 | `packages/api-client-ts` | Generated API types (`npm run generate:api`) |
 

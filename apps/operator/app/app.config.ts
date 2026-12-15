@@ -1,3 +1,6 @@
+// The bus operator portal (bus-operator.ttklia.com): what ttklia-v2's bo.ttklia.com gave operators (user, 15 Dec
+// 2026: "covers all from v2"), plus Transfer Trip. The sitemap's other pages (manifests, waybills, drivers, sales,
+// statements, charges, invoices, users, system) come back when they are built.
 // Menu groups and order follow the sitemap, which copies today's admin menu (doc 09).
 // Permissions follow doc 27's `<module>.<resource>.<action>` convention; doc 27 has no full
 // catalogue yet, so resource names are derived from the path. TODO(api): check them against the seeder.
@@ -12,16 +15,10 @@ export default defineAppConfig({
             "title": "Today",
             "items": [
                 {
-                    "label": "Today",
+                    "label": "Dashboard",
                     "to": "/",
                     "icon": "i-bx-calendar-event",
                     "permission": "operator.dashboard.read"
-                },
-                {
-                    "label": "Manifests",
-                    "to": "/manifests",
-                    "icon": "i-bx-clipboard-detail",
-                    "permission": "operator.manifests.read"
                 }
             ]
         },
@@ -35,12 +32,6 @@ export default defineAppConfig({
                     "permission": "operator.trips.read"
                 },
                 {
-                    "label": "Waybills",
-                    "to": "/waybills",
-                    "icon": "i-bx-clipboard",
-                    "permission": "operator.waybills.read"
-                },
-                {
                     "label": "Transfer Trip",
                     "to": "/transfers",
                     "icon": "i-bx-arrow-right-left",
@@ -49,71 +40,30 @@ export default defineAppConfig({
             ]
         },
         {
-            "title": "Fleet",
+            "title": "Bus",
             "items": [
                 {
-                    "label": "Buses",
+                    "label": "Bus Registration",
                     "to": "/buses",
                     "icon": "i-bx-school-bus",
                     "permission": "operator.buses.read"
-                },
-                {
-                    "label": "Drivers",
-                    "to": "/drivers",
-                    "icon": "i-bx-steering-wheel",
-                    "permission": "operator.drivers.read"
                 }
             ]
         },
         {
-            "title": "Money",
+            "title": "Credit",
             "items": [
                 {
-                    "label": "Sales",
-                    "to": "/sales",
-                    "icon": "i-bx-chart-line",
-                    "permission": "operator.sales.read"
-                },
-                {
-                    "label": "Statements",
-                    "to": "/statements",
-                    "icon": "i-bx-file-detail",
-                    "permission": "operator.statements.read"
-                },
-                {
-                    "label": "Charges",
-                    "to": "/charges",
-                    "icon": "i-bx-price-tag",
-                    "permission": "operator.charges.read"
-                },
-                {
-                    "label": "Credit",
+                    "label": "Credit & Top-up",
                     "to": "/credit",
                     "icon": "i-bx-coin",
                     "permission": "operator.credit.read"
                 },
                 {
-                    "label": "Invoices",
-                    "to": "/invoices",
-                    "icon": "i-bx-receipt",
-                    "permission": "operator.invoices.read"
-                }
-            ]
-        },
-        {
-            "title": "Company",
-            "items": [
-                {
-                    "label": "Users",
-                    "to": "/users",
-                    "icon": "i-bx-group",
-                    "permission": "operator.users.read"
-                },
-                {
-                    "label": "System",
-                    "to": "/system",
-                    "icon": "i-bx-server",
-                    "permission": "operator.system.read"
+                    "label": "Credit Logs",
+                    "to": "/credit-logs",
+                    "icon": "i-bx-history",
+                    "permission": "operator.credit.read"
                 }
             ]
         }

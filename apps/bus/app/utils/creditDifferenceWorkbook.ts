@@ -3,7 +3,7 @@
 // the template's Bus Company | Trips pushed | Platform entry | Differences and the credit columns. Headers bold and
 // bordered (utils/xlsx).
 import type { CreditDifferenceCells, CreditDifferenceReport, CreditDifferenceRow } from '../types/reports'
-import type { XlsxRow, XlsxSheet } from './xlsx'
+import type { XlsxRow, XlsxSheet } from '../../../../layers/bus-common/app/utils/xlsx'
 
 const dmy = (ymd: string) => ymd.split('-').reverse().join('/')
 

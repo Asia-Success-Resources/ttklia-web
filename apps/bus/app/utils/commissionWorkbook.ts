@@ -3,7 +3,7 @@
 // "Per Operator" (every figure per operator), "PnL", "Trips" and, when some check-ins had no fare, "Unpriced Check-ins".
 // Without the commercial charge its column and PnL line are left out.
 import type { CommissionReport } from '../types/reports'
-import type { XlsxCell, XlsxRow, XlsxSheet } from './xlsx'
+import type { XlsxCell, XlsxRow, XlsxSheet } from '../../../../layers/bus-common/app/utils/xlsx'
 
 const H = (v: string): XlsxCell => ({ v, s: 'header' })
 const M = (sen: number, total = false): XlsxCell => ({ v: sen / 100, s: total ? 'totalMoney' : 'money' })
