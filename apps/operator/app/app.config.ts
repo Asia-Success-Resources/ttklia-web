@@ -7,7 +7,7 @@
 export default defineAppConfig({
     ops: {
     "app": "operator",
-    "title": "Operator portal",
+    "title": "TTKLIA (Operator)",
     "badgeIcon": "i-bx-buildings",
     "locationInPath": false,
     "menu": [
