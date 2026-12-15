@@ -11,6 +11,10 @@ export interface BusEntryRow {
     /** "10.00", as v2 */
     platform_charges: string | null
     payment_status: string | null
+    /** How the charge was paid: "Deduction" (operator's credit) or "Terminal" (TNG / card at the terminal); null if unpaid. */
+    paid_by?: string | null
+    /** Terminal only: the TNG card number, or the bank card's first 6 and last 4 digits. */
+    card_no?: string | null
     /** YYYY-MM-DD HH:MM:SS, Malaysia time (as v2) */
     created_at: string
 }
