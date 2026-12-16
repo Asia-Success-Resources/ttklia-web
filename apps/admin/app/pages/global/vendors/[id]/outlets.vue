@@ -152,6 +152,7 @@ const columns: TableColumn<Row>[] = [
         :columns="columns"
         :loading="list.pending.value"
         :pagination="list.pagination.value"
+        :export-all="list.loadAll"
         note="Waiting on: M1 (commission and fees), M3 (payout cycle) (doc 30)."
         @page="list.load"
     >

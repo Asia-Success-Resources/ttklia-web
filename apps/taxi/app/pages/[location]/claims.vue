@@ -33,6 +33,7 @@ onMounted(() => list.load())
         :columns="columns"
         :loading="list.pending.value"
         :pagination="list.pagination.value"
+        :export-all="list.loadAll"
         note="No table for this screen yet in the data model (doc 09, gap list)."
         @page="list.load"
     />

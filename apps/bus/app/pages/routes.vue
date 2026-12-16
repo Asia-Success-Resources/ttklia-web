@@ -94,6 +94,7 @@ onMounted(() => {
         :columns="columns"
         :loading="list.pending.value"
         :pagination="list.pagination.value"
+        :export-all="list.loadAll"
         @page="list.load"
     />
     <OpsFormModal v-model:open="form.open" :title="`APAD approval: ${form.data.code}`" :saving="form.saving" :error="form.error" submit-label="Save" @submit="save">

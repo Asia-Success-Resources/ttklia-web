@@ -88,6 +88,7 @@ const columns: TableColumn<Row>[] = [
         :columns="columns"
         :loading="list.pending.value"
         :pagination="list.pagination.value"
+        :export-all="list.loadAll"
         note="Waiting on: F6, G4 (doc 30). Sending to MyInvois starts once the adapter is in place."
         @page="list.load"
     />

@@ -182,6 +182,7 @@ const declarationColumns: TableColumn<Declaration>[] = [
         :columns="columns"
         :loading="list.pending.value"
         :pagination="list.pagination.value"
+        :export-all="list.loadAll"
         note="Waiting on: P8, L4 (doc 30). Check the pre-selected default with the insurer before launch (doc 29)."
         @page="list.load"
     >

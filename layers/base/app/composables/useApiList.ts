@@ -38,8 +38,9 @@ export function useApiList<T>(options: ApiListOptions) {
     const { slug } = useWorkspace()
     const route = useRoute()
 
-    async function load(page = 1) {
-        if (!options.path) return
+    /** The endpoint and query as the page asks for them now (route params filled, workspace prefix, search). */
+    function request(): { path: string; query: Record<string, unknown> } | null {
+        if (!options.path) return null
         const api = useApi()
         const params = route.params as Record<string, string | string[] | undefined>
         let path = fill(options.path, params)
@@ -48,11 +49,16 @@ export function useApiList<T>(options: ApiListOptions) {
         const query = Object.fromEntries(
             Object.entries((typeof options.query === 'function' ? options.query() : options.query) ?? {}).map(([key, value]) => [key, typeof value === 'string' ? fill(value, params) : value]),
         )
-        const q = options.search?.value.trim() || undefined
+        return { path, query: { ...query, q: options.search?.value.trim() || undefined } }
+    }
+
+    async function load(page = 1) {
+        const req = request()
+        if (!req) return
         pending.value = true
         error.value = null
         try {
-            const res = await api.get<Page<T>>(path, { ...query, q, page, limit: PAGE_SIZE })
+            const res = await useApi().get<Page<T>>(req.path, { ...req.query, page, limit: PAGE_SIZE })
             // An endpoint that is still a stub answers `data: null`; treat it as no rows.
             rows.value = Array.isArray(res?.data) ? res.data : []
             pagination.value = res?.meta ?? null
@@ -61,6 +67,22 @@ export function useApiList<T>(options: ApiListOptions) {
         } finally {
             pending.value = false
         }
+    }
+
+    /**
+     * Every row of the list with the page's current filters and search, 100 a request, `max` at most (the list pages'
+     * Excel export; user, 16 Dec 2026). Leaves the shown page alone.
+     */
+    async function loadAll(max = 20000): Promise<T[]> {
+        const req = request()
+        if (!req) return []
+        const all: T[] = []
+        for (let page = 1; ; page++) {
+            const res = await useApi().get<Page<T>>(req.path, { ...req.query, page, limit: 100 })
+            all.push(...(Array.isArray(res?.data) ? res.data : []))
+            if (!res?.meta || page >= res.meta.last_page || all.length >= max) break
+        }
+        return all.slice(0, max)
     }
 
     if (options.search) {
@@ -72,5 +94,5 @@ export function useApiList<T>(options: ApiListOptions) {
         onScopeDispose(() => clearTimeout(timer))
     }
 
-    return { rows, pagination, pending, error, load }
+    return { rows, pagination, pending, error, load, loadAll }
 }

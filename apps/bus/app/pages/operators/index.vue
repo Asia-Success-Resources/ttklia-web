@@ -88,6 +88,7 @@ onMounted(() => list.load())
         :columns="columns"
         :loading="list.pending.value"
         :pagination="list.pagination.value"
+        :export-all="list.loadAll"
         :show-to="(row) => resolveTo(`/operators/${row.id}`)"
         :deletable="canDelete ? () => true : undefined"
         @page="list.load"

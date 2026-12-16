@@ -86,6 +86,7 @@ const columns: TableColumn<Row>[] = [
         :columns="columns"
         :loading="list.pending.value"
         :pagination="list.pagination.value"
+        :export-all="list.loadAll"
         note="Waiting on: L1, L2 (doc 30)."
         @page="list.load"
     >

@@ -64,6 +64,7 @@ onBeforeUnmount(() => timer && clearInterval(timer))
         :columns="columns"
         :loading="list.pending.value"
         :pagination="list.pagination.value"
+        :export-all="list.loadAll"
         @filter="list.load()"
         @page="list.load"
     />

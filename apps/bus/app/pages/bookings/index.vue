@@ -146,8 +146,14 @@ async function runExport() {
             name, widths, freezeRows: 1, filter: xlsxFilterRange(header.length, list.length + 1),
             rows: [header.map((v) => ({ v, s: 'header' as const })), ...list.map(line)],
         })
-        const purchases = rows.filter((r) => !r.is_collection)
-        const collections = rows.filter((r) => r.is_collection)
+        // Success (paid, partly refunded) apart from Cancelled (cancelled, refunded, expired) and Pending (not paid)
+        // (user, 16 Dec 2026): the Purchase and Collection sheets and the money figures hold successful bookings only.
+        const SUCCESS = ['paid', 'partially_refunded']
+        const success = rows.filter((r) => SUCCESS.includes(r.status))
+        const cancelled = rows.filter((r) => ['cancelled', 'refunded', 'expired'].includes(r.status))
+        const pending = rows.filter((r) => !SUCCESS.includes(r.status) && !cancelled.includes(r))
+        const purchases = success.filter((r) => !r.is_collection)
+        const collections = success.filter((r) => r.is_collection)
         const total = (list: Row[]) => list.reduce((n, r) => n + r.total_sen, 0) / 100
         const pax = (list: Row[]) => list.reduce((n, r) => n + r.total_pax, 0)
         const range = exportForm.start === exportForm.end ? fmtDate(exportForm.start) : `${fmtDate(exportForm.start)} to ${fmtDate(exportForm.end)}`
@@ -161,7 +167,7 @@ async function runExport() {
         }
         function byOperator(): XlsxRow[] {
             const ops = new Map<string, { p: Row[]; c: Row[] }>()
-            for (const r of rows) {
+            for (const r of success) {
                 const o = ops.get(r.operator ?? '-') ?? { p: [], c: [] }
                 ;(r.is_collection ? o.c : o.p).push(r)
                 ops.set(r.operator ?? '-', o)
@@ -176,22 +182,30 @@ async function runExport() {
             rows: [
                 [{ v: `Bookings, travel date ${range}`, s: 'title' }],
                 [],
-                ['Ticket Type', 'Bookings', 'Tickets', 'Amount (RM)'].map((v) => ({ v, s: 'header' as const })),
+                ['Status', 'Purchase', 'Collection', 'Bookings', 'Tickets', 'Amount (RM)'].map((v) => ({ v, s: 'header' as const })),
+                ...([['Success', success], ['Cancelled', cancelled], ['Pending', pending]] as const).map(([label, list]) => [
+                    label, { v: list.filter((r) => !r.is_collection).length, s: 'cellInt' as const }, { v: list.filter((r) => r.is_collection).length, s: 'cellInt' as const },
+                    { v: list.length, s: 'cellInt' as const }, { v: pax(list), s: 'cellInt' as const }, { v: total(list), s: 'cellMoney' as const },
+                ]),
+                [{ v: 'Total', s: 'total' }, { v: rows.filter((r) => !r.is_collection).length, s: 'totalInt' }, { v: rows.filter((r) => r.is_collection).length, s: 'totalInt' },
+                    { v: rows.length, s: 'totalInt' }, { v: pax(rows), s: 'totalInt' }, { v: total(rows), s: 'totalMoney' }],
+                [],
+                ['Success by Ticket Type', 'Bookings', 'Tickets', 'Amount (RM)'].map((v) => ({ v, s: 'header' as const })),
                 ['Purchase', { v: purchases.length, s: 'cellInt' }, { v: pax(purchases), s: 'cellInt' }, { v: total(purchases), s: 'cellMoney' }],
                 ['Collection', { v: collections.length, s: 'cellInt' }, { v: pax(collections), s: 'cellInt' }, { v: total(collections), s: 'cellMoney' }],
-                [{ v: 'Total', s: 'total' }, { v: rows.length, s: 'totalInt' }, { v: pax(rows), s: 'totalInt' }, { v: total(rows), s: 'totalMoney' }],
+                [{ v: 'Total', s: 'total' }, { v: success.length, s: 'totalInt' }, { v: pax(success), s: 'totalInt' }, { v: total(success), s: 'totalMoney' }],
                 [],
                 // How many at each amount, per ticket type (user, 16 Dec 2026: "how much is how much").
-                ['Ticket Type', 'Bookings', 'Tickets', 'Amount (RM)', 'Total (RM)'].map((v) => ({ v, s: 'header' as const })),
+                ['Success by Amount', 'Bookings', 'Tickets', 'Amount (RM)', 'Total (RM)'].map((v) => ({ v, s: 'header' as const })),
                 ...byPrice('Purchase', purchases),
                 ...byPrice('Collection', collections),
                 [],
-                ['Operator', 'Purchase', 'Purchase (RM)', 'Collection', 'Collection (RM)', 'Total', 'Total (RM)'].map((v) => ({ v, s: 'header' as const })),
+                ['Success by Operator', 'Purchase', 'Purchase (RM)', 'Collection', 'Collection (RM)', 'Total', 'Total (RM)'].map((v) => ({ v, s: 'header' as const })),
                 ...byOperator(),
             ],
         }
         downloadXlsx(exportForm.start === exportForm.end ? `bookings-${exportForm.start}.xlsx` : `bookings-${exportForm.start}-to-${exportForm.end}.xlsx`,
-            [summary, sheet('Purchase', purchases), sheet('Collection', collections)])
+            [summary, sheet('Purchase', purchases), sheet('Collection', collections), sheet('Cancelled', cancelled), ...(pending.length ? [sheet('Pending', pending)] : [])])
         exportForm.open = false
         toast.add({
             title: `${rows.length} bookings exported`,

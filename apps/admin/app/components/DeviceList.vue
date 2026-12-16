@@ -113,6 +113,7 @@ const columns: TableColumn<Row>[] = [
         :columns="columns"
         :loading="list.pending.value"
         :pagination="list.pagination.value"
+        :export-all="list.loadAll"
         @page="list.load"
     >
         <template #actions>

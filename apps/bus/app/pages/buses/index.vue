@@ -53,6 +53,7 @@ onMounted(() => {
         :columns="columns"
         :loading="list.pending.value"
         :pagination="list.pagination.value"
+        :export-all="list.loadAll"
         :filters="filters"
         @filter="list.load()"
         @page="list.load"

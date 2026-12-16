@@ -115,6 +115,7 @@ const lineColumns: TableColumn<Line>[] = [
         :columns="columns"
         :loading="list.pending.value"
         :pagination="list.pagination.value"
+        :export-all="list.loadAll"
         :can-import="can('finance.settlements.write')"
         note="Waiting on: F1, F2 (doc 30)."
         @import="openImport"

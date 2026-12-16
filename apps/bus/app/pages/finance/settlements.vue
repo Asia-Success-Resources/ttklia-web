@@ -40,6 +40,7 @@ onMounted(() => list.load())
         :columns="columns"
         :loading="list.pending.value"
         :pagination="list.pagination.value"
+        :export-all="list.loadAll"
         note="Waiting on: F1, F2 (doc 30)."
         @page="list.load"
     />

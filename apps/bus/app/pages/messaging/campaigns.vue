@@ -37,6 +37,7 @@ onMounted(() => list.load())
         :columns="columns"
         :loading="list.pending.value"
         :pagination="list.pagination.value"
+        :export-all="list.loadAll"
         note="Waiting on: G3 (doc 30)."
         @page="list.load"
     />

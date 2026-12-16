@@ -2,6 +2,7 @@
 import type { TableColumn } from '@nuxt/ui'
 import type { PageMeta } from '../../../base/app/types/api'
 import type { OpsListFilter } from '../types/ops'
+import { downloadXlsx, xlsxFilterRange } from '../../../bus-common/app/utils/xlsx'
 
 // One rounded-xl card: title, "Your most recent … list", Import / Export / Create on the right,
 // full-width search row, then the table and numbered pagination as in ttklia-v2 (doc 09, "List page").
@@ -12,6 +13,10 @@ import type { OpsListFilter } from '../types/ops'
 // there that emits `delete` (the page confirms).
 // With `ops.listDetails` (bus) a table with no `showTo` still gets the View icon: it opens a side panel with every
 // column of that row, so each list has a way to see a record in full (user, 2 Dec 2026).
+// Export (user, 16 Dec 2026: "fix the other export button"): a page that listens to `export` does its own; any other
+// gets the list as Excel from here: the table's own columns (their headers, and the text each cell shows: badges,
+// links, dates), every row of `exportAll` (useApiList().loadAll: all pages with the current filters and search),
+// else the rows on screen, with filter dropdowns on every column.
 // Slots: #actions, #search, #table, #export.
 const props = withDefaults(
     defineProps<{
@@ -36,10 +41,13 @@ const props = withDefaults(
         deletable?: (row: T) => boolean
         /** false = no View (eye) icon from `ops.listDetails`, for a page whose columns already show everything. */
         details?: boolean
+        /** Every row for the built-in Export (`useApiList().loadAll`); without it the rows on screen are exported. */
+        exportAll?: () => Promise<T[]>
     }>(),
     {
         loading: false, pagination: null, createTo: undefined, createLabel: 'Create', canImport: false, canExport: true,
         note: undefined, statusOptions: () => [], filters: () => [], showTo: undefined, editTo: undefined, deletable: undefined, details: true,
+        exportAll: undefined,
     },
 )
 const emit = defineEmits<{ page: [page: number]; export: []; import: []; status: [row: T, status: string]; filter: []; delete: [row: T] }>()
@@ -97,6 +105,65 @@ const detailFields = computed(() => {
         return { id: `${i}-${label}`, label, value }
     }).filter((f) => f.label)
 })
+
+// ---------------------------------------------------------------- built-in Excel export
+const ownExport = !!getCurrentInstance()?.vnode.props?.onExport
+const exporting = ref(false)
+/** The words a cell shows: text, a badge's label, a link's text, a status cell's status; icons give nothing. */
+function cellText(v: unknown): string {
+    if (v === null || v === undefined || typeof v === 'boolean') return ''
+    if (typeof v === 'string' || typeof v === 'number') return String(v)
+    if (Array.isArray(v)) return v.map(cellText).filter(Boolean).join(' ')
+    if (typeof v === 'object') {
+        const node = v as { props?: Record<string, unknown> | null; children?: unknown }
+        if (node.props && typeof node.props.label === 'string') return node.props.label
+        if (node.props && typeof node.props.status === 'string') return node.props.status
+        const kids = node.children
+        if (typeof kids === 'string' || Array.isArray(kids)) return cellText(kids)
+        if (kids && typeof kids === 'object' && typeof (kids as { default?: unknown }).default === 'function') {
+            try { return cellText((kids as { default: () => unknown }).default()) } catch { return '' }
+        }
+    }
+    return ''
+}
+function cellOf(c: TableColumn<T>, row: T): string {
+    const key = 'accessorKey' in c ? String(c.accessorKey) : ''
+    if (typeof c.cell === 'function') {
+        try {
+            return cellText((c.cell as (ctx: unknown) => unknown)({ row: { original: row, getValue: (k: string) => row[k] }, getValue: () => (key ? row[key] : undefined) })).trim()
+        } catch { /* fall back to the raw value */ }
+    }
+    const raw = key ? row[key] : null
+    return Array.isArray(raw) ? raw.join(', ') : raw === null || raw === undefined || typeof raw === 'object' ? '' : String(raw)
+}
+async function onExport() {
+    if (ownExport) {
+        emit('export')
+        return
+    }
+    const toast = useToast()
+    exporting.value = true
+    try {
+        const rows = props.exportAll ? await props.exportAll() : props.rows
+        const cols = tableColumns.value.filter((c) => c.id !== 'actions' && c.id !== 'select' && typeof c.header === 'string' && c.header !== '')
+        const header = cols.map((c) => ({ v: c.header as string, s: 'header' as const }))
+        const day = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kuala_Lumpur' })
+        const name = props.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'export'
+        downloadXlsx(`${name}-${day}.xlsx`, [{
+            name: props.title,
+            widths: cols.map((c) => Math.min(Math.max(String(c.header).length + 4, 12), 40)),
+            freezeRows: 1,
+            filter: xlsxFilterRange(cols.length, rows.length + 1),
+            rows: [header, ...rows.map((r) => cols.map((c) => cellOf(c, r)))],
+        }])
+        toast.add({ title: `${rows.length.toLocaleString()} ${props.subject} rows exported`, color: 'success' })
+    } catch (e) {
+        toast.add({ title: 'Export failed', description: e instanceof Error ? e.message : String(e), color: 'error' })
+    } finally {
+        exporting.value = false
+    }
+}
+
 const DetailValue = (p: { value: unknown }) =>
     p.value === null || p.value === undefined || p.value === '' ? '-' : typeof p.value === 'object' ? (p.value as ReturnType<typeof h>) : String(p.value)
 
@@ -196,7 +263,7 @@ const tableColumns = computed<TableColumn<T>[]>(() => {
                     </UPopover>
                     <slot name="actions" />
                     <slot name="export">
-                        <UButton v-if="props.canExport" label="Export" icon="i-bx-arrow-out-up-square-half" color="neutral" variant="outline" @click="emit('export')" />
+                        <UButton v-if="props.canExport" label="Export" icon="i-bx-arrow-out-up-square-half" color="neutral" variant="outline" :loading="exporting" @click="onExport" />
                     </slot>
                     <UButton v-if="props.canImport" label="Import" icon="i-bx-arrow-in-down-square-half" color="neutral" variant="outline" @click="emit('import')" />
                     <UButton v-if="props.createTo" :label="props.createLabel" icon="i-bx-plus" :to="props.createTo" />
