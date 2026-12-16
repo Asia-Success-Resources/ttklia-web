@@ -185,14 +185,9 @@ export default defineAppConfig({
                 ]
             },
             {
+                // Customers moved to Global for every workspace (user, 16 Dec 2026): admin.ttklia.com/global/customers.
                 "title": "People",
                 "items": [
-                    {
-                        "label": "Customers",
-                        "to": "/customers",
-                        "permission": "taxi.customers.read",
-                        "icon": "i-bx-user-circle"
-                    },
                     {
                         "label": "Drivers",
                         "to": "/drivers",

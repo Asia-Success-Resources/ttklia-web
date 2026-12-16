@@ -1,42 +1,17 @@
 <script setup lang="ts">
-import type { TableColumn } from '@nuxt/ui'
-
-// Customers: list (table `users`). Permission: taxi.customers.read (doc 27).
-// GET /api/ops/w/{workspace}/customers (ttklia-api). TODO(api): the endpoint may still be a stub returning no rows.
+// Customers moved to Global for every workspace (user, 16 Dec 2026): this address (old links, bookmarks) opens
+// admin.ttklia.com/global/customers instead.
 useHead({ title: 'Customers' })
-
-interface Row extends Record<string, unknown> {
-    uuid: string
-    name: string
-    email: string | null
-    phone_e164: string | null
-    locale: string
-    status: string
-}
-
-const columns: TableColumn<Row>[] = [
-    { accessorKey: 'name', header: 'Name' },
-    { accessorKey: 'email', header: 'Email' },
-    { accessorKey: 'phone_e164', header: 'Phone e164' },
-    { accessorKey: 'locale', header: 'Locale' },
-    { accessorKey: 'status', header: 'Status' },
-]
-
-const search = ref('')
-const list = useApiList<Row>({ search, path: '/customers', workspaceScoped: true })
-onMounted(() => list.load())
+definePageMeta({ layout: false })
+const target = useAppAddress().appAddress('admin', '/global/customers')
+onMounted(() => {
+    if (target) window.location.replace(target)
+})
 </script>
 
 <template>
-    <OpsListPage
-        v-model:search="search"
-        title="Customers"
-        subject="customers"
-        :rows="list.rows.value"
-        :columns="columns"
-        :loading="list.pending.value"
-        :pagination="list.pagination.value"
-    
-        @page="list.load"
-    />
+    <div class="flex min-h-screen flex-col items-center justify-center gap-3 text-sm text-muted">
+        <p>Customers are now in Global.</p>
+        <UButton v-if="target" :to="target" external label="Open Global customers" />
+    </div>
 </template>

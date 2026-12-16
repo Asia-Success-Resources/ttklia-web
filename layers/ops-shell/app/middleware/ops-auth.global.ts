@@ -15,6 +15,13 @@
  */
 export default defineNuxtRouteMiddleware(async (to) => {
     if (import.meta.server) return
+    // Bus: Nuxt reads the first address without the router's base (the location, apps/bus router.options.ts), so
+    // bus.ttklia.com/lalaport/bookings comes in as /lalaport/bookings and would show as /lalaport/lalaport/bookings.
+    // Drop the repeated location.
+    const base = useRouter().options.history.base.replace(/^\/+|\/+$/g, '')
+    if (base && (to.path === `/${base}` || to.path.startsWith(`/${base}/`))) {
+        return navigateTo({ path: to.path.slice(base.length + 1) || '/', query: to.query, hash: to.hash }, { replace: true })
+    }
     if (to.path === '/login') return
     // Pages open to everyone (definePageMeta({ public: true })), such as the fleet app's /book form.
     if (to.meta.public === true) return
