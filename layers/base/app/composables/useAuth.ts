@@ -58,16 +58,23 @@ export function useAuth() {
     }
 
     /**
-     * Where signed-out users go: the single login at NUXT_PUBLIC_AUTH_URL/{workspace} (auth.ttklia.com/lalaport,
-     * apps/auth) when it is set, else this app's /login. The workspace is the one the user was in (the bus app's
-     * saved location, the taxi app's path), else the app's own (admin → global, fleet, ride); none for the rest.
+     * Where signed-out users go: the single login when NUXT_PUBLIC_AUTH_URL is set (apps/auth, user 16 Dec 2026):
+     * auth.ttklia.com/login?_subdomain={app's host label: bus, fleet, taxi, teeko, …}&location={location: lalaport,
+     * klia2, …}&return={the page}. The location only for apps with several (bus, taxi): the one the user was in (the
+     * bus address, the taxi path), else the bus app's remembered one. Without NUXT_PUBLIC_AUTH_URL: this app's /login.
      */
     function loginLocation(returnTo?: string, workspace?: string | null) {
+        const app = String(runtime.app ?? '')
+        // The single login itself (sign out on its chooser): stay on the page, which shows the form again.
+        if (app === 'auth') return { url: returnTo || '/login', external: false }
         if (runtime.authUrl) {
-            const ws = workspace ?? useSavedLocation().saved.value ?? APP_WORKSPACE[String(runtime.app ?? '')] ?? null
-            const back = returnTo && import.meta.client ? `?return=${encodeURIComponent(window.location.origin + returnTo)}` : ''
+            const query = new URLSearchParams({ _subdomain: appSubdomain(app) })
+            const location = APP_WORKSPACE[app] ? null : (workspace ?? useSavedLocation().saved.value ?? null)
+            if (location) query.set('location', location)
+            // The full address, with the bus location in front of the page (the router's base).
+            if (returnTo && import.meta.client) query.set('return', window.location.origin + useRouter().resolve(returnTo).href)
             const base = String(runtime.authUrl).replace(/\/+$/, '')
-            return { url: `${base}/${ws ? encodeURIComponent(ws) : ''}${back}`, external: true }
+            return { url: `${base}/login?${query.toString()}`, external: true }
         }
         return { url: returnTo && returnTo !== '/' ? `/login?return=${encodeURIComponent(returnTo)}` : '/login', external: false }
     }

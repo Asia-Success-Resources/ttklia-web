@@ -11,10 +11,10 @@ import type { WorkspaceRef } from '../../../base/app/types/api'
 // (no API configured) the button shows with an empty panel, as the menus show every item in preview.
 //
 // Switching (doc 09, doc 16):
-// - same app: taxi swaps the location in the path, on the same page; bus (no location in the path) reloads the same
-//   page with ?location=…, which saves the new location in its cookie (ops-auth middleware);
+// - same app: taxi swaps the location in the path, on the same page; bus reloads the same page under the new
+//   location (bus.ttklia.com/lalaport/bookings → /klia/bookings; the location is the router's base);
 // - another app (bus → taxi): that app's address (useAppAddress), with no new login (shared session); for bus,
-//   ?location=… so it opens at that location.
+//   /{location path} so it opens at that location.
 // Global tile ("Overview", first): shown when /me says `global` (the user holds a global role); it opens admin.
 // TODO(api): /me does not list the operator portal, vendor outlets or Finance yet; those tiles come once it does.
 const { config } = useOpsShell()
@@ -39,9 +39,9 @@ interface Tile {
 }
 
 // Order and colours from doc 09: Global first, then bus (blue), taxi (amber), fleet (green), e-hailing.
-// `home`: the app's start page for a workspace (bus keeps its location in a cookie, set by ?location=).
+// `home`: the app's start page for a workspace (bus: /lalaport/, /klia/; utils/locationPath.ts).
 const TYPES: Record<string, { label: string; icon: string; tone: string; order: number; app: string; home: (slug: string) => string }> = {
-    bus_terminal: { label: 'Bus CTS', icon: 'i-bx-bus', tone: 'bg-blue-500/15 text-blue-600 dark:text-blue-400', order: 1, app: 'bus', home: (s) => `/?location=${encodeURIComponent(s)}` },
+    bus_terminal: { label: 'Bus CTS', icon: 'i-bx-bus', tone: 'bg-blue-500/15 text-blue-600 dark:text-blue-400', order: 1, app: 'bus', home: (s) => `/${encodeURIComponent(locationPathOf(s))}/` },
     taxi: { label: 'Taxi', icon: 'i-bx-taxi', tone: 'bg-amber-500/15 text-amber-600 dark:text-amber-400', order: 2, app: 'taxi', home: (s) => `/${s}` },
     fleet: { label: 'Fleet', icon: 'i-bx-car', tone: 'bg-green-500/15 text-green-600 dark:text-green-400', order: 3, app: 'fleet', home: () => '/' },
     ride: { label: 'Teeko', icon: 'i-bx-map', tone: 'bg-violet-500/15 text-violet-600 dark:text-violet-400', order: 4, app: 'ride', home: () => '/' },
@@ -50,9 +50,9 @@ const TYPES: Record<string, { label: string; icon: string; tone: string; order: 
 function target(workspace: WorkspaceRef): { to: string | null; external: boolean } {
     const type = TYPES[workspace.type]!
     if (type.app === config.app) {
-        // Same app, location kept in a cookie (bus): reload this page with the new location, so every list and
+        // Same app, location as the router's base (bus): reload this page under the new location, so every list and
         // permission is read again for it.
-        if (config.savedLocationType) return { to: `${route.path}?location=${encodeURIComponent(workspace.slug)}`, external: true }
+        if (config.savedLocationType) return { to: `/${encodeURIComponent(locationPathOf(workspace.slug))}${route.path}`, external: true }
         // Same app, location in the path (taxi): swap it and stay on the same page.
         if (!config.locationInPath || !slug.value) return { to: '/', external: false }
         return { to: route.fullPath.replace(`/${slug.value}`, `/${workspace.slug}`), external: false }

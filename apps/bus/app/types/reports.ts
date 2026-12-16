@@ -251,3 +251,36 @@ export interface EntryPaymentReport {
     payments: EntryPaymentRow[]
     totals: { count: number; amount: number; by_method: { method: string; count: number; amount: number }[] }
 }
+
+/** Credit Deposits (GET /bus/reports/credit-deposits). */
+export type CreditDepositSource = 'request' | 'v2' | 'admin' | 'history'
+
+export interface CreditDepositRow {
+    key: string
+    source: CreditDepositSource
+    source_label: string
+    /** DD/MM/YYYY HH:mm, Malaysia. */
+    posted_at: string | null
+    date: string | null
+    company_id: number
+    company: string
+    amount_sen: number
+    category: string | null
+    bank_reference: string | null
+    request_id: number | null
+    requested_by: string | null
+    requested_at: string | null
+    approved_by: string | null
+    memo: string | null
+}
+
+export interface CreditDepositReport {
+    from: string
+    to: string
+    company_id: number | null
+    source: CreditDepositSource | null
+    rows: CreditDepositRow[]
+    companies: { company_id: number; company: string; count: number; amount_sen: number; by_source: Record<CreditDepositSource, number> }[]
+    sources: { source: CreditDepositSource; label: string; count: number; amount_sen: number }[]
+    totals: { count: number; amount_sen: number }
+}

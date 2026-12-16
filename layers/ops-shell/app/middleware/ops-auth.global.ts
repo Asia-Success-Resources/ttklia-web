@@ -4,11 +4,14 @@
  * when set (doc 16, "Login"). Then `/me` is loaded for the workspace, and a location the user has no
  * role in shows "not found" (doc 16: "An unknown location shows 'not found', never a default").
  *
- * The workspace is the first part of the path (taxi: /{location}/…), or, in an app with `savedLocationType` (bus),
- * the location kept in a cookie (useSavedLocation):
- * - `?location=klia2` on any page (the workspace switcher, links from other apps) saves it, then is dropped;
- * - a saved location the user no longer holds is forgotten;
- * - with none saved: a user with one location gets it; otherwise /choose-location, then back to the page.
+ * The workspace is the first part of the path: taxi as a route param (/{location}/…); in an app with
+ * `savedLocationType` (bus) as the router's base (bus.ttklia.com/lalaport/…, apps/bus router.options.ts; `/klia` is
+ * klia2, utils/locationPath.ts). For bus:
+ * - a location the user holds no role in shows "not found";
+ * - the one in the address is remembered in a cookie (useSavedLocation), as the last one used;
+ * - with none in the address (bus.ttklia.com/, old /bookings links, old `?location=klia2` links): the asked one, else
+ *   the remembered one, else the user's only one, else /choose-location; then the same page under that location;
+ * - an old address with the slug (/klia2/…) moves to its path name (/klia/…).
  */
 export default defineNuxtRouteMiddleware(async (to) => {
     if (import.meta.server) return
@@ -24,17 +27,15 @@ export default defineNuxtRouteMiddleware(async (to) => {
     const savedType = config.savedLocationType ?? null
     const { saved } = useSavedLocation()
 
-    const asked = savedType && typeof to.query.location === 'string' && to.query.location !== '' ? to.query.location : null
-    if (asked) saved.value = asked
-    let location = savedType ? saved.value : ((to.params as Record<string, string | undefined>).location ?? null)
+    // Bus: the location is the router's base (useWorkspace reads it). Taxi: the route param.
+    const location = savedType ? useWorkspace().slug.value : ((to.params as Record<string, string | undefined>).location ?? null)
     // Single-workspace apps (fleet, ride, admin) have no location in the address: /me is asked for their own
     // workspace, so it returns the abilities of roles held there (a Fleet Manager's role is on `fleet`; asked without
     // one, only global roles counted and the menu was empty). Not a location: no "not found" check for it.
     const appWorkspace = savedType ? null : (APP_WORKSPACE[String(useRuntimeConfig().public.app ?? '')] ?? null)
 
-    // Check the token against the API on the first page, after a sign-in, when the cookie is gone, or when the
-    // location was just changed (its abilities differ).
-    if (!loaded.value || !me.value || !token.value || asked) {
+    // Check the token against the API on the first page, after a sign-in, or when the cookie is gone.
+    if (!loaded.value || !me.value || !token.value) {
         const valid = await getToken({ workspace: location ?? appWorkspace, redirect: false })
         if (!valid) {
             const target = loginLocation(to.fullPath, location)
@@ -47,35 +48,29 @@ export default defineNuxtRouteMiddleware(async (to) => {
 
     if (savedType) {
         const mine = (me.value?.workspaces ?? []).filter((w) => w.type === savedType)
-        // Old addresses with the location in the path (/lalaport/bookings, from before 21 Nov 2026, bookmarks, a
-        // tab still running the old app): no page matches, so open the same page at that location instead of 404.
-        if (to.matched.length === 0) {
-            const [first, ...rest] = to.path.split('/').filter(Boolean)
-            if (first && mine.some((w) => w.slug === first)) {
-                const query = new URLSearchParams(to.query as Record<string, string>)
-                query.set('location', first)
-                return navigateTo(`/${rest.join('/')}?${query.toString()}${to.hash}`, { external: true })
-            }
+        const holds = (slug: string | null | undefined) => !!slug && mine.some((w) => w.slug === slug)
+        // The same page under a location: a full load, so the router's base, /me and every list are read for it.
+        const under = (slug: string, path: string) => navigateTo(`/${locationPathOf(slug)}${path === '/' ? '/' : path}`, { external: true })
+
+        if (location) {
+            if (!holds(location)) return abortNavigation(createError({ statusCode: 404, statusMessage: 'Location not found' }))
+            const base = useRouter().options.history.base.replace(/^\/+|\/+$/g, '')
+            if (base !== locationPathOf(location)) return navigateTo(`/${locationPathOf(location)}${to.fullPath}`, { external: true, replace: true })
+            saved.value = location
+            return
         }
-        if (location && !mine.some((w) => w.slug === location)) {
-            saved.value = null
-            location = null
-            if (asked) return abortNavigation(createError({ statusCode: 404, statusMessage: 'Location not found' }))
-        }
-        if (!location && mine.length === 1) {
-            saved.value = mine[0]!.slug
-            location = saved.value
-            await getToken({ workspace: location, redirect: false })
-        }
-        if (!location) {
-            if (to.path === '/choose-location') return
-            return navigateTo({ path: '/choose-location', query: { redirect: to.fullPath } })
-        }
+
+        // No location in the address.
+        const asked = typeof to.query.location === 'string' && to.query.location !== '' ? to.query.location : null
         if (asked) {
+            if (!holds(asked)) return abortNavigation(createError({ statusCode: 404, statusMessage: 'Location not found' }))
             const { location: _dropped, ...query } = to.query
-            return navigateTo({ path: to.path, query, hash: to.hash }, { replace: true })
+            return under(asked, useRouter().resolve({ path: to.path, query, hash: to.hash }).fullPath)
         }
-        return
+        const pick = holds(saved.value) ? saved.value! : mine.length === 1 ? mine[0]!.slug : null
+        if (pick) return under(pick, to.path === '/choose-location' ? '/' : to.fullPath)
+        if (to.path === '/choose-location') return
+        return navigateTo({ path: '/choose-location', query: { redirect: to.fullPath } })
     }
 
     if (location && !me.value?.workspaces.some((w) => w.slug === location)) {

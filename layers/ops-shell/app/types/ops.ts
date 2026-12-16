@@ -47,8 +47,9 @@ export interface OpsAppConfig {
     /** True for taxi and vendor: the location (or outlet) is the first part of the path (doc 16, doc 32). */
     locationInPath: boolean
     /**
-     * Bus: no location in the path; the one chosen (on /choose-location, or from the workspace switcher) is kept in a
-     * cookie (useSavedLocation). The workspace type the app's locations have, e.g. 'bus_terminal'.
+     * Bus: the location is the router's base (bus.ttklia.com/lalaport/…, apps/bus router.options.ts), not a route
+     * param; the last one used is remembered in a cookie (useSavedLocation). The workspace type the app's locations
+     * have, e.g. 'bus_terminal'.
      */
     savedLocationType?: string
     menu: OpsMenuGroup[]

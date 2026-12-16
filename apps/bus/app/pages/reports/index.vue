@@ -35,6 +35,12 @@ const reports = computed(() => [
         name: 'Credit Difference Daily',
         desc: 'Per day and operator: trips pushed vs platform entries, the difference, and the credit the entries took',
     },
+    {
+        to: '/reports/credit-deposits',
+        icon: 'i-bx-wallet-alt',
+        name: 'Credit Deposits',
+        desc: 'Every deposit into the operators\' credit: approved top-up requests, admin reloads and v2, per operator and source',
+    },
     // Lalaport only, as v2.
     ...(slug.value === 'lalaport'
         ? [{

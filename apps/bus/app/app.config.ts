@@ -23,8 +23,8 @@ export default defineAppConfig({
         "app": "bus",
         "title": "TTKLIA (Bus)",
         "badgeIcon": "i-bx-bus",
-        // No location in the path (bus.ttklia.com/bookings): the location chosen on /choose-location or in the
-        // workspace switcher is kept in a cookie (useSavedLocation, doc 16).
+        // The location is the router's base, not a route param (bus.ttklia.com/lalaport/bookings, /klia/bookings;
+        // router.options.ts): pages are written without it. The last one used is remembered (useSavedLocation).
         "locationInPath": false,
         "savedLocationType": "bus_terminal",
         // List pages as ttklia-v2's generic index: search, Filter, Export, Import and Create on the title row.

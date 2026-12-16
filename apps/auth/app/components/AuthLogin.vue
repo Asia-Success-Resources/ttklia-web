@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import type { WorkspaceRef } from '~~/../../layers/base/app/types/api'
 
-// The single login (auth.ttklia.com/{workspace}, doc 16 "Login"). Signs in with the shared form (OpsLoginForm), then
-// sends the user on:
+// The single login (doc 16 "Login"): auth.ttklia.com/login?_subdomain={app's host label: bus, fleet, taxi, teeko, …}
+// &location={lalaport, klia2, …} (user, 16 Dec 2026; the location only for apps with several), or the older
+// auth.ttklia.com/{workspace}. Signs in with the shared form (OpsLoginForm), then sends the user on:
 // 1. to `?return=` when it is a page of one of our apps (same parent domain as this host), which the apps set when
 //    they send a signed-out user here;
-// 2. else to the app of [workspace]: bus terminals → bus.<domain>/?location=<slug>, taxi → taxi.<domain>/<slug>,
-//    global → admin, fleet → fleet, ride → teeko;
+// 2. else to the app of the workspace (`location`, the app's own one, or [workspace]): bus terminals →
+//    bus.<domain>/<location path> (/lalaport, /klia), taxi → taxi.<domain>/<slug>, global → admin, fleet → fleet,
+//    ride → teeko; with `_subdomain` and no workspace (bus without a location): that app's start page;
 // 3. with no workspace: Admin (the global workspace) when they hold a global role (user, 3 Dec 2026: admin is the
 //    default workspace after login), else their only workspace;
 // 4. otherwise (several workspaces and no admin, or a workspace they hold no role in): the list of their workspaces,
@@ -23,7 +25,10 @@ const checking = ref(true)
 const signedIn = ref(false)
 const pageError = ref('')
 
-const slug = computed(() => (props.workspace ?? '').toLowerCase() || null)
+const queryText = (key: string) => (typeof route.query[key] === 'string' ? String(route.query[key]).toLowerCase() : '')
+/** The app the user came from (`_subdomain`), e.g. `bus`, `ride` (teeko). */
+const fromApp = computed(() => (queryText('_subdomain') ? appOfSubdomain(queryText('_subdomain')) : null))
+const slug = computed(() => (props.workspace ?? '').toLowerCase() || queryText('location') || (fromApp.value ? (APP_WORKSPACE[fromApp.value] ?? null) : null))
 const wanted = computed(() => (slug.value ? slug.value.replace(/[-_]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) : null))
 
 /** A workspace, or the operator portal (bus operators: one card per company they work for). */
@@ -53,7 +58,7 @@ function addressOf(w: Place): string | null {
         case 'global':
             return appAddress('admin', '/')
         case 'bus_terminal':
-            return appAddress('bus', `/?location=${encodeURIComponent(w.slug)}`)
+            return appAddress('bus', `/${encodeURIComponent(locationPathOf(w.slug))}/`)
         case 'taxi':
             return appAddress('taxi', `/${encodeURIComponent(w.slug)}`)
         case 'fleet':
@@ -95,7 +100,7 @@ function continueOn() {
     const target = slug.value
         ? places.value.find((w) => w.slug === slug.value)
         : places.value.find((w) => w.type === 'global') ?? (places.value.length === 1 ? places.value[0] : null)
-    const address = target ? addressOf(target) : null
+    const address = target ? addressOf(target) : !slug.value && fromApp.value && fromApp.value !== 'auth' ? appAddress(fromApp.value, '/') : null
     if (address) return go(address)
 }
 

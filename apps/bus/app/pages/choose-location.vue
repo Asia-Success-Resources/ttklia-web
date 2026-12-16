@@ -1,7 +1,7 @@
 <script setup lang="ts">
-// Choose the location to work in (doc 16, "Domains and locations"): bus.ttklia.com has no location in its path, so the
-// one picked here is kept in a cookie for a year (useSavedLocation) and every page uses it until another is picked
-// here or in the workspace switcher. Shown when none is saved and the user holds more than one bus terminal.
+// Choose the location to work in (doc 16, "Domains and locations"): the location is the first part of the address
+// (bus.ttklia.com/lalaport, /klia; user, 16 Dec 2026), and the last one used is remembered in a cookie
+// (useSavedLocation). Shown at bus.ttklia.com/ when none is remembered and the user holds more than one bus terminal.
 // `?redirect=` brings them back to the page they asked for. Laid out as ttklia-v2's "Select a workspace to get
 // started" cards (admin dashboard): icon tile, name, "Bus CTS Instance", a badge and a chevron.
 useHead({ title: 'Choose location' })
@@ -16,8 +16,8 @@ const locations = computed(() => (me.value?.workspaces ?? []).filter((w) => w.ty
 function open(slug: string) {
     const back = typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/') ? route.query.redirect : '/'
     const target = back.startsWith('/choose-location') ? '/' : back
-    // A full load at the new location, so /me and every list are read for it (ops-auth saves ?location=).
-    navigateTo(`${target}${target.includes('?') ? '&' : '?'}location=${encodeURIComponent(slug)}`, { external: true })
+    // A full load under the location (bus.ttklia.com/lalaport/…), so /me and every list are read for it.
+    navigateTo(`/${encodeURIComponent(locationPathOf(slug))}${target}`, { external: true })
 }
 
 async function signOut() {

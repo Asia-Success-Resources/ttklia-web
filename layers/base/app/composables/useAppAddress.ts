@@ -16,6 +16,16 @@ const SUBDOMAIN: Record<string, string> = {
     operator: 'bus-operator', // the bus operator portal is bus-operator.ttklia.com (user, 15 Dec 2026)
 }
 
+/** The host label of an app: `ride` → `teeko`, `bus` → `bus`. */
+export function appSubdomain(app: string): string {
+    return SUBDOMAIN[app] ?? app
+}
+
+/** The app of a host label: `teeko` → `ride`, `bus` → `bus`. */
+export function appOfSubdomain(label: string): string {
+    return Object.keys(SUBDOMAIN).find((app) => SUBDOMAIN[app] === label) ?? label
+}
+
 /** Keep in step with APPS in scripts/dev-all.mjs. */
 const DEV_PORT: Record<string, number> = {
     admin: 3000,
@@ -40,7 +50,7 @@ export function useAppAddress() {
         }
         const labels = hostname.split('.')
         if (labels.length < 3 || hostname === 'localhost' || /^[\d.]+$/.test(hostname) || hostname.includes(':')) return null
-        const host = [SUBDOMAIN[app] ?? app, ...labels.slice(1)].join('.')
+        const host = [appSubdomain(app), ...labels.slice(1)].join('.')
         return `${protocol}//${host}${port ? `:${port}` : ''}${path.startsWith('/') ? path : `/${path}`}`
     }
 
