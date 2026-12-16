@@ -132,20 +132,32 @@ async function runExport() {
         const fmtDate = (ymd: string) => `${ymd.slice(8, 10)}/${ymd.slice(5, 7)}/${ymd.slice(0, 4)}`
         const passengers = (r: Row) => (r.passengers ?? []).map((p) => [p.seat_no, p.name, p.id_no].filter(Boolean).join(' ')).join('; ')
         const header = ['Code', 'Reference', 'Zone', 'Operator', 'Sold By', 'Date', 'Time', 'Seat', 'No of Tickets', 'Passenger Type',
-            'Grand Total (RM)', 'Ticket Type', 'Contact Name', 'Contact Phone', 'Passengers', 'Sold At', 'Status']
-        const widths = [11, 18, 20, 28, 22, 12, 8, 14, 9, 20, 12, 12, 22, 16, 40, 17, 16]
+            'Purchase Amount (RM)', 'Collection Amount (RM)', 'Ticket Type', 'Contact Name', 'Contact Phone', 'Passengers', 'Sold At', 'Status']
+        const widths = [11, 18, 20, 28, 22, 12, 8, 14, 9, 20, 14, 14, 12, 22, 16, 40, 17, 16]
+        // The amount sits in Purchase Amount or Collection Amount by the booking's ticket type (user, 16 Dec 2026).
         const line = (r: Row) => [
             r.code, r.reference ?? '', r.zone ?? '', r.operator ?? '', r.sold_by ?? r.kiosk ?? '', date(r.departs_at), time(r.departs_at),
-            r.seats.join(', '), { v: r.total_pax, s: 'cellInt' as const }, r.ticket_types.join(', '), { v: r.total_sen / 100, s: 'cellMoney' as const },
+            r.seats.join(', '), { v: r.total_pax, s: 'cellInt' as const }, r.ticket_types.join(', '),
+            r.is_collection ? '' : { v: r.total_sen / 100, s: 'cellMoney' as const },
+            r.is_collection ? { v: r.total_sen / 100, s: 'cellMoney' as const } : '',
             r.is_collection ? 'Collection' : 'Purchase', r.contact_name ?? '', r.contact_phone_e164 ?? '', passengers(r),
             soldAt(r.created_at), orderStatusLabels[r.status] ?? r.status,
         ]
         // Purchases and collections on their own sheets (user, 16 Dec 2026), each with Excel's filter dropdowns on
         // every column (Status included) and the header kept in view; a Summary sheet first.
-        const sheet = (name: string, list: Row[]): XlsxSheet => ({
-            name, widths, freezeRows: 1, filter: xlsxFilterRange(header.length, list.length + 1),
-            rows: [header.map((v) => ({ v, s: 'header' as const })), ...list.map(line)],
-        })
+        // A total row under the filtered rows: tickets and both amounts (SUBTOTAL 109 sums only the rows a filter shows).
+        const sheet = (name: string, list: Row[]): XlsxSheet => {
+            const last = list.length + 1
+            const sum = (col: string, v: number, s: 'totalInt' | 'totalMoney') => ({ v, s, f: `SUBTOTAL(109,${col}2:${col}${Math.max(last, 2)})` })
+            const sen = (pick: (r: Row) => boolean) => list.filter(pick).reduce((n, r) => n + r.total_sen, 0) / 100
+            const totalRow: XlsxRow = [{ v: 'Total', s: 'total' }, `${list.length} bookings`, '', '', '', '', '', '',
+                sum('I', list.reduce((n, r) => n + r.total_pax, 0), 'totalInt'), '',
+                sum('K', sen((r) => !r.is_collection), 'totalMoney'), sum('L', sen((r) => r.is_collection), 'totalMoney')]
+            return {
+                name, widths, freezeRows: 1, filter: xlsxFilterRange(header.length, last),
+                rows: [header.map((v) => ({ v, s: 'header' as const })), ...list.map(line), [], totalRow],
+            }
+        }
         // Success (paid, partly refunded) apart from Cancelled (cancelled, refunded, expired) and Pending (not paid)
         // (user, 16 Dec 2026): the Purchase and Collection sheets and the money figures hold successful bookings only.
         const SUCCESS = ['paid', 'partially_refunded']
