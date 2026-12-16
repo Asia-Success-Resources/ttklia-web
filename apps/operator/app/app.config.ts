@@ -47,6 +47,12 @@ export default defineAppConfig({
                     "to": "/buses",
                     "icon": "i-bx-school-bus",
                     "permission": "operator.buses.read"
+                },
+                {
+                    "label": "Drop-off Only",
+                    "to": "/drop-offs",
+                    "icon": "i-bx-log-in-circle",
+                    "permission": "operator.drop_offs.read"
                 }
             ]
         },

@@ -5,7 +5,7 @@ import type { XlsxRow, XlsxSheet } from '../../../../layers/bus-common/app/utils
 
 const dmy = (ymd: string) => ymd.split('-').reverse().join('/')
 
-export const CREDIT_DEPOSIT_HEADERS = ['Date', 'Bus Operator', 'Amount (RM)', 'Category', 'Source', 'Bank reference', 'Request #',
+export const CREDIT_DEPOSIT_HEADERS = ['Date', 'Bus Operator', 'Amount (RM)', 'Source', 'Bank reference', 'Request #',
     'Requested by', 'Requested at', 'Approved by', 'Remarks']
 
 export const CREDIT_DEPOSIT_SOURCES: CreditDepositSource[] = ['request', 'v2', 'admin', 'history']
@@ -18,7 +18,7 @@ export function creditDepositSheets(d: CreditDepositReport): XlsxSheet[] {
     const period = `${dmy(d.from)} – ${dmy(d.to)}`
     const note = 'v2 (before import): requests approved on v2 before 27/11/2026, already inside the opening balance.'
 
-    const deposits: XlsxRow[] = d.rows.map((r) => [r.posted_at, r.company, M(r.amount_sen), r.category, r.source_label, r.bank_reference,
+    const deposits: XlsxRow[] = d.rows.map((r) => [r.posted_at, r.company, M(r.amount_sen), r.source_label, r.bank_reference,
         r.request_id, r.requested_by, r.requested_at, r.approved_by, r.memo])
     const byOperator: XlsxRow[] = d.companies.map((c) => [c.company, { v: c.count, s: 'int' as const }, M(c.amount_sen),
         ...CREDIT_DEPOSIT_SOURCES.map((s) => M(c.by_source[s] ?? 0))])
@@ -27,7 +27,7 @@ export function creditDepositSheets(d: CreditDepositReport): XlsxSheet[] {
     return [
         {
             name: 'Deposits',
-            widths: [21, 24, 13, 18, 18, 20, 12, 20, 21, 16, 36],
+            widths: [21, 24, 13, 18, 20, 12, 20, 21, 16, 36],
             rows: [
                 [T(`Credit Deposits — ${period}`)], [note], [T('Report from TTKLIA system')],
                 CREDIT_DEPOSIT_HEADERS.map(H),

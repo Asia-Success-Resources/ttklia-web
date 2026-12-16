@@ -179,7 +179,6 @@ const footRow = 'border-t border-default bg-elevated font-semibold'
                                 <td :class="tdLeft">{{ r.posted_at ?? '—' }}</td>
                                 <td :class="tdLeft" class="font-medium">{{ r.company }}</td>
                                 <td :class="td" class="font-medium text-highlighted">{{ rm(r.amount_sen) }}</td>
-                                <td :class="tdLeft">{{ r.category ?? '—' }}</td>
                                 <td :class="tdLeft">
                                     <span class="rounded-full px-2 py-0.5 text-xs font-medium" :class="sourceTone[r.source]">{{ r.source_label }}</span>
                                 </td>

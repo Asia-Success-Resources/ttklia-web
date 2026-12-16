@@ -64,6 +64,12 @@ export default defineAppConfig({
                         "to": "/manual-entries",
                         "icon": "i-bx-edit",
                         "permission": "bus.manual_entries.read"
+                    },
+                    {
+                        "label": "Drop-off Only",
+                        "to": "/drop-offs",
+                        "icon": "i-bx-log-in-circle",
+                        "permission": "bus.manual_entries.read"
                     }
                 ]
             },
@@ -298,6 +304,12 @@ export default defineAppConfig({
                         "to": "/logs/entry-payments",
                         "permission": "bus.logs_entries.read",
                         "icon": "i-bx-credit-card"
+                    },
+                    {
+                        "label": "Season Pass Tab",
+                        "to": "/reports/season-pass-tab",
+                        "permission": "bus.logs_entries.read",
+                        "icon": "i-bx-receipt"
                     },
                     {
                         "label": "Credit Logs",

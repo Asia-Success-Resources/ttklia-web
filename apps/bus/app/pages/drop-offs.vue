@@ -1,0 +1,11 @@
+<script setup lang="ts">
+// Drop-off Only (user, 17/12/2026): buses an operator declared drop-off only; their entry that day is not charged.
+// Terminal staff see and manage every operator's declarations here (DropOffDeclarations, bus-common).
+// Permission: bus.manual_entries.read / write.
+useHead({ title: 'Drop-off Only' })
+const { can } = useMe()
+</script>
+
+<template>
+    <DropOffDeclarations scope="staff" :can-write="can('bus.manual_entries.write')" />
+</template>

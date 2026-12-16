@@ -18,6 +18,12 @@ const reports = computed(() => [
         desc: 'Bus operators ranked by how many times their buses came in at the entry gate',
     },
     {
+        to: '/reports/season-pass-tab',
+        icon: 'i-bx-receipt',
+        name: 'Season Pass Tab',
+        desc: 'Season pass entries since 01/12/2026 at RM10 each: how much each operator owes (not deducted)',
+    },
+    {
         to: '/logs/entry-payments',
         icon: 'i-bx-credit-card',
         name: 'Bus Entry Payments',
