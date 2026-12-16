@@ -27,7 +27,7 @@ export function creditDepositSheets(d: CreditDepositReport): XlsxSheet[] {
     return [
         {
             name: 'Deposits',
-            widths: [17, 24, 14, 18, 18, 22, 10, 20, 17, 18, 40],
+            widths: [21, 24, 13, 18, 18, 20, 12, 20, 21, 16, 36],
             rows: [
                 [T(`Credit Deposits — ${period}`)], [note], [T('Report from TTKLIA system')],
                 CREDIT_DEPOSIT_HEADERS.map(H),

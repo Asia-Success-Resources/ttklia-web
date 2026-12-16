@@ -54,7 +54,13 @@ function saveExcel() {
     const who = d.company_id ? `-${d.companies[0]?.company ?? d.company_id}` : ''
     downloadXlsx(`Credit Deposits${who} ${d.from} to ${d.to}.xlsx`, creditDepositSheets(d))
 }
-const printReport = () => window.print()
+/** The same sheets as the Excel file, as a PDF (utils/pdf). */
+function savePdf() {
+    const d = data.value
+    if (!d) return
+    const who = d.company_id ? `-${d.companies[0]?.company ?? d.company_id}` : ''
+    downloadPdf(`Credit Deposits${who} ${d.from} to ${d.to}.pdf`, creditDepositSheets(d))
+}
 
 const n = (v: number) => v.toLocaleString('en-MY')
 const rm = (sen: number) => (sen / 100).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -96,7 +102,7 @@ const footRow = 'border-t border-default bg-elevated font-semibold'
                 </UFormField>
                 <UButton label="Generate" icon="i-bx-file-report" :loading="loading" @click="run" />
                 <UButton label="Save as Excel" icon="i-bx-arrow-in-down-square-half" color="neutral" variant="outline" :disabled="!data" @click="saveExcel" />
-                <UButton label="Print" icon="i-bx-printer" color="neutral" variant="outline" :disabled="!data" @click="printReport" />
+                <UButton label="Save as PDF" icon="i-bx-file" color="neutral" variant="outline" :disabled="!data" @click="savePdf" />
             </div>
             <p class="px-4 pb-4 text-xs text-muted">
                 Every deposit into the bus operators' credit. v2 (before import): top-up requests approved on v2 before 27/11/2026,
