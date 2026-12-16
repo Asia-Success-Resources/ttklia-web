@@ -33,7 +33,21 @@ async function loadMonths() {
         monthCounts.value = []
     }
 }
-const reload = () => Promise.all([list.load(), trips.load(), loadMonths()])
+// Search (user, 16 Dec 2026: "search by whatever inside it"): from 2 characters the server searches every month
+// (booking/trip ID, contact, passengers' names, cards, ICs and phones, drivers, plates, point, remarks).
+const searchQuery = ref('')
+const searchTerm = ref('')
+let searchTimer: ReturnType<typeof setTimeout> | undefined
+watch(searchQuery, (v) => {
+    clearTimeout(searchTimer)
+    searchTimer = setTimeout(() => { searchTerm.value = v.trim() }, 350)
+})
+const searching = computed(() => searchTerm.value.length >= 2)
+const found = useApiAll<VanBookingRow>({ path: '/fleet/van-bookings', workspaceScoped: true, query: () => ({ q: searchTerm.value }), max: 1000 })
+watch(searchTerm, () => { if (searching.value) found.load() })
+/** The month's bookings, and the search results while searching. */
+const loadBookings = () => Promise.all([list.load(), searching.value ? found.load() : undefined])
+const reload = () => Promise.all([loadBookings(), trips.load(), loadMonths()])
 onMounted(() => {
     reload()
     routes.load()
@@ -47,14 +61,13 @@ async function patch(b: VanBookingRow, body: Record<string, unknown>, what: stri
     } catch (e) {
         toast.add({ title: `${what} not saved`, description: fleetError(e), color: 'error', icon: 'i-bx-alert-circle' })
     }
-    await list.load()
+    await loadBookings()
 }
 
 // ---------------------------------------------------------------- months, dates and pickup points
 const addedMonths = ref<string[]>([])
 const addedDates = ref<string[]>([])
 const collapsed = ref<Record<string, boolean>>({})
-const searchQuery = ref('')
 
 const months = computed(() => {
     const counts = new Map(monthCounts.value.map((m) => [m.month, m.bookings]))
@@ -72,6 +85,7 @@ function addMonth() {
     activeMonth.value = next
 }
 const monthLabel = computed(() => {
+    if (searching.value) return `Search results, all months (${found.rows.value.length})`
     const [y, m] = activeMonth.value.split('-').map(Number) as [number, number]
     return new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' }).format(new Date(y, m - 1, 1))
 })
@@ -79,7 +93,8 @@ const monthLabel = computed(() => {
 function matches(b: VanBookingRow): boolean {
     const q = searchQuery.value.trim().toLowerCase()
     if (!q) return true
-    return [b.reference, b.trip_no, b.guest_name, b.guest_phone, b.pickup_point_name, b.driver_name, b.vehicle_plate, b.remarks, ...b.passengers.flatMap((p) => [p.name, p.id_no])]
+    return [b.reference, b.trip_no, b.guest_name, b.guest_phone, b.pickup_point_name, b.route_name, b.route_code, b.driver_name, b.driver_phone, b.vehicle_plate, b.remarks, b.status,
+        ...b.passengers.flatMap((p) => [p.name, p.id_no, p.phone])]
         .some((v) => v?.toLowerCase().includes(q))
 }
 
@@ -89,11 +104,13 @@ watch(dateFilter, (d) => { if (d && !d.startsWith(activeMonth.value)) activeMont
 /** Dates of the month (newest first), each with its bookings by pickup time. */
 const groups = computed(() => {
     const byDate: Record<string, VanBookingRow[]> = {}
-    for (const b of list.rows.value) (byDate[b.service_date] ||= []).push(b)
-    const dates = [...new Set([...Object.keys(byDate), ...addedDates.value])].filter((d) => d.startsWith(activeMonth.value) && (!dateFilter.value || d === dateFilter.value)).sort()
+    for (const b of searching.value ? found.rows.value : list.rows.value) (byDate[b.service_date] ||= []).push(b)
+    const dates = [...new Set([...Object.keys(byDate), ...(searching.value ? [] : addedDates.value)])]
+        .filter((d) => (searching.value || d.startsWith(activeMonth.value)) && (!dateFilter.value || d === dateFilter.value)).sort()
     return dates.map((date, i) => {
         const all = byDate[date] ?? []
-        const items = all.filter(matches).sort((a, b) => a.pickup_at.localeCompare(b.pickup_at) || a.reference.localeCompare(b.reference))
+        // The server already matched the search results; the 1-character search filters the month here.
+        const items = searching.value ? all : all.filter(matches).sort((a, b) => a.pickup_at.localeCompare(b.pickup_at) || a.reference.localeCompare(b.reference))
         return { date, title: groupTitle(date), color: GROUP_COLOURS[i % GROUP_COLOURS.length]!, all, items }
     }).reverse()
 })
@@ -207,7 +224,7 @@ async function savePassengers() {
         await api.put(`/fleet/bookings/${b.uuid}/passengers`, { phone: paxView.phone, passengers: paxView.passengers })
         toast.add({ title: 'Passengers updated', color: 'success' })
         paxView.open = false
-        await list.load()
+        await loadBookings()
     } catch (e) {
         paxView.errors = (e as { data?: { errors?: Record<string, string[]> } })?.data?.errors ?? {}
         paxView.error = Object.keys(paxView.errors).length ? (paxErr('passengers') ?? '') : fleetError(e)
@@ -252,7 +269,7 @@ async function moveTo(tripId: number | null) {
     } catch (e) {
         toast.add({ title: 'Not moved', description: fleetError(e), color: 'error', icon: 'i-bx-alert-circle' })
     }
-    await Promise.all([list.load(), trips.load()])
+    await Promise.all([loadBookings(), trips.load()])
 }
 // ---------------------------------------------------------------- driver exchange on an assigned booking's trip
 // The Driver cell of a booking on a trip with a driver opens VanExchangeDriverModal: the trip's driver is exchanged,
@@ -269,7 +286,7 @@ function openDriverPick(b: VanBookingRow) {
     actions.booking = null
     Object.assign(exchange, { open: true, booking: b })
 }
-const onExchanged = () => Promise.all([list.load(), trips.load()])
+const onExchanged = () => Promise.all([loadBookings(), trips.load()])
 async function cancelBooking() {
     const b = actions.booking
     actions.booking = null
@@ -380,7 +397,7 @@ const tripCols = VAN_BOOKING_COLUMNS
                     </div>
                     <div class="relative">
                         <UIcon name="i-bx-search" class="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-(--gm-board-placeholder)" />
-                        <input v-model="searchQuery" type="text" placeholder="Search booking, trip, name, Genting ID" aria-label="Search bookings" class="h-8 w-72 rounded border-none bg-transparent pl-8 pr-2 text-sm text-(--gm-board-text) placeholder-(--gm-board-placeholder) focus:outline-none focus:ring-2 focus:ring-(--gm-focus)">
+                        <input v-model="searchQuery" type="text" placeholder="Search anything: booking, name, Genting ID, IC, phone, driver" aria-label="Search bookings" class="h-8 w-80 rounded border-none bg-transparent pl-8 pr-2 text-sm text-(--gm-board-text) placeholder-(--gm-board-placeholder) focus:outline-none focus:ring-2 focus:ring-(--gm-focus)">
                     </div>
                     <NuxtLink to="/van/trips" class="ml-auto flex h-8 items-center gap-1.5 rounded border border-(--gm-action) px-3 text-sm font-medium text-white transition hover:bg-(--gm-action)">
                         <UIcon name="i-bx-bus" class="size-4" /> Trips
@@ -389,8 +406,8 @@ const tripCols = VAN_BOOKING_COLUMNS
             </div>
 
             <div class="min-h-0 flex-1 overflow-y-auto px-4 py-4 md:px-6">
-                <AppFetching v-if="list.pending.value && !list.rows.value.length" />
-                <p v-else-if="groups.length === 0" class="py-2 text-sm text-(--gm-board-placeholder)">No bookings this month.</p>
+                <AppFetching v-if="searching ? found.pending.value : list.pending.value && !list.rows.value.length" />
+                <p v-else-if="groups.length === 0" class="py-2 text-sm text-(--gm-board-placeholder)">{{ searching ? `No bookings match "${searchTerm}".` : 'No bookings this month.' }}</p>
 
                 <div v-for="group in groups" :key="group.date" class="mb-3">
                     <div class="flex items-center gap-3" style="height: 40px">

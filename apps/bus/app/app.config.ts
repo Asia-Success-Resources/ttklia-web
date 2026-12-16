@@ -309,7 +309,6 @@ export default defineAppConfig({
                         "label": "Print Logs",
                         "to": "/logs/prints",
                         "permission": "bus.logs_prints.read",
-                        "noTableYet": true,
                         "icon": "i-bx-printer"
                     },
                     {
@@ -317,6 +316,12 @@ export default defineAppConfig({
                         "to": "/logs/security",
                         "permission": "bus.logs_security.read",
                         "icon": "i-bx-shield"
+                    },
+                    {
+                        "label": "Master Code Logs",
+                        "to": "/logs/master-codes",
+                        "permission": "bus.codes_master.read",
+                        "icon": "i-bx-key"
                     },
                     {
                         "label": "Customer Detail Export Logs",
