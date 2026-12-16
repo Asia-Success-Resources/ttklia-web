@@ -122,6 +122,12 @@ export interface CommissionCells {
     platform_charge_sen: number
     platform_charge_paid_sen: number
     platform_charge_unpaid_sen: number
+    /** bus entry platform fees: taken from the operator's credit, and paid at the terminal (TNG / card) */
+    entry_deduction_count: number
+    entry_deduction_sen: number
+    entry_terminal_count: number
+    entry_terminal_sen: number
+    entry_fee_sen: number
     payout_sen: number
     debt_sen: number
 }
@@ -197,6 +203,7 @@ export interface CommissionReport {
         unpriced_rows: CommissionUnpriced[]
     }
     trips: CommissionTrip[]
+    entries: { deduction_count: number; deduction_sen: number; terminal_count: number; terminal_sen: number; total_sen: number }
 }
 
 /** GET /bus/reports/entry-ranking: operators ranked by how many times their buses came in at the entry gate. */

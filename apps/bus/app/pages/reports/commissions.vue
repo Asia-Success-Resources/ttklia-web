@@ -69,7 +69,7 @@ const groups = computed<{ label: string; cards: Card[] }[]>(() => {
         ] },
         { label: 'Commission & Payout', cards: [
             { label: 'Commission', value: `RM ${rm(x.commission_sen)}`, icon: 'i-bx-receipt' },
-            ...(cc.value ? [{ label: `Commercial Charge (Pax: ${n(x.checkin_pax)})`, value: `RM ${rm(x.commercial_charge_sen)}`, icon: 'i-bx-briefcase' }] : []),
+            ...(cc.value ? [{ label: `Commercial Charge (Tickets: ${n(x.checkin_pax)})`, value: `RM ${rm(x.commercial_charge_sen)}`, icon: 'i-bx-briefcase' }] : []),
             { label: 'Payout', value: `RM ${rm(x.payout_sen)}`, icon: 'i-bx-transfer', tone: 'success' as const },
             { label: 'Debt by BO', value: `RM ${rm(x.debt_sen)}`, icon: 'i-bx-error-circle', tone: x.debt_sen ? 'error' as const : undefined },
         ] },
@@ -93,6 +93,11 @@ const groups = computed<{ label: string; cards: Card[] }[]>(() => {
             { label: 'Platform Charges', value: `RM ${rm(x.platform_charge_sen)}`, icon: 'i-bx-server' },
             { label: 'Platform Charges (Paid via Credit)', value: `RM ${rm(x.platform_charge_paid_sen)}`, icon: 'i-bx-check-circle' },
             { label: 'Platform Charges (Unpaid)', value: `RM ${rm(x.platform_charge_unpaid_sen)}`, icon: 'i-bx-error-circle', tone: x.platform_charge_unpaid_sen ? 'error' as const : undefined },
+        ] },
+        { label: 'Platform Fees (Bus Entries)', cards: [
+            { label: `Total (Entries: ${n(x.entry_deduction_count + x.entry_terminal_count)})`, value: `RM ${rm(x.entry_fee_sen)}`, icon: 'i-bx-log-in-circle' },
+            { label: `Credit Deduction (Entries: ${n(x.entry_deduction_count)})`, value: `RM ${rm(x.entry_deduction_sen)}`, icon: 'i-bx-wallet' },
+            { label: `Terminal Payment (Entries: ${n(x.entry_terminal_count)})`, value: `RM ${rm(x.entry_terminal_sen)}`, icon: 'i-bx-credit-card' },
         ] },
     ]
 })
@@ -120,6 +125,8 @@ const opCols = computed<Col[]>(() => {
         { label: 'Platform (Paid)', get: (o) => rm(o.platform_charge_paid_sen), key: 'platform_charge_paid_sen' },
         { label: 'Platform (Unpaid)', get: (o) => rm(o.platform_charge_unpaid_sen), always: true },
         { label: 'Trips', get: (o) => n(o.trips), always: true },
+        { label: 'Entry Fees (Credit)', get: (o) => `${rm(o.entry_deduction_sen)} (${n(o.entry_deduction_count)})`, key: 'entry_deduction_sen' },
+        { label: 'Entry Fees (Terminal)', get: (o) => `${rm(o.entry_terminal_sen)} (${n(o.entry_terminal_count)})`, key: 'entry_terminal_sen' },
         { label: 'Terminal Fee', get: (o) => rm(o.terminal_fee_sen), always: true },
         { label: 'QR Fee', get: (o) => rm(o.qr_fee_sen), key: 'qr_fee_sen' },
         { label: 'Payout', get: (o) => rm(o.payout_sen), always: true },
@@ -160,7 +167,8 @@ const tdTotal = 'border border-default px-3 py-2 text-right tabular-nums font-se
             </div>
             <p class="px-4 pb-4 text-xs text-muted">
                 Paid tickets of bookings made in the period (by booking date); trips by departure date, not cancelled or disabled.
-                With the commercial charge on, the operator pays it on every check-in and it comes off the payout; off, it is left out of the payout and the PnL.
+                With the commercial charge on, the operator pays RM1 on every collection ticket and it comes off the payout; off, it is left out of the payout and the PnL.
+                Platform fees in the PnL are what bus entries paid in the period (by entry time): taken from credit, or paid at the terminal.
             </p>
             <UAlert v-if="error" class="mx-4 mb-4" color="error" variant="soft" :title="error" />
         </div>
@@ -362,9 +370,7 @@ const tdTotal = 'border border-default px-3 py-2 text-right tabular-nums font-se
                 <div class="mt-3 space-y-1 text-xs text-muted">
                     <p>I, J, K = the fare less discount of the tickets sold (terminal fee excluded).</p>
                     <p v-if="cc">
-                        H = commercial charge on every check-in (E), per pax by booking date: {{ data.commercial.rate_text }}.
-                        <template v-if="data.commercial.mode === 'tiered'">Base fare is the trip's current fare for the zone and ticket type, terminal fee excluded.</template>
-                        The rate is set at <NuxtLink to="/settings" class="text-primary underline">Settings</NuxtLink>.
+                        H = commercial charge on every collection ticket (E), by booking date: {{ data.commercial.rate_text }}.
                     </p>
                     <p v-if="cc && data.commercial.unpriced" class="text-warning">
                         {{ n(data.commercial.unpriced) }} check-in pax had no fare for their zone and ticket type, so no commercial charge was counted for them.

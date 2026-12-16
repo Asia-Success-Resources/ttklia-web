@@ -33,6 +33,9 @@ export function commissionSheets(d: CommissionReport): XlsxSheet[] {
         ['Collections Rev (Online) (RM)', M(t.online_collection_sen)], ['Collections Rev (QR - OTA) (RM)', M(t.ota_collection_sen)],
         ['Trips', I(t.trips)], ['Platform Charges (RM)', M(t.platform_charge_sen)],
         ['Platform Charges Paid (RM)', M(t.platform_charge_paid_sen)], ['Platform Charges Unpaid (RM)', M(t.platform_charge_unpaid_sen)],
+        ['Entry Platform Fees (RM)', M(t.entry_fee_sen)],
+        ['Entry Platform Fees - Credit Deduction (RM)', M(t.entry_deduction_sen)], ['Entries paid by credit', I(t.entry_deduction_count)],
+        ['Entry Platform Fees - Terminal Payment (RM)', M(t.entry_terminal_sen)], ['Entries paid at terminal', I(t.entry_terminal_count)],
     ] as XlsxRow[]
     if (cc) summary.push([], ['Commercial charge rate', d.commercial.rate_text])
 
@@ -67,6 +70,8 @@ export function commissionSheets(d: CommissionReport): XlsxSheet[] {
         ['Collections Rev (QR - OTA)', (o) => M(o.ota_collection_sen)], ['QR-OTA Pax', (o) => I(o.ota_collection_pax)],
         ['Platform', (o) => M(o.platform_charge_sen)], ['Platform (Paid)', (o) => M(o.platform_charge_paid_sen)],
         ['Platform (Unpaid)', (o) => M(o.platform_charge_unpaid_sen)], ['Trips', (o) => I(o.trips)],
+        ['Entry Fees (Credit)', (o) => M(o.entry_deduction_sen)], ['Entries (Credit)', (o) => I(o.entry_deduction_count)],
+        ['Entry Fees (Terminal)', (o) => M(o.entry_terminal_sen)], ['Entries (Terminal)', (o) => I(o.entry_terminal_count)],
         ['Terminal Fee', (o) => M(o.terminal_fee_sen)], ['QR Fee', (o) => M(o.qr_fee_sen)],
         ['Payout', (o) => M(o.payout_sen)], ['Debt by BO', (o) => M(o.debt_sen)],
     ]
