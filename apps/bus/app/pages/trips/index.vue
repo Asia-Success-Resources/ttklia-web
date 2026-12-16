@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { TableColumn } from '@nuxt/ui'
 import type { OpsListFilter } from '~/types/list'
+import type { XlsxSheet } from '../../../../../layers/bus-common/app/utils/xlsx'
 
 // Trips, as ttklia-v2's admin/bus/trips index (Trip $indexFields, trips/index-table-body, trips/index-filter):
 // ID, Route ID, Zone, Operator, Date, Time, Plate Number, Bus Type, Trip No, Platform, Available Seats, Status, Actions.
@@ -13,6 +14,8 @@ import type { OpsListFilter } from '~/types/list'
 // Filter: "Future only", a switch (default on; user, 4 Dec 2026: inside the Filter panel): on = the next 48 hours,
 // off = the last 48 hours (the API pulls 48 hours at most, user 3 Dec 2026); a Date filter shows that day instead. Trips (default parent trips only), System Provider,
 // Date, Operator, Zone, Status.
+// Export (user, 16 Dec 2026: the button did nothing): a departure-date range with the current filters and search, to
+// Excel, one row per zone (a parent's sub trips), filter dropdowns on every column.
 // GET /api/ops/w/{workspace}/bus/trips (ttklia-api). Permission: bus.trips.read (doc 27). Times in Malaysia time.
 useHead({ title: 'Trips' })
 
@@ -137,6 +140,65 @@ const tableRows = computed<Row[]>(() => list.rows.value.flatMap((r) =>
     opened.value.has(r.id) && r.legs?.length ? [r, ...r.legs.map((l) => ({ ...l, _leg: true, _parentId: r.id }))] : [r]))
 const tableMeta = { class: { tr: (row: { original: Row }) => ROW_TINT[tripStatusColor(statusOf(row.original))] ?? '' } }
 
+// ---------------------------------------------------------------- Excel export
+const api = useApi()
+const { slug } = useWorkspace()
+const toast = useToast()
+const EXPORT_MAX = 20000
+const todayKl = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kuala_Lumpur' })
+const exportForm = reactive({ open: false, start: '', end: '', busy: false, done: 0, error: '' })
+function openExport() {
+    const day = filterValues.value.date || todayKl()
+    Object.assign(exportForm, { open: true, start: day, end: day, busy: false, done: 0, error: '' })
+}
+async function runExport() {
+    if (!exportForm.start || !exportForm.end || exportForm.end < exportForm.start) {
+        exportForm.error = 'Choose a start date and an end date on or after it.'
+        return
+    }
+    if (!slug.value) return
+    const path = api.workspacePath(slug.value, '/bus/trips')
+    exportForm.busy = true
+    exportForm.error = ''
+    exportForm.done = 0
+    try {
+        // The list's filters and search, with the export's dates instead of Future only / Date.
+        const { date: _day, future: _future, ...rest } = chosen(filterValues.value)
+        const query = { direction: 'departure', parent_only: '1', ...rest, q: search.value || undefined, from: exportForm.start, to: exportForm.end }
+        const rows: Row[] = []
+        for (let page = 1; ; page++) {
+            const res = await api.get<{ data: Row[]; meta?: { last_page: number } }>(path, { ...query, page, limit: 100 })
+            for (const r of res?.data ?? []) rows.push(...(r.legs?.length ? r.legs : [r]))
+            exportForm.done = rows.length
+            if (!res?.meta || page >= res.meta.last_page || rows.length >= EXPORT_MAX) break
+        }
+        const date = (iso: string | null) => klTime(iso, { day: '2-digit', month: '2-digit', year: 'numeric' })
+        const time = (iso: string | null) => klTime(iso, { hour: '2-digit', minute: '2-digit' })
+        const header = ['Trip ID', 'Trip No', 'Date', 'Time', 'Zone', 'Operator', 'Plate Number', 'Bus Type', 'Platform', 'Available Seats', 'Status']
+        const sheet: XlsxSheet = {
+            name: 'Trips',
+            widths: [10, 16, 12, 8, 26, 28, 14, 18, 12, 10, 16],
+            freezeRows: 1,
+            filter: xlsxFilterRange(header.length, rows.length + 1),
+            rows: [
+                header.map((v) => ({ v, s: 'header' as const })),
+                ...rows.map((r) => [r.id, r.trip_no ?? '', date(r.departs_at), time(r.departs_at), r.zone ?? r.destination ?? '', r.company ?? '',
+                    r.plate_no ?? '', r.bus_type ?? '', r.platform ?? '', r.available_seats ?? '', tripStatusLabels[statusOf(r)] ?? statusOf(r)]),
+            ],
+        }
+        downloadXlsx(exportForm.start === exportForm.end ? `trips-${exportForm.start}.xlsx` : `trips-${exportForm.start}-to-${exportForm.end}.xlsx`, [sheet])
+        exportForm.open = false
+        toast.add({
+            title: `${rows.length} trips exported`,
+            description: rows.length >= EXPORT_MAX ? `Stopped at ${EXPORT_MAX.toLocaleString()} rows: export a shorter date range for the rest.` : undefined,
+            color: rows.length >= EXPORT_MAX ? 'warning' : 'success',
+        })
+    } catch (e) {
+        exportForm.error = toProblem(e)?.detail ?? 'Unable to export the trips.'
+    } finally {
+        exportForm.busy = false
+    }
+}
 
 onMounted(() => {
     list.load()
@@ -157,6 +219,7 @@ onMounted(() => {
         :filters="filters"
         @filter="opened = new Set(); list.load()"
         @page="opened = new Set(); list.load($event)"
+        @export="openExport"
     >
         <template #table>
             <div class="flex flex-wrap items-center gap-2 px-5 py-3 text-xs text-muted">
@@ -169,4 +232,11 @@ onMounted(() => {
             </UTable>
         </template>
     </OpsListPage>
+
+    <OpsFormModal v-model:open="exportForm.open" title="Export Trips" :saving="exportForm.busy" :error="exportForm.error" submit-label="Export" @submit="runExport">
+        <p class="text-sm text-muted">Departure dates. The filters and search above apply too.</p>
+        <OpsFormField label="Start date" required><UInput v-model="exportForm.start" type="date" class="w-full" /></OpsFormField>
+        <OpsFormField label="End date" required><UInput v-model="exportForm.end" type="date" class="w-full" /></OpsFormField>
+        <p v-if="exportForm.busy" class="text-sm text-muted">Fetching… {{ exportForm.done.toLocaleString() }} trips</p>
+    </OpsFormModal>
 </template>

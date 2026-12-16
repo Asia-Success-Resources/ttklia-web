@@ -9,8 +9,15 @@ export type XlsxValue = string | number | null | undefined
  * `v` then is only the cached value. Dates: pass the Excel serial (xlsxDate) with style date or month. */
 export interface XlsxCell { v: XlsxValue; s?: XlsxStyle; link?: number; f?: string }
 export type XlsxRow = (XlsxValue | XlsxCell)[]
-/** `merges`: ranges such as 'D3:E3'; `heights`: row number (1-based) → height in points. */
-export interface XlsxSheet { name: string; rows: XlsxRow[]; widths?: number[]; merges?: string[]; heights?: Record<number, number> }
+/** `merges`: ranges such as 'D3:E3'; `heights`: row number (1-based) → height in points; `filter`: a range such as
+ * 'A1:Q140' that gets Excel's filter dropdowns on its first row; `freezeRows`: rows kept in view when scrolling. */
+export interface XlsxSheet {
+    name: string; rows: XlsxRow[]; widths?: number[]; merges?: string[]; heights?: Record<number, number>
+    filter?: string; freezeRows?: number
+}
+
+/** The filter range over a sheet's header row and every row under it (`columns` wide). */
+export const xlsxFilterRange = (columns: number, rows: number) => `A1:${colName(columns - 1)}${Math.max(rows, 1)}`
 
 /** A YYYY-MM-DD day as an Excel date serial (days since 30/12/1899). */
 export const xlsxDate = (ymd: string) => Date.UTC(+ymd.slice(0, 4), +ymd.slice(5, 7) - 1, +ymd.slice(8, 10)) / 86400000 + 25569
@@ -68,8 +75,11 @@ function sheetXml(sheet: XlsxSheet, index: number, names: string[]): string {
     })
     return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         + '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-        + `<sheetViews><sheetView workbookViewId="0"${index === 0 ? ' tabSelected="1"' : ''}/></sheetViews>`
+        + `<sheetViews><sheetView workbookViewId="0"${index === 0 ? ' tabSelected="1"' : ''}>`
+        + (sheet.freezeRows ? `<pane ySplit="${sheet.freezeRows}" topLeftCell="A${sheet.freezeRows + 1}" activePane="bottomLeft" state="frozen"/>` : '')
+        + '</sheetView></sheetViews>'
         + `${cols}<sheetData>${rows.join('')}</sheetData>`
+        + (sheet.filter ? `<autoFilter ref="${sheet.filter}"/>` : '')
         + (sheet.merges?.length ? `<mergeCells count="${sheet.merges.length}">${sheet.merges.map((m) => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : '')
         + (links.length ? `<hyperlinks>${links.join('')}</hyperlinks>` : '')
         + '</worksheet>'
@@ -199,7 +209,14 @@ export function buildXlsx(sheets: XlsxSheet[]): Blob {
                 + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
                 + '<bookViews><workbookView showSheetTabs="1" tabRatio="800" activeTab="0" firstSheet="0"/></bookViews><sheets>'
                 + names.map((n, i) => `<sheet name="${esc(n)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')
-                + '</sheets></workbook>'),
+                + '</sheets>'
+                // Excel keeps each sheet's filter range as a hidden name.
+                + (sheets.some((sh) => sh.filter)
+                    ? `<definedNames>${sheets.map((sh, i) => sh.filter
+                        ? `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">${esc(`'${names[i]!.replace(/'/g, "''")}'!${sh.filter.replace(/([A-Z]+)(\d+)/g, '$$$1$$$2')}`)}</definedName>`
+                        : '').join('')}</definedNames>`
+                    : '')
+                + '</workbook>'),
         },
         {
             name: 'xl/_rels/workbook.xml.rels',

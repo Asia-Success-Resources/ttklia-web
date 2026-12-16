@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { TableColumn } from '@nuxt/ui'
 import type { OpsListFilter } from '~/types/list'
+import type { XlsxRow, XlsxSheet } from '../../../../../layers/bus-common/app/utils/xlsx'
 
 // Bookings, as ttklia-v2's admin/bus/bookings index (Booking $indexFields and bookings/index-search):
 // Code, Zone, Operator, Sold By (v2's Sold By and Kiosk merged: staff name, else kiosk), Date, Time, Seat, No of Tickets, Passenger Type, Grand Total, Ticket Type,
@@ -128,22 +129,69 @@ async function runExport() {
         const date = (iso: string | null) => klTime(iso, { day: '2-digit', month: '2-digit', year: 'numeric' })
         const time = (iso: string | null) => klTime(iso, { hour: '2-digit', minute: '2-digit' })
         const soldAt = (iso: string) => klTime(iso, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
+        const fmtDate = (ymd: string) => `${ymd.slice(8, 10)}/${ymd.slice(5, 7)}/${ymd.slice(0, 4)}`
         const passengers = (r: Row) => (r.passengers ?? []).map((p) => [p.seat_no, p.name, p.id_no].filter(Boolean).join(' ')).join('; ')
         const header = ['Code', 'Reference', 'Zone', 'Operator', 'Sold By', 'Date', 'Time', 'Seat', 'No of Tickets', 'Passenger Type',
             'Grand Total (RM)', 'Ticket Type', 'Contact Name', 'Contact Phone', 'Passengers', 'Sold At', 'Status']
-        downloadXlsx(exportForm.start === exportForm.end ? `bookings-${exportForm.start}.xlsx` : `bookings-${exportForm.start}-to-${exportForm.end}.xlsx`, [{
-            name: 'Bookings',
-            widths: [11, 18, 20, 28, 22, 12, 8, 14, 9, 20, 12, 12, 22, 16, 40, 17, 16],
+        const widths = [11, 18, 20, 28, 22, 12, 8, 14, 9, 20, 12, 12, 22, 16, 40, 17, 16]
+        const line = (r: Row) => [
+            r.code, r.reference ?? '', r.zone ?? '', r.operator ?? '', r.sold_by ?? r.kiosk ?? '', date(r.departs_at), time(r.departs_at),
+            r.seats.join(', '), { v: r.total_pax, s: 'cellInt' as const }, r.ticket_types.join(', '), { v: r.total_sen / 100, s: 'cellMoney' as const },
+            r.is_collection ? 'Collection' : 'Purchase', r.contact_name ?? '', r.contact_phone_e164 ?? '', passengers(r),
+            soldAt(r.created_at), orderStatusLabels[r.status] ?? r.status,
+        ]
+        // Purchases and collections on their own sheets (user, 16 Dec 2026), each with Excel's filter dropdowns on
+        // every column (Status included) and the header kept in view; a Summary sheet first.
+        const sheet = (name: string, list: Row[]): XlsxSheet => ({
+            name, widths, freezeRows: 1, filter: xlsxFilterRange(header.length, list.length + 1),
+            rows: [header.map((v) => ({ v, s: 'header' as const })), ...list.map(line)],
+        })
+        const purchases = rows.filter((r) => !r.is_collection)
+        const collections = rows.filter((r) => r.is_collection)
+        const total = (list: Row[]) => list.reduce((n, r) => n + r.total_sen, 0) / 100
+        const pax = (list: Row[]) => list.reduce((n, r) => n + r.total_pax, 0)
+        const range = exportForm.start === exportForm.end ? fmtDate(exportForm.start) : `${fmtDate(exportForm.start)} to ${fmtDate(exportForm.end)}`
+        function byPrice(label: string, list: Row[]): XlsxRow[] {
+            const groups = new Map<number, Row[]>()
+            for (const r of list) groups.set(r.total_sen, [...(groups.get(r.total_sen) ?? []), r])
+            const lines: XlsxRow[] = [...groups.entries()].sort((a, b) => a[0] - b[0]).map(([sen, g]) => [
+                label, { v: g.length, s: 'cellInt' }, { v: pax(g), s: 'cellInt' }, { v: sen / 100, s: 'cellMoney' }, { v: total(g), s: 'cellMoney' },
+            ])
+            return [...lines, [{ v: `${label} total`, s: 'total' }, { v: list.length, s: 'totalInt' }, { v: pax(list), s: 'totalInt' }, { v: '', s: 'total' }, { v: total(list), s: 'totalMoney' }]]
+        }
+        function byOperator(): XlsxRow[] {
+            const ops = new Map<string, { p: Row[]; c: Row[] }>()
+            for (const r of rows) {
+                const o = ops.get(r.operator ?? '-') ?? { p: [], c: [] }
+                ;(r.is_collection ? o.c : o.p).push(r)
+                ops.set(r.operator ?? '-', o)
+            }
+            return [...ops.entries()].sort((a, b) => (b[1].p.length + b[1].c.length) - (a[1].p.length + a[1].c.length)).map(([name, o]) => [
+                name, { v: o.p.length, s: 'cellInt' }, { v: total(o.p), s: 'cellMoney' }, { v: o.c.length, s: 'cellInt' }, { v: total(o.c), s: 'cellMoney' },
+                { v: o.p.length + o.c.length, s: 'cellInt' }, { v: total(o.p) + total(o.c), s: 'cellMoney' },
+            ])
+        }
+        const summary: XlsxSheet = {
+            name: 'Summary', widths: [28, 12, 14, 14, 16, 10, 12],
             rows: [
-                header.map((v) => ({ v, s: 'header' as const })),
-                ...rows.map((r) => [
-                    r.code, r.reference ?? '', r.zone ?? '', r.operator ?? '', r.sold_by ?? r.kiosk ?? '', date(r.departs_at), time(r.departs_at),
-                    r.seats.join(', '), { v: r.total_pax, s: 'cellInt' as const }, r.ticket_types.join(', '), { v: r.total_sen / 100, s: 'cellMoney' as const },
-                    r.is_collection ? 'Collection' : 'Purchase', r.contact_name ?? '', r.contact_phone_e164 ?? '', passengers(r),
-                    soldAt(r.created_at), orderStatusLabels[r.status] ?? r.status,
-                ]),
+                [{ v: `Bookings, travel date ${range}`, s: 'title' }],
+                [],
+                ['Ticket Type', 'Bookings', 'Tickets', 'Amount (RM)'].map((v) => ({ v, s: 'header' as const })),
+                ['Purchase', { v: purchases.length, s: 'cellInt' }, { v: pax(purchases), s: 'cellInt' }, { v: total(purchases), s: 'cellMoney' }],
+                ['Collection', { v: collections.length, s: 'cellInt' }, { v: pax(collections), s: 'cellInt' }, { v: total(collections), s: 'cellMoney' }],
+                [{ v: 'Total', s: 'total' }, { v: rows.length, s: 'totalInt' }, { v: pax(rows), s: 'totalInt' }, { v: total(rows), s: 'totalMoney' }],
+                [],
+                // How many at each amount, per ticket type (user, 16 Dec 2026: "how much is how much").
+                ['Ticket Type', 'Bookings', 'Tickets', 'Amount (RM)', 'Total (RM)'].map((v) => ({ v, s: 'header' as const })),
+                ...byPrice('Purchase', purchases),
+                ...byPrice('Collection', collections),
+                [],
+                ['Operator', 'Purchase', 'Purchase (RM)', 'Collection', 'Collection (RM)', 'Total', 'Total (RM)'].map((v) => ({ v, s: 'header' as const })),
+                ...byOperator(),
             ],
-        }])
+        }
+        downloadXlsx(exportForm.start === exportForm.end ? `bookings-${exportForm.start}.xlsx` : `bookings-${exportForm.start}-to-${exportForm.end}.xlsx`,
+            [summary, sheet('Purchase', purchases), sheet('Collection', collections)])
         exportForm.open = false
         toast.add({
             title: `${rows.length} bookings exported`,
