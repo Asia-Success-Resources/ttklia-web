@@ -8,7 +8,10 @@ import type { OpsListFilter } from '~/types/list'
 // Ticket Type, Status, Date, Time, then Search and Reset.
 // GET /api/ops/w/{workspace}/bus/bookings (ttklia-api). Permission: bus.bookings.read (doc 27).
 // The code and the Actions column open the booking page (bookings/[uuid].vue).
-// TODO(api): v2's Payment Status filter and Export come in a later round.
+// Search (user, 16 Dec 2026) looks in everything on the booking: code, references, QR, contact, passengers' names and
+// IC / passport numbers, trip number. Export (user, 16 Dec 2026): the list as filtered and searched, for a travel-date
+// range, to Excel.
+// TODO(api): v2's Payment Status filter comes in a later round.
 useHead({ title: 'Bookings' })
 
 interface Row extends Record<string, unknown> {
@@ -28,6 +31,9 @@ interface Row extends Record<string, unknown> {
     is_collection: boolean
     created_at: string
     status: string
+    contact_name?: string | null
+    contact_phone_e164?: string | null
+    passengers?: { seat_no: string | null; name: string | null; id_no: string | null }[]
 }
 
 const options = useBusOptions()
@@ -86,6 +92,71 @@ const filterValues = ref<Record<string, string | undefined>>({})
 
 const search = ref('')
 const list = useApiList<Row>({ path: '/bus/bookings', workspaceScoped: true, query: () => ({ q: search.value || undefined, ...chosen(filterValues.value) }) })
+
+// ---------------------------------------------------------------- Excel export
+const api = useApi()
+const { slug } = useWorkspace()
+const toast = useToast()
+const EXPORT_MAX = 20000
+const todayKl = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kuala_Lumpur' })
+const exportForm = reactive({ open: false, start: '', end: '', busy: false, done: 0, error: '' })
+function openExport() {
+    const day = filterValues.value.date || todayKl()
+    Object.assign(exportForm, { open: true, start: day, end: day, busy: false, done: 0, error: '' })
+}
+async function runExport() {
+    if (!exportForm.start || !exportForm.end || exportForm.end < exportForm.start) {
+        exportForm.error = 'Choose a start date and an end date on or after it.'
+        return
+    }
+    if (!slug.value) return
+    const path = api.workspacePath(slug.value, '/bus/bookings')
+    exportForm.busy = true
+    exportForm.error = ''
+    exportForm.done = 0
+    try {
+        // The list's search and filters, but the export's date range instead of the one-day Date filter.
+        const { date: _day, ...rest } = chosen(filterValues.value)
+        const query = { ...rest, q: search.value || undefined, from: exportForm.start, to: exportForm.end }
+        const rows: Row[] = []
+        for (let page = 1; ; page++) {
+            const res = await api.get<{ data: Row[]; meta?: { last_page: number } }>(path, { ...query, page, limit: 100 })
+            rows.push(...(res?.data ?? []))
+            exportForm.done = rows.length
+            if (!res?.meta || page >= res.meta.last_page || rows.length >= EXPORT_MAX) break
+        }
+        const date = (iso: string | null) => klTime(iso, { day: '2-digit', month: '2-digit', year: 'numeric' })
+        const time = (iso: string | null) => klTime(iso, { hour: '2-digit', minute: '2-digit' })
+        const soldAt = (iso: string) => klTime(iso, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
+        const passengers = (r: Row) => (r.passengers ?? []).map((p) => [p.seat_no, p.name, p.id_no].filter(Boolean).join(' ')).join('; ')
+        const header = ['Code', 'Reference', 'Zone', 'Operator', 'Sold By', 'Date', 'Time', 'Seat', 'No of Tickets', 'Passenger Type',
+            'Grand Total (RM)', 'Ticket Type', 'Contact Name', 'Contact Phone', 'Passengers', 'Sold At', 'Status']
+        downloadXlsx(exportForm.start === exportForm.end ? `bookings-${exportForm.start}.xlsx` : `bookings-${exportForm.start}-to-${exportForm.end}.xlsx`, [{
+            name: 'Bookings',
+            widths: [11, 18, 20, 28, 22, 12, 8, 14, 9, 20, 12, 12, 22, 16, 40, 17, 16],
+            rows: [
+                header.map((v) => ({ v, s: 'header' as const })),
+                ...rows.map((r) => [
+                    r.code, r.reference ?? '', r.zone ?? '', r.operator ?? '', r.sold_by ?? r.kiosk ?? '', date(r.departs_at), time(r.departs_at),
+                    r.seats.join(', '), { v: r.total_pax, s: 'cellInt' as const }, r.ticket_types.join(', '), { v: r.total_sen / 100, s: 'cellMoney' as const },
+                    r.is_collection ? 'Collection' : 'Purchase', r.contact_name ?? '', r.contact_phone_e164 ?? '', passengers(r),
+                    soldAt(r.created_at), orderStatusLabels[r.status] ?? r.status,
+                ]),
+            ],
+        }])
+        exportForm.open = false
+        toast.add({
+            title: `${rows.length} bookings exported`,
+            description: rows.length >= EXPORT_MAX ? `Stopped at ${EXPORT_MAX.toLocaleString()} rows: export a shorter date range for the rest.` : undefined,
+            color: rows.length >= EXPORT_MAX ? 'warning' : 'success',
+        })
+    } catch (e) {
+        exportForm.error = toProblem(e)?.detail ?? 'Unable to export the bookings.'
+    } finally {
+        exportForm.busy = false
+    }
+}
+
 onMounted(() => {
     list.load()
     options.load('operators', 'zones', 'kiosks', 'systemProviders')
@@ -100,12 +171,19 @@ onMounted(() => {
         :columns="columns"
         :loading="list.pending.value"
         :pagination="list.pagination.value"
-        :can-export="false"
         :show-to="(row) => resolveTo(`/bookings/${row.uuid}`)"
         @page="list.load"
+        @export="openExport"
     >
         <template #search>
             <OpsFilterBar v-model:search="search" v-model:values="filterValues" :filters="filters" @apply="list.load()" />
         </template>
     </OpsListPage>
+
+    <OpsFormModal v-model:open="exportForm.open" title="Export Bookings" :saving="exportForm.busy" :error="exportForm.error" submit-label="Export" @submit="runExport">
+        <p class="text-sm text-muted">Travel dates. The search and filters above apply too.</p>
+        <OpsFormField label="Start date" required><UInput v-model="exportForm.start" type="date" class="w-full" /></OpsFormField>
+        <OpsFormField label="End date" required><UInput v-model="exportForm.end" type="date" class="w-full" /></OpsFormField>
+        <p v-if="exportForm.busy" class="text-sm text-muted">Fetching… {{ exportForm.done.toLocaleString() }} bookings</p>
+    </OpsFormModal>
 </template>
