@@ -444,7 +444,12 @@ const tdTotal = 'border border-default px-3 py-2 text-right tabular-nums font-se
                                 <td :class="tdL">{{ p.rate }}</td>
                                 <td :class="tdL">{{ p.applies_to }}</td>
                                 <td :class="tdL">{{ p.borne_by }}</td>
-                                <td :class="td">{{ rm(p.amount_sen) }} <span class="text-xs text-muted">({{ n(p.count) }} {{ p.unit }})</span></td>
+                                <td :class="td">
+                                    {{ rm(p.amount_sen) }} <span class="text-xs text-muted">({{ n(p.count) }} {{ p.unit }})</span>
+                                    <div v-for="x in p.parts ?? []" :key="x.label" class="text-xs text-muted">
+                                        {{ x.label }}: {{ rm(x.amount_sen) }} ({{ n(x.count) }})
+                                    </div>
+                                </td>
                             </tr>
                         </tbody>
                         <tfoot>

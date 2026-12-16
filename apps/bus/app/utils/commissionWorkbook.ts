@@ -81,7 +81,8 @@ export function commissionSheets(d: CommissionReport): XlsxSheet[] {
         [T('Total'), ...opCols.map(([, f]) => asTotal(f(t)))]]
 
     const pnl: XlsxRow[] = [title, [], [H('#'), H('Item'), H('Rate'), H('Applies To'), H('Borne By'), H('Amount (RM)'), H('Count')],
-        ...d.pnl.map((p, i) => [I(i + 1), p.item, p.rate, p.applies_to, p.borne_by, M(p.amount_sen), `${p.count.toLocaleString('en-MY')} ${p.unit}`]),
+        ...d.pnl.flatMap((p, i) => [[I(i + 1), p.item, p.rate, p.applies_to, p.borne_by, M(p.amount_sen), `${p.count.toLocaleString('en-MY')} ${p.unit}`],
+            ...(p.parts ?? []).map((x) => ['', `  ${x.label}`, '', '', '', M(x.amount_sen), `${x.count.toLocaleString('en-MY')} ${p.unit}`])] as XlsxRow[]),
         [T('Total'), T(''), T(''), T(''), T(''), M(d.pnl_total_sen, true), T('')]]
 
     const trips: XlsxRow[] = [title, [], [H('Operator'), H('Trip No'), H('Date'), H('Time'), H('Zone'), H('Platform Charges'), H('Payment Status')],

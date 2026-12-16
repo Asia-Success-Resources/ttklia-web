@@ -160,6 +160,8 @@ export interface CommissionPnlItem {
     amount_sen: number
     count: number
     unit: string
+    /** the amount split, e.g. Platform Fees: credit deduction and terminal payment */
+    parts?: { label: string; amount_sen: number; count: number }[]
 }
 export interface CommissionUnpriced {
     order_uuid: string
