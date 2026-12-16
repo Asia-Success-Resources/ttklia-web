@@ -4,7 +4,7 @@ import type { OpsListFilter } from '~/types/list'
 import type { XlsxRow, XlsxSheet } from '../../../../../layers/bus-common/app/utils/xlsx'
 
 // Bookings, as ttklia-v2's admin/bus/bookings index (Booking $indexFields and bookings/index-search):
-// Code, Zone, Operator, Sold By (v2's Sold By and Kiosk merged: staff name, else kiosk), Date, Time, Seat, No of Tickets, Passenger Type, Grand Total, Ticket Type,
+// Code, Zone, Operator, Sold By (v2's Sold By and Kiosk merged: staff name, else kiosk), Date, Time, Seat, Pax (user, 16 Dec 2026: was No of Tickets), Passenger Type, Grand Total, Ticket Type,
 // Sold At, Status. The search row: Search, Company, Zone, Kiosk, System Provider, Payment Method, Type, Passenger Type,
 // Ticket Type, Status, Date, Time, then Search and Reset.
 // GET /api/ops/w/{workspace}/bus/bookings (ttklia-api). Permission: bus.bookings.read (doc 27).
@@ -50,7 +50,7 @@ const columns: TableColumn<Row>[] = [
     { id: 'date', header: 'Date', cell: ({ row }) => klTime(row.original.departs_at, { day: '2-digit', month: '2-digit', year: 'numeric' }) },
     { id: 'time', header: 'Time', cell: ({ row }) => klTime(row.original.departs_at, { hour: '2-digit', minute: '2-digit' }) },
     { accessorKey: 'seats', header: 'Seat', cell: ({ row }) => row.original.seats.join(', ') || '-' },
-    { accessorKey: 'total_pax', header: 'No of Tickets' },
+    { accessorKey: 'total_pax', header: 'Pax' },
     { accessorKey: 'ticket_types', header: 'Passenger Type', cell: ({ row }) => row.original.ticket_types.join(', ') || '-' },
     { accessorKey: 'total_sen', header: 'Grand Total', cell: ({ row }) => formatSen(row.original.total_sen) },
     // Ticket Type: a ticket bought here (Purchase) or one bought elsewhere and collected here (Collection), colour coded
@@ -131,7 +131,7 @@ async function runExport() {
         const soldAt = (iso: string) => klTime(iso, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
         const fmtDate = (ymd: string) => `${ymd.slice(8, 10)}/${ymd.slice(5, 7)}/${ymd.slice(0, 4)}`
         const passengers = (r: Row) => (r.passengers ?? []).map((p) => [p.seat_no, p.name, p.id_no].filter(Boolean).join(' ')).join('; ')
-        const header = ['Code', 'Reference', 'Zone', 'Operator', 'Sold By', 'Date', 'Time', 'Seat', 'No of Tickets', 'Passenger Type',
+        const header = ['Code', 'Reference', 'Zone', 'Operator', 'Sold By', 'Date', 'Time', 'Seat', 'Pax', 'Passenger Type',
             'Purchase Amount (RM)', 'Collection Amount (RM)', 'Ticket Type', 'Contact Name', 'Contact Phone', 'Passengers', 'Sold At', 'Status']
         const widths = [11, 18, 20, 28, 22, 12, 8, 14, 9, 20, 14, 14, 12, 22, 16, 40, 17, 16]
         // The amount sits in Purchase Amount or Collection Amount by the booking's ticket type (user, 16 Dec 2026).
@@ -150,7 +150,7 @@ async function runExport() {
             const last = list.length + 1
             const sum = (col: string, v: number, s: 'totalInt' | 'totalMoney') => ({ v, s, f: `SUBTOTAL(109,${col}2:${col}${Math.max(last, 2)})` })
             const sen = (pick: (r: Row) => boolean) => list.filter(pick).reduce((n, r) => n + r.total_sen, 0) / 100
-            const totalRow: XlsxRow = [{ v: 'Total', s: 'total' }, `${list.length} bookings`, '', '', '', '', '', '',
+            const totalRow: XlsxRow = [{ v: 'Total', s: 'total' }, '', '', '', '', '', '', '',
                 sum('I', list.reduce((n, r) => n + r.total_pax, 0), 'totalInt'), '',
                 sum('K', sen((r) => !r.is_collection), 'totalMoney'), sum('L', sen((r) => r.is_collection), 'totalMoney')]
             return {
@@ -173,9 +173,9 @@ async function runExport() {
             const groups = new Map<number, Row[]>()
             for (const r of list) groups.set(r.total_sen, [...(groups.get(r.total_sen) ?? []), r])
             const lines: XlsxRow[] = [...groups.entries()].sort((a, b) => a[0] - b[0]).map(([sen, g]) => [
-                label, { v: g.length, s: 'cellInt' }, { v: pax(g), s: 'cellInt' }, { v: sen / 100, s: 'cellMoney' }, { v: total(g), s: 'cellMoney' },
+                label, { v: pax(g), s: 'cellInt' }, { v: sen / 100, s: 'cellMoney' }, { v: total(g), s: 'cellMoney' },
             ])
-            return [...lines, [{ v: `${label} total`, s: 'total' }, { v: list.length, s: 'totalInt' }, { v: pax(list), s: 'totalInt' }, { v: '', s: 'total' }, { v: total(list), s: 'totalMoney' }]]
+            return [...lines, [{ v: `${label} total`, s: 'total' }, { v: pax(list), s: 'totalInt' }, { v: '', s: 'total' }, { v: total(list), s: 'totalMoney' }]]
         }
         function byOperator(): XlsxRow[] {
             const ops = new Map<string, { p: Row[]; c: Row[] }>()
@@ -184,9 +184,9 @@ async function runExport() {
                 ;(r.is_collection ? o.c : o.p).push(r)
                 ops.set(r.operator ?? '-', o)
             }
-            return [...ops.entries()].sort((a, b) => (b[1].p.length + b[1].c.length) - (a[1].p.length + a[1].c.length)).map(([name, o]) => [
-                name, { v: o.p.length, s: 'cellInt' }, { v: total(o.p), s: 'cellMoney' }, { v: o.c.length, s: 'cellInt' }, { v: total(o.c), s: 'cellMoney' },
-                { v: o.p.length + o.c.length, s: 'cellInt' }, { v: total(o.p) + total(o.c), s: 'cellMoney' },
+            return [...ops.entries()].sort((a, b) => (pax(b[1].p) + pax(b[1].c)) - (pax(a[1].p) + pax(a[1].c))).map(([name, o]) => [
+                name, { v: pax(o.p), s: 'cellInt' }, { v: total(o.p), s: 'cellMoney' }, { v: pax(o.c), s: 'cellInt' }, { v: total(o.c), s: 'cellMoney' },
+                { v: pax(o.p) + pax(o.c), s: 'cellInt' }, { v: total(o.p) + total(o.c), s: 'cellMoney' },
             ])
         }
         const summary: XlsxSheet = {
@@ -194,25 +194,26 @@ async function runExport() {
             rows: [
                 [{ v: `Bookings, travel date ${range}`, s: 'title' }],
                 [],
-                ['Status', 'Purchase', 'Collection', 'Bookings', 'Tickets', 'Amount (RM)'].map((v) => ({ v, s: 'header' as const })),
+                // Counts are pax, not bookings (user, 16 Dec 2026).
+                ['Status', 'Purchase Pax', 'Collection Pax', 'Pax', 'Amount (RM)'].map((v) => ({ v, s: 'header' as const })),
                 ...([['Success', success], ['Cancelled', cancelled], ['Pending', pending]] as const).map(([label, list]) => [
-                    label, { v: list.filter((r) => !r.is_collection).length, s: 'cellInt' as const }, { v: list.filter((r) => r.is_collection).length, s: 'cellInt' as const },
-                    { v: list.length, s: 'cellInt' as const }, { v: pax(list), s: 'cellInt' as const }, { v: total(list), s: 'cellMoney' as const },
+                    label, { v: pax(list.filter((r) => !r.is_collection)), s: 'cellInt' as const }, { v: pax(list.filter((r) => r.is_collection)), s: 'cellInt' as const },
+                    { v: pax(list), s: 'cellInt' as const }, { v: total(list), s: 'cellMoney' as const },
                 ]),
-                [{ v: 'Total', s: 'total' }, { v: rows.filter((r) => !r.is_collection).length, s: 'totalInt' }, { v: rows.filter((r) => r.is_collection).length, s: 'totalInt' },
-                    { v: rows.length, s: 'totalInt' }, { v: pax(rows), s: 'totalInt' }, { v: total(rows), s: 'totalMoney' }],
+                [{ v: 'Total', s: 'total' }, { v: pax(rows.filter((r) => !r.is_collection)), s: 'totalInt' }, { v: pax(rows.filter((r) => r.is_collection)), s: 'totalInt' },
+                    { v: pax(rows), s: 'totalInt' }, { v: total(rows), s: 'totalMoney' }],
                 [],
-                ['Success by Ticket Type', 'Bookings', 'Tickets', 'Amount (RM)'].map((v) => ({ v, s: 'header' as const })),
-                ['Purchase', { v: purchases.length, s: 'cellInt' }, { v: pax(purchases), s: 'cellInt' }, { v: total(purchases), s: 'cellMoney' }],
-                ['Collection', { v: collections.length, s: 'cellInt' }, { v: pax(collections), s: 'cellInt' }, { v: total(collections), s: 'cellMoney' }],
-                [{ v: 'Total', s: 'total' }, { v: success.length, s: 'totalInt' }, { v: pax(success), s: 'totalInt' }, { v: total(success), s: 'totalMoney' }],
+                ['Success by Ticket Type', 'Pax', 'Amount (RM)'].map((v) => ({ v, s: 'header' as const })),
+                ['Purchase', { v: pax(purchases), s: 'cellInt' }, { v: total(purchases), s: 'cellMoney' }],
+                ['Collection', { v: pax(collections), s: 'cellInt' }, { v: total(collections), s: 'cellMoney' }],
+                [{ v: 'Total', s: 'total' }, { v: pax(success), s: 'totalInt' }, { v: total(success), s: 'totalMoney' }],
                 [],
                 // How many at each amount, per ticket type (user, 16 Dec 2026: "how much is how much").
-                ['Success by Amount', 'Bookings', 'Tickets', 'Amount (RM)', 'Total (RM)'].map((v) => ({ v, s: 'header' as const })),
+                ['Success by Amount', 'Pax', 'Amount (RM)', 'Total (RM)'].map((v) => ({ v, s: 'header' as const })),
                 ...byPrice('Purchase', purchases),
                 ...byPrice('Collection', collections),
                 [],
-                ['Success by Operator', 'Purchase', 'Purchase (RM)', 'Collection', 'Collection (RM)', 'Total', 'Total (RM)'].map((v) => ({ v, s: 'header' as const })),
+                ['Success by Operator', 'Purchase Pax', 'Purchase (RM)', 'Collection Pax', 'Collection (RM)', 'Total Pax', 'Total (RM)'].map((v) => ({ v, s: 'header' as const })),
                 ...byOperator(),
             ],
         }
