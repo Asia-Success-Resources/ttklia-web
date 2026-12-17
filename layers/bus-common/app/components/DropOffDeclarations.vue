@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import type { TableColumn } from '@nuxt/ui'
 
-// Drop-off only (user, 17 Dec 2026: "Every entry bus will be deducted RM10 regardless trips existed or not. Exception
-// only when bus operator declare for drop off only"). A bus declared here for a day comes in free once that day; any
-// other entry takes RM10 from the operator's credit. A declaration can be changed or deleted until the bus uses it.
+// Drop-off (user, 17 Dec 2026: "Every entry bus will be deducted RM10 regardless trips existed or not. Exception only
+// when bus operator declare for drop off only"; then: "If the bus has dropoff and pickup, it will charge once if entered
+// twice. Charge for the first time to make them pay if they decide not to enter again"). A bus declared here for a day
+// pays RM10 on its first entry that day and comes back in free once (pickup); a bus not declared pays every entry.
+// A declaration can be changed or deleted until the bus uses it.
 // Operator portal: /api/operator-portal/drop-offs (operator.drop_offs.read / write). Bus app (terminal staff):
 // /api/ops/w/{workspace}/bus/drop-offs (bus.manual_entries.read / write). Same rows and form for both.
 const props = defineProps<{ scope: 'operator' | 'staff'; canWrite: boolean }>()
@@ -57,11 +59,11 @@ const dmy = (ymd: string) => ymd.split('-').reverse().join('/')
 const when = (iso: string | null) => (iso ? formatDateTime(iso) : '-')
 const statusItems = [
     { label: 'Waiting', value: 'pending' },
-    { label: 'Used', value: 'used' },
-    { label: 'Not used (past)', value: 'expired' },
+    { label: 'Second entry free', value: 'used' },
+    { label: 'No second entry (past)', value: 'expired' },
 ]
 const statusTone: Record<Row['status'], 'warning' | 'success' | 'neutral'> = { pending: 'warning', used: 'success', expired: 'neutral' }
-const statusLabel: Record<Row['status'], string> = { pending: 'Waiting', used: 'Used', expired: 'Not used' }
+const statusLabel: Record<Row['status'], string> = { pending: 'Waiting', used: 'Second entry free', expired: 'No second entry' }
 
 // ---------------------------------------------------------------- form
 const open = ref(false)
@@ -112,7 +114,7 @@ async function save() {
     }
 }
 async function remove(row: Row) {
-    if (!window.confirm(`Delete the drop-off for ${row.plate_no} on ${dmy(row.entry_date)}? Its entry will then be charged RM10.`)) return
+    if (!window.confirm(`Delete the drop-off for ${row.plate_no} on ${dmy(row.entry_date)}? Its second entry that day will then be charged RM10.`)) return
     try {
         await api.del(url(`/${row.uuid}`))
         toast.add({ title: `Drop-off for ${row.plate_no} deleted`, color: 'success' })
@@ -133,7 +135,7 @@ const columns = computed<TableColumn<Row>[]>(() => [
         header: 'Status',
         cell: ({ row }) => h(resolveComponent('UBadge'), { label: statusLabel[row.original.status], color: statusTone[row.original.status], variant: 'soft' }),
     },
-    { accessorKey: 'used_at', header: 'Came in', cell: ({ row }) => when(row.original.used_at) },
+    { accessorKey: 'used_at', header: 'Second entry', cell: ({ row }) => when(row.original.used_at) },
     { accessorKey: 'declared_by', header: 'Declared by', cell: ({ row }) => `${row.original.declared_by ?? '-'} · ${when(row.original.created_at)}` },
     {
         id: 'actions',
@@ -151,7 +153,7 @@ const columns = computed<TableColumn<Row>[]>(() => [
 <template>
     <OpsListPage
         v-model:search="search"
-        title="Drop-off Only"
+        title="Drop-off and Pickup"
         subject="drop-offs"
         :rows="list.rows.value"
         :columns="columns"
@@ -159,7 +161,7 @@ const columns = computed<TableColumn<Row>[]>(() => [
         :pagination="list.pagination.value"
         :export-all="list.loadAll"
         :details="false"
-        note="Every bus entry takes RM10 from the operator's credit, with or without a trip. A bus declared drop-off only comes in free once on that day."
+        note="Every bus entry takes RM10 from the operator's credit, with or without a trip. A bus declared for drop-off pays RM10 on its first entry that day and comes back in free once to pick up."
         @page="list.load"
     >
         <template #actions>
@@ -168,7 +170,7 @@ const columns = computed<TableColumn<Row>[]>(() => [
         </template>
     </OpsListPage>
 
-    <OpsFormModal v-model:open="open" :title="editing ? 'Change drop-off' : 'Declare drop-off only'" :saving="saving" :error="formError" submit-label="Save" @submit="save">
+    <OpsFormModal v-model:open="open" :title="editing ? 'Change drop-off' : 'Declare drop-off'" :saving="saving" :error="formError" submit-label="Save" @submit="save">
         <OpsFormField label="Company and terminal" required :error="fieldErrors.bus_company" full>
             <USelect v-model="form.company" :items="companyItems" placeholder="Choose" class="w-full" />
         </OpsFormField>
@@ -181,6 +183,6 @@ const columns = computed<TableColumn<Row>[]>(() => [
         <OpsFormField label="Remarks" :error="fieldErrors.remarks" full>
             <UInput v-model="form.remarks" maxlength="255" placeholder="e.g. Dropping passengers from KLIA" class="w-full" />
         </OpsFormField>
-        <p class="text-xs text-dimmed sm:col-span-2">The bus's first entry at the terminal's gate on that day is not charged. Later entries that day pay RM10.</p>
+        <p class="text-xs text-dimmed sm:col-span-2">The bus pays RM10 on its first entry that day (drop-off), so it has paid even if it does not come back. Its second entry that day (pickup) is free. Any entry after that pays RM10.</p>
     </OpsFormModal>
 </template>

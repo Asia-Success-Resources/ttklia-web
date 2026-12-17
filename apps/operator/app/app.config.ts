@@ -49,7 +49,7 @@ export default defineAppConfig({
                     "permission": "operator.buses.read"
                 },
                 {
-                    "label": "Drop-off Only",
+                    "label": "Drop-off and Pickup",
                     "to": "/drop-offs",
                     "icon": "i-bx-log-in-circle",
                     "permission": "operator.drop_offs.read"

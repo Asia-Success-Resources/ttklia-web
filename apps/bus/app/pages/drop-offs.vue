@@ -1,8 +1,8 @@
 <script setup lang="ts">
-// Drop-off Only (user, 17/12/2026): buses an operator declared drop-off only; their entry that day is not charged.
+// Drop-off and Pickup (user, 17/12/2026): buses an operator declared for drop-off; the first entry that day pays RM10, the second is free.
 // Terminal staff see and manage every operator's declarations here (DropOffDeclarations, bus-common).
 // Permission: bus.manual_entries.read / write.
-useHead({ title: 'Drop-off Only' })
+useHead({ title: 'Drop-off and Pickup' })
 const { can } = useMe()
 </script>
 
