@@ -13,7 +13,7 @@ const reports = computed(() => [
     },
     {
         to: '/reports/bus-entry',
-        icon: 'i-bx-arrow-in-right-square-half',
+        icon: 'barrier',
         name: 'Bus Entry Report',
         desc: 'Bus entry logs of a period, per operator, status or day, with a count per status (v2 Bus Entry Report)',
     },
@@ -88,7 +88,17 @@ const reports = computed(() => [
                 class="flex gap-4 rounded-xl border border-(--ops-border) bg-(--ops-card) p-5 transition hover:border-primary"
             >
                 <span class="flex size-11 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                    <UIcon :name="r.icon" class="size-6" />
+                    <!-- Boom gate (v2 reports index): Boxicons has none -->
+                    <svg v-if="r.icon === 'barrier'" class="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M1.5 21h10" />
+                        <rect x="3" y="12" width="6.5" height="9" rx="1" />
+                        <g transform="rotate(-22 6.25 12)">
+                            <rect x="4.5" y="10.25" width="18" height="3.5" rx="1.75" />
+                            <path d="M10.5 10.25h2.75v3.5H10.5zM16 10.25h2.75v3.5H16z" fill="currentColor" stroke="none" />
+                        </g>
+                        <circle cx="6.25" cy="12" r="1.2" fill="currentColor" stroke="none" />
+                    </svg>
+                    <UIcon v-else :name="r.icon" class="size-6" />
                 </span>
                 <span>
                     <span class="block font-medium text-highlighted">{{ r.name }}</span>
