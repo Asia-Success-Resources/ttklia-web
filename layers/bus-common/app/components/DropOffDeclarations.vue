@@ -5,6 +5,7 @@ import type { TableColumn } from '@nuxt/ui'
 // when bus operator declare for drop off only"; then: "If the bus has dropoff and pickup, it will charge once if entered
 // twice. Charge for the first time to make them pay if they decide not to enter again"). A bus declared here for a day
 // pays RM10 on its first entry that day and comes back in free once (pickup); a bus not declared pays every entry.
+// Express buses only (user, 17 Dec 2026: "the dropoff rule works on express bus only, not excursion bus (non express)").
 // A declaration can be changed or deleted until the bus uses it.
 // Operator portal: /api/operator-portal/drop-offs (operator.drop_offs.read / write). Bus app (terminal staff):
 // /api/ops/w/{workspace}/bus/drop-offs (bus.manual_entries.read / write). Same rows and form for both.
@@ -161,7 +162,7 @@ const columns = computed<TableColumn<Row>[]>(() => [
         :pagination="list.pagination.value"
         :export-all="list.loadAll"
         :details="false"
-        note="Every bus entry takes RM10 from the operator's credit, with or without a trip. A bus declared for drop-off pays RM10 on its first entry that day and comes back in free once to pick up."
+        note="Every bus entry takes RM10 from the operator's credit, with or without a trip. An express bus declared for drop-off pays RM10 on its first entry that day and comes back in free once to pick up. Non-express (excursion) buses pay every entry."
         @page="list.load"
     >
         <template #actions>
@@ -183,6 +184,6 @@ const columns = computed<TableColumn<Row>[]>(() => [
         <OpsFormField label="Remarks" :error="fieldErrors.remarks" full>
             <UInput v-model="form.remarks" maxlength="255" placeholder="e.g. Dropping passengers from KLIA" class="w-full" />
         </OpsFormField>
-        <p class="text-xs text-dimmed sm:col-span-2">The bus pays RM10 on its first entry that day (drop-off), so it has paid even if it does not come back. Its second entry that day (pickup) is free. Any entry after that pays RM10.</p>
+        <p class="text-xs text-dimmed sm:col-span-2">Express buses only. The bus pays RM10 on its first entry that day (drop-off), so it has paid even if it does not come back. Its second entry that day (pickup) is free. Any entry after that pays RM10.</p>
     </OpsFormModal>
 </template>
