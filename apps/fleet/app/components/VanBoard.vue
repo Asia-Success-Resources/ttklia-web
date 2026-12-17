@@ -714,7 +714,7 @@ function deletePicked() {
                                 <!-- Pickup point band: its trips' seats and the bookings still waiting there -->
                                 <div class="flex items-stretch border-b border-(--gm-board-border) bg-zinc-800" style="height: 34px">
                                     <div class="sticky left-0 z-30 flex items-center gap-2 bg-zinc-800 pl-3 pr-4 text-[13px]">
-                                        <UIcon name="i-bx-map-pin" class="size-4 shrink-0" :style="{ color: group.color }" />
+                                        <UIcon name="i-bx-location-pin" class="size-4 shrink-0" :style="{ color: group.color }" />
                                         <span class="truncate font-semibold text-white">{{ point.name }}</span>
                                         <span class="shrink-0 text-xs text-(--gm-board-placeholder)">{{ point.trips.length }} trip{{ point.trips.length === 1 ? '' : 's' }} · {{ pointSeats(point.trips) }}</span>
                                         <span v-if="point.waiting.length" class="shrink-0 rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-400">{{ point.waiting.length }} waiting · {{ waitingPax(point.waiting) }} pax</span>
@@ -881,7 +881,7 @@ function deletePicked() {
                                 <template v-for="point in group.assignedPoints" :key="`a-${point.key}`">
                                 <div class="flex items-stretch border-b border-(--gm-board-border) bg-zinc-800" style="height: 34px">
                                     <div class="sticky left-0 z-30 flex items-center gap-2 bg-zinc-800 pl-3 pr-4 text-[13px]">
-                                        <UIcon name="i-bx-map-pin" class="size-4 shrink-0" :style="{ color: group.color }" />
+                                        <UIcon name="i-bx-location-pin" class="size-4 shrink-0" :style="{ color: group.color }" />
                                         <span class="truncate font-semibold text-white">{{ point.name }}</span>
                                         <span class="shrink-0 text-xs text-(--gm-board-placeholder)">{{ point.trips.length }} trip{{ point.trips.length === 1 ? '' : 's' }} · {{ pointSeats(point.trips) }}</span>
                                         <!-- One trip: its buttons. Several (one driver each): one menu, so the band does not run off the
@@ -1181,7 +1181,7 @@ function deletePicked() {
                                     class="w-44"
                                     @update:model-value="(v: unknown) => moveBooking(b, Number(v))"
                                 />
-                                <UButton v-if="canWrite" icon="i-bx-log-out" label="Take off" size="xs" color="neutral" variant="ghost" title="Back to waiting at the pickup point" @click="moveBooking(b, null)" />
+                                <UButton v-if="canWrite" icon="i-bx-arrow-out-right-square-half" label="Take off" size="xs" color="neutral" variant="ghost" title="Back to waiting at the pickup point" @click="moveBooking(b, null)" />
                                 <UButton v-if="canWrite" icon="i-bx-edit" label="Edit" size="xs" color="neutral" variant="ghost" @click="openPaxForm(b)" />
                             </div>
                         </div>

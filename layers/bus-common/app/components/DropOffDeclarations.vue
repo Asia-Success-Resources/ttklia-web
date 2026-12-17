@@ -154,7 +154,7 @@ const columns = computed<TableColumn<Row>[]>(() => [
 <template>
     <OpsListPage
         v-model:search="search"
-        title="Drop-off and Pickup"
+        title="Drop-off Declaration"
         subject="drop-offs"
         :rows="list.rows.value"
         :columns="columns"

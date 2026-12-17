@@ -116,7 +116,7 @@ async function exportExcel() {
             <USelect v-if="companyItems.length > 1" v-model="company" :items="companyItems" class="w-64" aria-label="Terminal" />
             <UInput v-model="from" type="date" aria-label="From" title="From" />
             <UInput v-model="to" type="date" aria-label="To" title="To" />
-            <UButton label="Save as Excel" icon="i-bx-download" color="neutral" variant="outline" :loading="exporting" @click="exportExcel" />
+            <UButton label="Save as Excel" icon="i-bx-arrow-in-down-square-half" color="neutral" variant="outline" :loading="exporting" @click="exportExcel" />
         </template>
         <template #table>
             <div v-if="chosenCompany" class="px-5 py-3 text-sm text-muted">

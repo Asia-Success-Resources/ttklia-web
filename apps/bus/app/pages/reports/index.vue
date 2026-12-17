@@ -13,13 +13,13 @@ const reports = computed(() => [
     },
     {
         to: '/reports/bus-entry',
-        icon: 'i-bx-log-in-circle',
+        icon: 'i-bx-arrow-in-right-square-half',
         name: 'Bus Entry Report',
         desc: 'Bus entry logs of a period, per operator, status or day, with a count per status (v2 Bus Entry Report)',
     },
     {
         to: '/reports/apad',
-        icon: 'i-bx-shield-x',
+        icon: 'i-bx-alert-shield',
         name: 'APAD Report',
         desc: 'Check-ins (ticket collections) on trips APAD has not approved: at Lalaport, every trip not through Singapore',
     },

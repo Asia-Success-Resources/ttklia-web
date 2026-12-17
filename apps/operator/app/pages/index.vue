@@ -73,7 +73,7 @@ const logColumns: TableColumn<Log>[] = [
             v-if="data?.pending_count"
             color="warning"
             variant="soft"
-            icon="i-bx-time"
+            icon="i-bx-clock"
             class="mt-4"
             :title="`${data.pending_count} top-up request${data.pending_count === 1 ? '' : 's'} waiting for approval`"
             :actions="[{ label: 'View', to: '/credit', color: 'warning', variant: 'outline' }]"

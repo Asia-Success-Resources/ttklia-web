@@ -43,7 +43,7 @@ const toast = useToast()
 const trip = ref<Trip | null>(null)
 const error = ref<string | null>(null)
 const tab = ref('details')
-const tabs = [{ label: 'Details', value: 'details', icon: 'i-bx-info-circle' }, { label: 'Seat Map', value: 'seats', icon: 'i-bx-grid-alt' }]
+const tabs = [{ label: 'Details', value: 'details', icon: 'i-bx-info-circle' }, { label: 'Seat Map', value: 'seats', icon: 'i-bx-grid' }]
 const status = computed(() => trip.value?.display_status ?? trip.value?.status ?? '')
 const time = (iso: string | null) =>
     iso ? new Date(iso).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kuala_Lumpur' }) : null

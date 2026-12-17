@@ -122,7 +122,7 @@ const seatInput = (name: string) => [
             <!-- Summary -->
             <div :class="card">
                 <h3 class="mb-4 flex items-center gap-2 text-sm font-semibold text-gray-900 dark:text-white">
-                    <UIcon name="i-bx-bar-chart-alt-2" class="text-emerald-500" /> Summary
+                    <UIcon name="i-bx-bar-chart" class="text-emerald-500" /> Summary
                 </h3>
                 <div class="space-y-3">
                     <div class="flex items-center justify-between rounded-lg bg-gray-50 px-4 py-3 dark:bg-gray-800">
@@ -154,7 +154,7 @@ const seatInput = (name: string) => [
             <div class="rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
                 <div class="flex items-center justify-between border-b border-gray-200 px-5 py-4 dark:border-gray-800">
                     <div class="flex items-center gap-2">
-                        <UIcon :name="deck === 'lower' ? 'i-bx-chair' : 'i-bx-up-arrow-alt'" class="text-lg" :class="deck === 'lower' ? 'text-purple-500' : 'text-amber-500'" />
+                        <UIcon :name="deck === 'lower' ? 'i-bx-chair' : 'i-bx-arrow-up'" class="text-lg" :class="deck === 'lower' ? 'text-purple-500' : 'text-amber-500'" />
                         <h3 class="text-sm font-semibold text-gray-900 dark:text-white">{{ deck === 'lower' ? 'Lower' : 'Upper' }} Deck Layout</h3>
                         <span
                             class="rounded-full px-2 py-0.5 text-xs font-medium"

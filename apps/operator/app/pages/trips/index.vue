@@ -171,7 +171,7 @@ async function runExport() {
         @page="opened = new Set(); list.load($event)"
     >
         <template #actions>
-            <UButton label="Export Excel" icon="i-bx-download" color="neutral" variant="outline" @click="exportForm.open = true; exportForm.error = ''" />
+            <UButton label="Export Excel" icon="i-bx-arrow-in-down-square-half" color="neutral" variant="outline" @click="exportForm.open = true; exportForm.error = ''" />
         </template>
         <template #table>
             <UTable :data="tableRows" :columns="columns" :loading="list.pending.value" empty="There are no trips found.">

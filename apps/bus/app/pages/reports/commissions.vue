@@ -66,7 +66,7 @@ const groups = computed<{ label: string; cards: Card[] }[]>(() => {
         { label: 'Overview', cards: [
             { label: 'Total Sales', value: `RM ${rm(x.sales_sen)}`, icon: 'i-bx-dollar-circle' },
             { label: 'Total Bookings', value: `${n(x.bookings)} (Pax: ${n(x.bookings_pax)})`, icon: 'i-bx-book' },
-            { label: 'Number of Collections (incl OTA)', value: `${n(x.collections)} (Pax: ${n(x.collections_pax)})`, icon: 'i-bx-collection' },
+            { label: 'Number of Collections (incl OTA)', value: `${n(x.collections)} (Pax: ${n(x.collections_pax)})`, icon: 'i-bx-tickets' },
             { label: 'Terminal Fees', value: `RM ${rm(x.terminal_fee_sen)}`, icon: 'i-bx-chip' },
             { label: 'QR Fees', value: `RM ${rm(x.qr_fee_sen)}`, icon: 'i-bx-qr' },
             { label: 'Cancelled', value: `${n(x.cancelled)} bookings`, icon: 'i-bx-x-circle', tone: x.cancelled ? 'error' : undefined },
@@ -74,7 +74,7 @@ const groups = computed<{ label: string; cards: Card[] }[]>(() => {
         { label: 'Passengers', cards: [
             { label: 'Total Passengers', value: n(p.total), icon: 'i-bx-group' },
             { label: 'Purchase Pax', value: n(p.purchase), icon: 'i-bx-cart' },
-            { label: 'Collection Pax', value: n(p.collection), icon: 'i-bx-collection' },
+            { label: 'Collection Pax', value: n(p.collection), icon: 'i-bx-tickets' },
             ...(['adult', 'child', 'senior', 'oku'] as const).filter((k) => p.by_type.purchase[k] + p.by_type.collection[k] > 0 || k === 'adult')
                 .map((k) => ({ label: `${TYPE_LABEL[k]} (Purchase ${n(p.by_type.purchase[k])} · Collection ${n(p.by_type.collection[k])})`, value: n(p.by_type.purchase[k] + p.by_type.collection[k]), icon: 'i-bx-user' })),
             ...(['counter', 'kiosk', 'online', 'ota'] as const).filter((k) => p.by_channel.purchase[k] + p.by_channel.collection[k] > 0)
@@ -83,17 +83,17 @@ const groups = computed<{ label: string; cards: Card[] }[]>(() => {
         { label: 'Commission & Payout', cards: [
             { label: 'Commission', value: `RM ${rm(x.commission_sen)}`, icon: 'i-bx-receipt' },
             ...(cc.value ? [{ label: `Commercial Charge (Tickets: ${n(x.checkin_pax)})`, value: `RM ${rm(x.commercial_charge_sen)}`, icon: 'i-bx-briefcase' }] : []),
-            { label: 'Payout', value: `RM ${rm(x.payout_sen)}`, icon: 'i-bx-transfer', tone: 'success' as const },
-            { label: 'Debt by BO', value: `RM ${rm(x.debt_sen)}`, icon: 'i-bx-error-circle', tone: x.debt_sen ? 'error' as const : undefined },
+            { label: 'Payout', value: `RM ${rm(x.payout_sen)}`, icon: 'i-bx-arrow-left-right', tone: 'success' as const },
+            { label: 'Debt by BO', value: `RM ${rm(x.debt_sen)}`, icon: 'i-bx-alert-circle', tone: x.debt_sen ? 'error' as const : undefined },
         ] },
         { label: 'Payment Breakdown', cards: [
-            { label: 'Cash', value: `RM ${rm(x.cash_sen)}`, icon: 'i-bx-money' },
+            { label: 'Cash', value: `RM ${rm(x.cash_sen)}`, icon: 'i-bx-dollar-circle' },
             { label: 'Card', value: `RM ${rm(x.card_sen)}`, icon: 'i-bx-credit-card' },
             { label: 'e-Wallet (TNG / QR)', value: `RM ${rm(x.ewallet_sen)}`, icon: 'i-bx-qr-scan' },
             ...(x.wallet_sen ? [{ label: 'TTKLIA Wallet', value: `RM ${rm(x.wallet_sen)}`, icon: 'i-bx-wallet' }] : []),
             { label: 'Online', value: `RM ${rm(x.online_payment_sen)}`, icon: 'i-bx-globe' },
             { label: 'Other', value: `RM ${rm(x.other_payment_sen)}`, icon: 'i-bx-dots-horizontal-rounded' },
-            { label: 'Pending Payment', value: `RM ${rm(x.pending_sen)}`, icon: 'i-bx-time' },
+            { label: 'Pending Payment', value: `RM ${rm(x.pending_sen)}`, icon: 'i-bx-clock' },
         ] },
         { label: 'Collections Revenue', cards: [
             { label: 'Total Collections Rev', value: `RM ${rm(x.counter_collection_sen + x.kiosk_collection_sen + x.online_collection_sen + x.ota_collection_sen)}`, icon: 'i-bx-receipt' },
@@ -106,10 +106,10 @@ const groups = computed<{ label: string; cards: Card[] }[]>(() => {
             { label: 'Total Trips', value: `${n(x.trips)} trips`, icon: 'i-bx-bus', onClick: () => { tripsOpen.value = true } },
             { label: 'Platform Charges', value: `RM ${rm(x.platform_charge_sen)}`, icon: 'i-bx-server' },
             { label: 'Platform Charges (Paid via Credit)', value: `RM ${rm(x.platform_charge_paid_sen)}`, icon: 'i-bx-check-circle' },
-            { label: 'Platform Charges (Unpaid)', value: `RM ${rm(x.platform_charge_unpaid_sen)}`, icon: 'i-bx-error-circle', tone: x.platform_charge_unpaid_sen ? 'error' as const : undefined },
+            { label: 'Platform Charges (Unpaid)', value: `RM ${rm(x.platform_charge_unpaid_sen)}`, icon: 'i-bx-alert-circle', tone: x.platform_charge_unpaid_sen ? 'error' as const : undefined },
         ] },
         { label: 'Platform Fees (Bus Entries)', cards: [
-            { label: `Total (Entries: ${n(x.entry_deduction_count + x.entry_terminal_count)})`, value: `RM ${rm(x.entry_fee_sen)}`, icon: 'i-bx-log-in-circle' },
+            { label: `Total (Entries: ${n(x.entry_deduction_count + x.entry_terminal_count)})`, value: `RM ${rm(x.entry_fee_sen)}`, icon: 'i-bx-arrow-in-right-square-half' },
             { label: `Credit Deduction (Entries: ${n(x.entry_deduction_count)})`, value: `RM ${rm(x.entry_deduction_sen)}`, icon: 'i-bx-wallet' },
             { label: `Terminal Payment (Entries: ${n(x.entry_terminal_count)})`, value: `RM ${rm(x.entry_terminal_sen)}`, icon: 'i-bx-credit-card' },
         ] },
