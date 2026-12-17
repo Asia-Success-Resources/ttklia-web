@@ -2,7 +2,7 @@
 import type { CommissionCells, CommissionReport } from '~/types/reports'
 import { commissionSheets, commissionTitle } from '~/utils/commissionWorkbook'
 
-// Commission Report (user, 14 Dec 2026): ttklia-v2's "Commissions Report" and "Commission Report (With Commercial
+// Full Complete Report (renamed from Commission Report, user 17 Dec 2026; user, 14 Dec 2026): ttklia-v2's "Commissions Report" and "Commission Report (With Commercial
 // Charge)" merged into one, with a switch to take the commercial charge in or leave it out. Overview cards and the
 // Per Operator table come from the old report; the Sales Report, the BO Payout Report and the PnL from the new one.
 // GET /bus/reports/commissions?from&to&commercial_charge=0|1. Permission: bus.reports.read.

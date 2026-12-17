@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Reports (ttklia-v2 admin/bus/reports index: a card per report). Permission: bus.reports.read (doc 27).
-// TODO(api): v2's other bus reports (sales, QR, system provider, bus entry…) come one by one.
+// TODO(api): v2's other bus reports (sales, QR, system provider…) come one by one.
 useHead({ title: 'Reports' })
 
 const { slug } = useWorkspace()
@@ -8,8 +8,26 @@ const reports = computed(() => [
     {
         to: '/reports/commissions',
         icon: 'i-bx-receipt',
-        name: 'Commission Report',
-        desc: 'Sales per route, operator payout with or without the commercial charge, per-operator figures and the PnL',
+        name: 'Full Complete Report',
+        desc: 'Everything in one: sales per route, operator payout with or without the commercial charge, per-operator figures and the PnL',
+    },
+    {
+        to: '/reports/bus-entry',
+        icon: 'i-bx-log-in-circle',
+        name: 'Bus Entry Report',
+        desc: 'Bus entry logs of a period, per operator, status or day, with a count per status (v2 Bus Entry Report)',
+    },
+    {
+        to: '/reports/apad',
+        icon: 'i-bx-shield-x',
+        name: 'APAD Report',
+        desc: 'Check-ins (ticket collections) on trips APAD has not approved: at Lalaport, every trip not through Singapore',
+    },
+    {
+        to: '/reports/ticket-overrides',
+        icon: 'i-bx-edit',
+        name: 'Ticket Override Issuance',
+        desc: 'Collections issued by override: operator, reference keyed in, trip no, who keyed it in and when the trip departed',
     },
     {
         to: '/reports/entry-ranking',

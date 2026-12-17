@@ -102,7 +102,7 @@ async function saveCommercial() {
         const res = await api.patch<{ data: Charges }>(`/ops/w/${slug.value}/settings/commercial-charge`,
             { commercial_charge_rm: commercial.rate, commercial_charge_mode: commercial.mode })
         showCharges(res.data)
-        toast.add({ title: 'Commercial charge saved', description: 'The Commission Report uses it from now.', color: 'success' })
+        toast.add({ title: 'Commercial charge saved', description: 'The Full Complete Report uses it from now.', color: 'success' })
     } catch (e) {
         const p = toProblem(e)
         commercialError.value = p?.errors ? Object.values(p.errors)[0]?.[0] ?? null : null
@@ -320,7 +320,7 @@ async function saveDisplay() {
         <h3 class="mb-1 text-lg font-semibold text-gray-800 dark:text-white">Commercial charge</h3>
         <p class="mb-4 text-sm text-gray-500">
             What the bus operator pays the terminal for every check-in pax (a ticket bought elsewhere and collected here).
-            The Commission Report takes it off the operator's payout when it is run with the commercial charge.
+            The Full Complete Report takes it off the operator's payout when it is run with the commercial charge.
         </p>
         <UFormField label="Rate (RM, per check-in pax)" name="commercial_charge_rm" required help="0.00 for no charge. In tiered mode this rate still applies to bookings made before the tier start date.">
             <UInput v-model="commercial.rate" type="number" min="0" step="0.01" :disabled="!canWrite || !charges" class="w-48" />

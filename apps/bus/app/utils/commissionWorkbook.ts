@@ -11,7 +11,8 @@ const I = (n: number, total = false): XlsxCell => ({ v: n, s: total ? 'totalInt'
 const T = (v: string): XlsxCell => ({ v, s: 'total' })
 const dmy = (ymd: string) => ymd.split('-').reverse().join('/')
 
-export const commissionTitle = (withCommercial: boolean) => withCommercial ? 'Commission Report (With Commercial Charge)' : 'Commission Report'
+// Renamed Full Complete Report (user, 17 Dec 2026: "Rename the Commission Report to Full Complete Report due to it has complete report of all").
+export const commissionTitle = (withCommercial: boolean) => withCommercial ? 'Full Complete Report (With Commercial Charge)' : 'Full Complete Report'
 
 export function commissionSheets(d: CommissionReport): XlsxSheet[] {
     const cc = d.commercial_charge
