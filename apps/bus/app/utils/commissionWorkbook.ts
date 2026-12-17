@@ -2,12 +2,14 @@
 // sheet "Summary" (overview figures), "Sales Report" (per route), "BO Payout" (per operator, the management format),
 // "Per Operator" (every figure per operator), "PnL", "Trips" and, when some check-ins had no fare, "Unpriced Check-ins".
 // Without the commercial charge its column and PnL line are left out.
-import type { CommissionReport } from '../types/reports'
+import type { CommissionMoneySplit, CommissionReport } from '../types/reports'
 import type { XlsxCell, XlsxRow, XlsxSheet } from '../../../../layers/bus-common/app/utils/xlsx'
 
 const H = (v: string): XlsxCell => ({ v, s: 'header' })
 const M = (sen: number, total = false): XlsxCell => ({ v: sen / 100, s: total ? 'totalMoney' : 'money' })
 const I = (n: number, total = false): XlsxCell => ({ v: n, s: total ? 'totalInt' : 'int' })
+const TYPE = { adult: 'Adult', child: 'Child', senior: 'Senior', oku: 'OKU' } as const
+const CHAN = { counter: 'Counter', kiosk: 'Kiosk', online: 'Online', ota: 'QR - OTA' } as const
 const T = (v: string): XlsxCell => ({ v, s: 'total' })
 const dmy = (ymd: string) => ymd.split('-').reverse().join('/')
 
@@ -28,7 +30,7 @@ export function commissionSheets(d: CommissionReport): XlsxSheet[] {
         ['Commission (RM)', M(t.commission_sen)],
         ...(cc ? [['Commercial Charge (RM)', M(t.commercial_charge_sen)]] : []),
         ['Payout (RM)', M(t.payout_sen)], ['Debt by BO (RM)', M(t.debt_sen)],
-        ['Cash (RM)', M(t.cash_sen)], ['Card (RM)', M(t.card_sen)], ['e-Wallet (RM)', M(t.wallet_sen)],
+        ['Cash (RM)', M(t.cash_sen)], ['Card (RM)', M(t.card_sen)], ['e-Wallet (RM)', M(t.ewallet_sen)], ['TTKLIA Wallet (RM)', M(t.wallet_sen)],
         ['Online (RM)', M(t.online_payment_sen)], ['Other (RM)', M(t.other_payment_sen)], ['Pending Payment (RM)', M(t.pending_sen)],
         ['Collections Rev (Counter) (RM)', M(t.counter_collection_sen)], ['Collections Rev (Kiosk) (RM)', M(t.kiosk_collection_sen)],
         ['Collections Rev (Online) (RM)', M(t.online_collection_sen)], ['Collections Rev (QR - OTA) (RM)', M(t.ota_collection_sen)],
@@ -37,7 +39,26 @@ export function commissionSheets(d: CommissionReport): XlsxSheet[] {
         ['Entry Platform Fees (RM)', M(t.entry_fee_sen)],
         ['Entry Platform Fees - Credit Deduction (RM)', M(t.entry_deduction_sen)], ['Entries paid by credit', I(t.entry_deduction_count)],
         ['Entry Platform Fees - Terminal Payment (RM)', M(t.entry_terminal_sen)], ['Entries paid at terminal', I(t.entry_terminal_count)],
+        [], [H('Passengers'), H('Count')],
+        ['Total passengers', I(d.passengers.total)], ['Purchase pax', I(d.passengers.purchase)], ['Collection pax', I(d.passengers.collection)],
+        ...(['adult', 'child', 'senior', 'oku'] as const).map((k) => [`${TYPE[k]} pax (purchase / collection)`, I(d.passengers.by_type.purchase[k] + d.passengers.by_type.collection[k]),
+            `${d.passengers.by_type.purchase[k]} / ${d.passengers.by_type.collection[k]}`]),
+        ...(['counter', 'kiosk', 'online', 'ota'] as const).map((k) => [`${CHAN[k]} pax (purchase / collection)`, I(d.passengers.by_channel.purchase[k] + d.passengers.by_channel.collection[k]),
+            `${d.passengers.by_channel.purchase[k]} / ${d.passengers.by_channel.collection[k]}`]),
     ] as XlsxRow[]
+
+    const moneyHead = [H('Cash'), H('Card'), H('e-Wallet'), H('TTKLIA Wallet'), H('Online'), H('Other')]
+    const moneyCells = (r: CommissionMoneySplit, tot = false) => [M(r.cash_sen, tot), M(r.card_sen, tot), M(r.ewallet_sen, tot), M(r.wallet_sen, tot), M(r.online_sen, tot), M(r.other_sen, tot)]
+    const sum = <T extends object>(rows: T[], k: keyof T) => rows.reduce((a, r) => a + Number(r[k] ?? 0), 0)
+    const moneyTotal = <T extends CommissionMoneySplit>(rows: T[]): CommissionMoneySplit => ({ cash_sen: sum(rows, 'cash_sen'), card_sen: sum(rows, 'card_sen'),
+        ewallet_sen: sum(rows, 'ewallet_sen'), wallet_sen: sum(rows, 'wallet_sen'), online_sen: sum(rows, 'online_sen'), other_sen: sum(rows, 'other_sen') })
+    const channels: XlsxRow[] = [title, [], [H('Channel'), H('Type'), H('Orders'), H('Pax'), H('Amount (RM)'), ...moneyHead],
+        ...d.channels.map((c) => [CHAN[c.channel], c.kind === 'purchase' ? 'Purchase' : 'Collection', I(c.orders), I(c.pax), M(c.amount_sen), ...moneyCells(c)] as XlsxRow),
+        [T('Total'), T(''), I(sum(d.channels, 'orders'), true), I(sum(d.channels, 'pax'), true), M(sum(d.channels, 'amount_sen'), true), ...moneyCells(moneyTotal(d.channels), true)]]
+    const daily: XlsxRow[] = [title, [], [H('Date'), H('Purchase Orders'), H('Purchase Pax'), H('Purchase (RM)'), H('Collection Orders'), H('Collection Pax'), H('Collection (RM)'), H('Total (RM)'), ...moneyHead],
+        ...d.daily.map((x) => [dmy(x.date), I(x.purchase_orders), I(x.purchase_pax), M(x.purchase_sen), I(x.collection_orders), I(x.collection_pax), M(x.collection_sen), M(x.total_sen), ...moneyCells(x)] as XlsxRow),
+        [T('Total'), I(sum(d.daily, 'purchase_orders'), true), I(sum(d.daily, 'purchase_pax'), true), M(sum(d.daily, 'purchase_sen'), true), I(sum(d.daily, 'collection_orders'), true),
+            I(sum(d.daily, 'collection_pax'), true), M(sum(d.daily, 'collection_sen'), true), M(sum(d.daily, 'total_sen'), true), ...moneyCells(moneyTotal(d.daily), true)]]
     if (cc) summary.push([], ['Commercial charge rate', d.commercial.rate_text])
 
     const rt = d.route_totals
@@ -62,7 +83,7 @@ export function commissionSheets(d: CommissionReport): XlsxSheet[] {
     const opCols: [string, (o: CommissionReport['totals']) => XlsxCell][] = [
         ['Bookings', (o) => I(o.bookings)], ['Bookings Pax', (o) => I(o.bookings_pax)],
         ['Collections', (o) => I(o.collections)], ['Collections Pax', (o) => I(o.collections_pax)], ['Cancelled', (o) => I(o.cancelled)],
-        ['Sales', (o) => M(o.sales_sen)], ['Cash', (o) => M(o.cash_sen)], ['Card', (o) => M(o.card_sen)], ['e-Wallet', (o) => M(o.wallet_sen)],
+        ['Sales', (o) => M(o.sales_sen)], ['Cash', (o) => M(o.cash_sen)], ['Card', (o) => M(o.card_sen)], ['e-Wallet', (o) => M(o.ewallet_sen)], ['TTKLIA Wallet', (o) => M(o.wallet_sen)],
         ['Online', (o) => M(o.online_payment_sen)], ['Other', (o) => M(o.other_payment_sen)], ['Pending Revenue', (o) => M(o.pending_sen)],
         ['Commission', (o) => M(o.commission_sen)], ...(cc ? [['Commercial Charge', (o: CommissionReport['totals']) => M(o.commercial_charge_sen)] as [string, (o: CommissionReport['totals']) => XlsxCell]] : []),
         ['Collections Rev (Counter)', (o) => M(o.counter_collection_sen)], ['Counter Pax', (o) => I(o.counter_collection_pax)],
@@ -91,6 +112,8 @@ export function commissionSheets(d: CommissionReport): XlsxSheet[] {
 
     const sheets: XlsxSheet[] = [
         { name: 'Summary', rows: summary, widths: [36, 40] },
+        { name: 'By Channel', rows: channels, widths: [16, 12, 10, 10, 14, 12, 12, 12, 14, 12, 12] },
+        { name: 'By Day', rows: daily, widths: [12, 10, 10, 14, 10, 10, 14, 14, 12, 12, 12, 14, 12, 12] },
         { name: 'Sales Report', rows: sales, widths: [48, ...Array(11).fill(16)] },
         { name: 'BO Payout', rows: payout, widths: [32, ...Array(11).fill(16)] },
         { name: 'Per Operator', rows: perOperator, widths: [32, ...Array(opCols.length).fill(15)] },

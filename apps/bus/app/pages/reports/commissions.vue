@@ -56,8 +56,12 @@ const checkinRoutes = computed(() => data.value?.routes.filter((r) => r.display_
 const sumCheckins = (k: 'tickets' | 'checkin_pax' | 'checkin_sen' | 'revenue_sen') => checkinRoutes.value.reduce((s, r) => s + r[k], 0)
 
 interface Card { label: string; value: string; icon: string; tone?: 'error' | 'success'; onClick?: () => void }
+const TYPE_LABEL = { adult: 'Adult', child: 'Child', senior: 'Senior', oku: 'OKU' } as const
+const CHANNEL_LABEL = { counter: 'Counter', kiosk: 'Kiosk', online: 'Online', ota: 'QR - OTA' } as const
+const CHANNEL_ICON = { counter: 'i-bx-store', kiosk: 'i-bx-desktop', online: 'i-bx-globe', ota: 'i-bx-qr' } as const
 const groups = computed<{ label: string; cards: Card[] }[]>(() => {
     const x = t.value
+    const p = data.value!.passengers
     return [
         { label: 'Overview', cards: [
             { label: 'Total Sales', value: `RM ${rm(x.sales_sen)}`, icon: 'i-bx-dollar-circle' },
@@ -66,6 +70,15 @@ const groups = computed<{ label: string; cards: Card[] }[]>(() => {
             { label: 'Terminal Fees', value: `RM ${rm(x.terminal_fee_sen)}`, icon: 'i-bx-chip' },
             { label: 'QR Fees', value: `RM ${rm(x.qr_fee_sen)}`, icon: 'i-bx-qr' },
             { label: 'Cancelled', value: `${n(x.cancelled)} bookings`, icon: 'i-bx-x-circle', tone: x.cancelled ? 'error' : undefined },
+        ] },
+        { label: 'Passengers', cards: [
+            { label: 'Total Passengers', value: n(p.total), icon: 'i-bx-group' },
+            { label: 'Purchase Pax', value: n(p.purchase), icon: 'i-bx-cart' },
+            { label: 'Collection Pax', value: n(p.collection), icon: 'i-bx-collection' },
+            ...(['adult', 'child', 'senior', 'oku'] as const).filter((k) => p.by_type.purchase[k] + p.by_type.collection[k] > 0 || k === 'adult')
+                .map((k) => ({ label: `${TYPE_LABEL[k]} (Purchase ${n(p.by_type.purchase[k])} · Collection ${n(p.by_type.collection[k])})`, value: n(p.by_type.purchase[k] + p.by_type.collection[k]), icon: 'i-bx-user' })),
+            ...(['counter', 'kiosk', 'online', 'ota'] as const).filter((k) => p.by_channel.purchase[k] + p.by_channel.collection[k] > 0)
+                .map((k) => ({ label: `${CHANNEL_LABEL[k]} Pax (Purchase ${n(p.by_channel.purchase[k])} · Collection ${n(p.by_channel.collection[k])})`, value: n(p.by_channel.purchase[k] + p.by_channel.collection[k]), icon: CHANNEL_ICON[k] })),
         ] },
         { label: 'Commission & Payout', cards: [
             { label: 'Commission', value: `RM ${rm(x.commission_sen)}`, icon: 'i-bx-receipt' },
@@ -76,7 +89,8 @@ const groups = computed<{ label: string; cards: Card[] }[]>(() => {
         { label: 'Payment Breakdown', cards: [
             { label: 'Cash', value: `RM ${rm(x.cash_sen)}`, icon: 'i-bx-money' },
             { label: 'Card', value: `RM ${rm(x.card_sen)}`, icon: 'i-bx-credit-card' },
-            { label: 'e-Wallet', value: `RM ${rm(x.wallet_sen)}`, icon: 'i-bx-wallet' },
+            { label: 'e-Wallet (TNG / QR)', value: `RM ${rm(x.ewallet_sen)}`, icon: 'i-bx-qr-scan' },
+            ...(x.wallet_sen ? [{ label: 'TTKLIA Wallet', value: `RM ${rm(x.wallet_sen)}`, icon: 'i-bx-wallet' }] : []),
             { label: 'Online', value: `RM ${rm(x.online_payment_sen)}`, icon: 'i-bx-globe' },
             { label: 'Other', value: `RM ${rm(x.other_payment_sen)}`, icon: 'i-bx-dots-horizontal-rounded' },
             { label: 'Pending Payment', value: `RM ${rm(x.pending_sen)}`, icon: 'i-bx-time' },
@@ -111,7 +125,8 @@ const opCols = computed<Col[]>(() => {
         { label: 'Sales', get: (o) => rm(o.sales_sen), always: true },
         { label: 'Cash', get: (o) => rm(o.cash_sen), key: 'cash_sen' },
         { label: 'Card', get: (o) => rm(o.card_sen), key: 'card_sen' },
-        { label: 'e-Wallet', get: (o) => rm(o.wallet_sen), key: 'wallet_sen' },
+        { label: 'e-Wallet', get: (o) => rm(o.ewallet_sen), key: 'ewallet_sen' },
+        { label: 'TTKLIA Wallet', get: (o) => rm(o.wallet_sen), key: 'wallet_sen' },
         { label: 'Online', get: (o) => rm(o.online_payment_sen), key: 'online_payment_sen' },
         { label: 'Other', get: (o) => rm(o.other_payment_sen), key: 'other_payment_sen' },
         { label: 'Pending Revenue', get: (o) => rm(o.pending_sen), key: 'pending_sen' },
@@ -134,6 +149,10 @@ const opCols = computed<Col[]>(() => {
     ]
     return all.filter((c) => c.always || (c.key && t.value[c.key] !== 0))
 })
+
+const MONEY_KEYS = ['cash_sen', 'card_sen', 'ewallet_sen', 'wallet_sen', 'online_sen', 'other_sen'] as const
+const DAY_KEYS = ['purchase_orders', 'purchase_pax', 'purchase_sen', 'collection_orders', 'collection_pax', 'collection_sen', 'total_sen'] as const
+const sumOf = <T extends object>(rows: T[], k: keyof T) => rows.reduce((s, r) => s + Number(r[k] ?? 0), 0)
 
 const statusLabel = (s: string) => ({ paid: 'Paid', unpaid: 'Unpaid', pay_at_terminal: 'Pay at terminal', season_pass: 'Season pass', skip_charge: 'Skipped', not_due: 'Not due' } as Record<string, string>)[s] ?? s
 
@@ -166,7 +185,8 @@ const tdTotal = 'border border-default px-3 py-2 text-right tabular-nums font-se
                 <UButton label="Print" icon="i-bx-printer" color="neutral" variant="outline" :disabled="!data" @click="printReport" />
             </div>
             <p class="px-4 pb-4 text-xs text-muted">
-                Paid tickets of bookings made in the period (by booking date); trips by departure date, not cancelled or disabled.
+                Every figure is by the time the transaction was logged, not the departure: tickets by when they were sold or collected,
+                bus entry fees by entry time, trip platform charges by the gate entry that charged them (v2 trips by departure, the only time they have).
                 With the commercial charge on, the operator pays RM1 on every collection ticket and it comes off the payout; off, it is left out of the payout and the PnL.
                 Platform fees in the PnL are what bus entries paid in the period (by entry time): taken from credit, or paid at the terminal.
             </p>
@@ -198,6 +218,69 @@ const tdTotal = 'border border-default px-3 py-2 text-right tabular-nums font-se
                         </div>
                         <p class="mt-2 text-lg font-semibold tabular-nums" :class="c.tone === 'error' ? 'text-error' : c.tone === 'success' ? 'text-success' : 'text-highlighted'">{{ c.value }}</p>
                     </component>
+                </div>
+            </div>
+
+            <!-- Breakdown by channel (Full Complete Report, 17/12/2026) -->
+            <div :class="card" class="p-4">
+                <h3 :class="h3">Breakdown by Channel</h3>
+                <div class="overflow-x-auto">
+                    <table class="min-w-full text-sm">
+                        <thead>
+                            <tr>
+                                <th v-for="h in ['Channel', 'Type', 'Orders', 'Pax', 'Amount (RM)', 'Cash', 'Card', 'e-Wallet', 'TTKLIA Wallet', 'Online', 'Other']" :key="h" :class="th">{{ h }}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="c in data.channels" :key="c.channel + c.kind">
+                                <td :class="tdL">{{ CHANNEL_LABEL[c.channel] }}</td>
+                                <td :class="tdL">{{ c.kind === 'purchase' ? 'Purchase' : 'Collection' }}</td>
+                                <td :class="td">{{ n(c.orders) }}</td>
+                                <td :class="td">{{ n(c.pax) }}</td>
+                                <td :class="td">{{ rm(c.amount_sen) }}</td>
+                                <td v-for="k in MONEY_KEYS" :key="k" :class="td">{{ rm(c[k]) }}</td>
+                            </tr>
+                            <tr v-if="data.channels.length">
+                                <td :class="tdTotal" class="text-left" colspan="2">Total</td>
+                                <td :class="tdTotal">{{ n(sumOf(data.channels, 'orders')) }}</td>
+                                <td :class="tdTotal">{{ n(sumOf(data.channels, 'pax')) }}</td>
+                                <td :class="tdTotal">{{ rm(sumOf(data.channels, 'amount_sen')) }}</td>
+                                <td v-for="k in MONEY_KEYS" :key="k" :class="tdTotal">{{ rm(sumOf(data.channels, k)) }}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Breakdown by day (transaction day) -->
+            <div :class="card" class="p-4">
+                <h3 :class="h3">Breakdown by Day</h3>
+                <div class="overflow-x-auto">
+                    <table class="min-w-full text-sm">
+                        <thead>
+                            <tr>
+                                <th v-for="h in ['Date', 'Purchase Orders', 'Purchase Pax', 'Purchase (RM)', 'Collection Orders', 'Collection Pax', 'Collection (RM)', 'Total (RM)', 'Cash', 'Card', 'e-Wallet', 'TTKLIA Wallet', 'Online', 'Other']" :key="h" :class="th">{{ h }}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="d in data.daily" :key="d.date">
+                                <td :class="tdL" class="whitespace-nowrap">{{ dmy(d.date) }}</td>
+                                <td :class="td">{{ n(d.purchase_orders) }}</td>
+                                <td :class="td">{{ n(d.purchase_pax) }}</td>
+                                <td :class="td">{{ rm(d.purchase_sen) }}</td>
+                                <td :class="td">{{ n(d.collection_orders) }}</td>
+                                <td :class="td">{{ n(d.collection_pax) }}</td>
+                                <td :class="td">{{ rm(d.collection_sen) }}</td>
+                                <td :class="td" class="font-medium text-highlighted">{{ rm(d.total_sen) }}</td>
+                                <td v-for="k in MONEY_KEYS" :key="k" :class="td">{{ rm(d[k]) }}</td>
+                            </tr>
+                            <tr v-if="data.daily.length">
+                                <td :class="tdTotal" class="text-left">Total</td>
+                                <td v-for="k in DAY_KEYS" :key="k" :class="tdTotal">{{ k.endsWith('_sen') ? rm(sumOf(data.daily, k)) : n(sumOf(data.daily, k)) }}</td>
+                                <td v-for="k in MONEY_KEYS" :key="k" :class="tdTotal">{{ rm(sumOf(data.daily, k)) }}</td>
+                            </tr>
+                        </tbody>
+                    </table>
                 </div>
             </div>
 

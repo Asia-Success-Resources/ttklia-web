@@ -101,6 +101,9 @@ export interface CommissionCells {
     sales_sen: number
     cash_sen: number
     card_sen: number
+    /** TNG / DuitNow QR and other e-wallets (on the terminal or online) */
+    ewallet_sen: number
+    /** TTKLIA wallet */
     wallet_sen: number
     online_payment_sen: number
     other_payment_sen: number
@@ -205,7 +208,38 @@ export interface CommissionReport {
         unpriced_rows: CommissionUnpriced[]
     }
     trips: CommissionTrip[]
+    passengers: CommissionPassengers
+    channels: CommissionChannel[]
+    daily: CommissionDay[]
     entries: { deduction_count: number; deduction_sen: number; terminal_count: number; terminal_sen: number; total_sen: number }
+}
+
+export type PaxByType = { adult: number; child: number; senior: number; oku: number }
+export type PaxByChannel = { counter: number; kiosk: number; online: number; ota: number }
+export interface CommissionPassengers {
+    total: number
+    purchase: number
+    collection: number
+    by_type: { purchase: PaxByType; collection: PaxByType }
+    by_channel: { purchase: PaxByChannel; collection: PaxByChannel }
+}
+export interface CommissionMoneySplit { cash_sen: number; card_sen: number; ewallet_sen: number; wallet_sen: number; online_sen: number; other_sen: number }
+export interface CommissionChannel extends CommissionMoneySplit {
+    channel: 'counter' | 'kiosk' | 'online' | 'ota'
+    kind: 'purchase' | 'collection'
+    orders: number
+    pax: number
+    amount_sen: number
+}
+export interface CommissionDay extends CommissionMoneySplit {
+    date: string
+    purchase_orders: number
+    purchase_pax: number
+    purchase_sen: number
+    collection_orders: number
+    collection_pax: number
+    collection_sen: number
+    total_sen: number
 }
 
 /** GET /bus/reports/entry-ranking: operators ranked by how many times their buses came in at the entry gate. */
