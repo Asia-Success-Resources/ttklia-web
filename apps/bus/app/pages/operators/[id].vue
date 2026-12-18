@@ -308,10 +308,14 @@ const card = 'rounded-2xl border border-(--ops-border) bg-(--ops-card)'
         <div :class="card" class="mb-6 p-6">
             <div class="flex flex-wrap items-start justify-between gap-4">
                 <div class="flex items-center gap-4">
-                    <img v-if="company?.logo_url" :src="company.logo_url" :alt="company.name" class="size-16 rounded-xl border border-(--ops-border) object-contain">
-                    <div v-else class="flex size-16 items-center justify-center rounded-xl bg-primary/10">
-                        <UIcon name="i-bx-buildings" class="size-8 text-primary" />
-                    </div>
+                    <CompanyLogoEditor
+                        v-if="company"
+                        :logo-url="company.logo_url"
+                        :endpoint="path(`/bus/companies/${company.id}/logo`)"
+                        :name="company.name"
+                        :editable="canManage"
+                        @updated="(url) => { if (company) company.logo_url = url }"
+                    />
                     <div>
                         <h2 class="text-xl font-bold text-gray-800 dark:text-white/90">{{ company?.name ?? '…' }}</h2>
                         <p v-if="company?.operator_code" class="text-sm text-gray-500">

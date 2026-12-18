@@ -83,6 +83,22 @@ async function cancel() {
 const busSearch = ref('')
 const buses = useApiList<Bus>({ search: busSearch, path: '/operator-portal/bus-registrations/buses' })
 
+// Remove a bus (user, 18 Dec 2026: "Allow bus operator to delete buses on their end"): the bus is retired, its history
+// kept; the gate then treats the plate as not registered. DELETE /operator-portal/bus-registrations/buses/{id}.
+const removing = ref<Bus | null>(null)
+async function removeBus() {
+    const row = removing.value
+    if (!row) return
+    try {
+        await api.del(`/operator-portal/bus-registrations/buses/${row.id}`)
+        toast.add({ title: `${row.plate_no} removed`, color: 'success' })
+        removing.value = null
+        await buses.load(buses.pagination.value?.current_page ?? 1)
+    } catch (e) {
+        toast.add({ title: toProblem(e)?.detail ?? 'Unable to remove the bus.', color: 'error' })
+    }
+}
+
 onMounted(async () => {
     requests.load()
     buses.load()
@@ -126,11 +142,17 @@ const requestColumns = computed<TableColumn<Req>[]>(() => [
     } as TableColumn<Req>] : []),
 ])
 
-const busColumns: TableColumn<Bus>[] = [
+const busColumns = computed<TableColumn<Bus>[]>(() => [
     { accessorKey: 'plate_no', header: 'Plate Number', cell: ({ row }) => h('span', { class: 'font-semibold text-highlighted' }, row.original.plate_no) },
     { accessorKey: 'bus_service', header: 'Express Type', cell: ({ row }) => (row.original.bus_service ? (row.original.bus_service === 'express' ? 'Express' : 'Non Express') : '—') },
     { accessorKey: 'created_at', header: 'Registered', cell: ({ row }) => h('span', { class: 'text-toned' }, formatDateTime(row.original.created_at)) },
-]
+    ...(canWrite.value ? [{
+        id: 'action',
+        header: () => h('div', { class: 'text-right' }, 'Action'),
+        cell: ({ row }: { row: { original: Bus } }) => h('div', { class: 'flex justify-end' },
+            h(UButton, { icon: 'i-bx-trash', label: 'Delete', size: 'xs', color: 'error', variant: 'outline', onClick: () => { removing.value = row.original } })),
+    } as TableColumn<Bus>] : []),
+])
 </script>
 
 <template>
@@ -195,6 +217,10 @@ const busColumns: TableColumn<Bus>[] = [
             @page="buses.load"
         />
     </div>
+
+    <OpsModal :open="!!removing" title="Delete Bus" confirm-label="Delete Bus" danger @update:open="(v: boolean) => { if (!v) removing = null }" @confirm="removeBus">
+        <p v-if="removing">Delete <strong>{{ removing.plate_no }}</strong> from your buses? From then on the gate treats it as not registered: the driver pays at the terminal. You can register it again later.</p>
+    </OpsModal>
 
     <OpsModal :open="!!cancelling" title="Cancel Request" confirm-label="Cancel Request" danger @update:open="(v: boolean) => { if (!v) cancelling = null }" @confirm="cancel">
         <p v-if="cancelling">Cancel the request for <strong>{{ cancelling.plate_number }}</strong>?</p>

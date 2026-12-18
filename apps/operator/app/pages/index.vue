@@ -9,7 +9,7 @@ import type { TableColumn } from '@nuxt/ui'
 // GET /api/operator-portal/dashboard (ttklia-api). Permission: operator.dashboard.read. Times in Malaysia time.
 useHead({ title: 'Dashboard' })
 
-interface Company { bus_company: number; name: string; terminal: string | null; balance_sen: number | null; paid_this_month_sen: number; topped_up_this_month_sen: number; pending_count: number }
+interface Company { bus_company: number; name: string; terminal: string | null; logo_url: string | null; balance_sen: number | null; paid_this_month_sen: number; topped_up_this_month_sen: number; pending_count: number }
 interface TodayTrip { uuid: string; trip_no: string | null; zone: string | null; destination: string | null; departs_at: string | null; plate_no: string | null; platform: string | null; available_seats: number | null; capacity: number | null; sold_seats: number; status: string; display_status?: string; legs?: unknown[] }
 interface Log { company: string | null; entry_type: string; memo: string | null; amount_sen: number; balance_after_sen: number; posted_at: string }
 interface Dashboard {
@@ -23,6 +23,8 @@ interface Dashboard {
 }
 
 const api = useApi()
+const { can } = useMe()
+const canEditLogo = computed(() => can('operator.dashboard.write') || can('operator.users.write'))
 const data = ref<Dashboard | null>(null)
 const error = ref<string | null>(null)
 onMounted(async () => {
@@ -78,6 +80,26 @@ const logColumns: TableColumn<Log>[] = [
             :title="`${data.pending_count} top-up request${data.pending_count === 1 ? '' : 's'} waiting for approval`"
             :actions="[{ label: 'View', to: '/credit', color: 'warning', variant: 'outline' }]"
         />
+
+        <!-- Company logo (user, 18 Dec 2026: operators could not update their logo): one per terminal the operator runs from. -->
+        <div v-if="data?.companies.length" class="mt-6 rounded-2xl border border-(--ops-border) bg-(--ops-card) px-5 py-4">
+            <h3 class="mb-3 text-lg font-semibold text-gray-800 dark:text-white/90">Company logo</h3>
+            <div class="flex flex-wrap gap-6">
+                <div v-for="c in data.companies" :key="c.bus_company" class="flex items-center gap-3">
+                    <CompanyLogoEditor
+                        :logo-url="c.logo_url"
+                        :endpoint="`/operator-portal/companies/${c.bus_company}/logo`"
+                        :name="c.name"
+                        :editable="canEditLogo"
+                        @updated="(url) => { c.logo_url = url }"
+                    />
+                    <div v-if="data.companies.length > 1" class="text-sm">
+                        <p class="font-medium text-gray-800 dark:text-white/90">{{ c.name }}</p>
+                        <p class="text-gray-500">{{ c.terminal }}</p>
+                    </div>
+                </div>
+            </div>
+        </div>
 
         <OpsListCard
             v-if="(data?.companies.length ?? 0) > 1"

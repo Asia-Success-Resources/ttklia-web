@@ -68,7 +68,7 @@ const reports = computed(() => [
         color: 'violet',
         icon: 'i-bx-badge-check',
         name: 'Season Pass Tab',
-        desc: 'Season pass entries since 01/12/2026 at RM10 express / RM15 excursion each: how much each operator owes (not deducted)',
+        desc: 'Season pass entries since 01/12/2026 at RM10 each: how much each operator owes (not deducted)',
     },
     {
         to: '/logs/entry-payments',
