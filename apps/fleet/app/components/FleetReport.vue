@@ -60,7 +60,7 @@ async function exportCsv() {
                     <UButton label="Export" icon="i-bx-arrow-out-up-square-half" color="neutral" variant="outline" :disabled="!data?.rows.length" @click="exportCsv" />
                 </div>
             </div>
-            <UAlert v-if="error" class="mx-5 mb-3" color="error" variant="soft" :title="error" />
+            <UAlert v-if="error" class="mx-5 mb-3 w-auto" color="error" variant="soft" :title="error" />
             <div class="overflow-x-auto border-t border-gray-100 dark:border-gray-800">
                 <table v-if="data" class="w-full text-sm">
                     <thead class="bg-gray-50 text-left text-xs uppercase text-gray-500 dark:bg-white/[0.03]">

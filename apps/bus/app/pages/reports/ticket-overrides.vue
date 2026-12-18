@@ -98,7 +98,7 @@ const footRow = 'border-t border-default bg-elevated font-semibold'
                 <UButton label="Save as Excel" icon="i-bx-arrow-in-down-square-half" color="neutral" variant="outline" :disabled="!data" @click="saveExcel" />
             </div>
             <p class="px-4 pb-4 text-xs text-muted">Collections issued with Override at the counter (trip keyed in by staff), by the time they were issued.</p>
-            <UAlert v-if="error" class="mx-4 mb-4" color="error" variant="soft" :title="error" />
+            <UAlert v-if="error" class="mx-4 mb-4 w-auto" color="error" variant="soft" :title="error" />
         </div>
 
         <AppFetching v-if="loading && !data" />

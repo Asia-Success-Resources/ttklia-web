@@ -41,7 +41,7 @@ async function save() {
             <div class="grid grid-cols-1 gap-4 p-6 text-sm sm:grid-cols-2">
                 <FleetBookingFields :data="form.data" :field-error="fieldError" :options="options.items" hide-client />
             </div>
-            <UAlert v-if="form.error" class="mx-6 mb-4" color="error" variant="soft" :title="form.error" />
+            <UAlert v-if="form.error" class="mx-6 mb-4 w-auto" color="error" variant="soft" :title="form.error" />
             <div class="flex gap-3 border-t border-(--ops-border) px-6 py-4">
                 <UButton type="submit" label="Save booking" icon="i-bx-save" :loading="form.saving" />
                 <UButton label="Cancel" color="neutral" variant="outline" to="/limo" />

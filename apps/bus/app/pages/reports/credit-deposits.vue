@@ -108,7 +108,7 @@ const footRow = 'border-t border-default bg-elevated font-semibold'
                 Every deposit into the bus operators' credit. v2 (before import): top-up requests approved on v2 before 27/11/2026,
                 already inside the opening balance. Credit taken away and gate charges are not deposits and are not listed.
             </p>
-            <UAlert v-if="error" class="mx-4 mb-4" color="error" variant="soft" :title="error" />
+            <UAlert v-if="error" class="mx-4 mb-4 w-auto" color="error" variant="soft" :title="error" />
         </div>
 
         <AppFetching v-if="loading && !data" />

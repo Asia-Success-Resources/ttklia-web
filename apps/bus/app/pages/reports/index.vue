@@ -4,63 +4,96 @@
 useHead({ title: 'Reports' })
 
 const { slug } = useWorkspace()
+// One colour per report (user, 17/12/2026: "Make all the report icon colorful like one icon, one color"). Full class
+// names, so Tailwind keeps them.
+const tints: Record<string, string> = {
+    emerald: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400',
+    blue: 'bg-blue-50 text-blue-600 dark:bg-blue-500/10 dark:text-blue-400',
+    rose: 'bg-rose-50 text-rose-600 dark:bg-rose-500/10 dark:text-rose-400',
+    amber: 'bg-amber-50 text-amber-600 dark:bg-amber-500/10 dark:text-amber-400',
+    yellow: 'bg-yellow-50 text-yellow-600 dark:bg-yellow-500/10 dark:text-yellow-400',
+    violet: 'bg-violet-50 text-violet-600 dark:bg-violet-500/10 dark:text-violet-400',
+    cyan: 'bg-cyan-50 text-cyan-600 dark:bg-cyan-500/10 dark:text-cyan-400',
+    purple: 'bg-purple-50 text-purple-600 dark:bg-purple-500/10 dark:text-purple-400',
+    orange: 'bg-orange-50 text-orange-600 dark:bg-orange-500/10 dark:text-orange-400',
+    teal: 'bg-teal-50 text-teal-600 dark:bg-teal-500/10 dark:text-teal-400',
+    indigo: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400',
+    sky: 'bg-sky-50 text-sky-600 dark:bg-sky-500/10 dark:text-sky-400',
+}
 const reports = computed(() => [
     {
         to: '/reports/commissions',
+        color: 'emerald',
         icon: 'i-bx-receipt',
         name: 'Full Complete Report',
         desc: 'Everything in one: sales per route, operator payout with or without the commercial charge, per-operator figures and the PnL',
     },
     {
+        to: '/reports/bookings',
+        color: 'sky',
+        icon: 'i-bx-book-open',
+        name: 'Booking Report',
+        desc: 'Bookings by travel date: pax and amount per status, ticket type, amount and operator; Excel with every booking, as the Bookings Export',
+    },
+    {
         to: '/reports/bus-entry',
+        color: 'blue',
         icon: 'barrier',
         name: 'Bus Entry Report',
         desc: 'Bus entry logs of a period, per operator, status or day, with a count per status (v2 Bus Entry Report)',
     },
     {
         to: '/reports/apad',
+        color: 'rose',
         icon: 'i-bx-alert-shield',
         name: 'APAD Report',
         desc: 'Check-ins (ticket collections) on trips APAD has not approved: at Lalaport, every trip not through Singapore',
     },
     {
         to: '/reports/ticket-overrides',
+        color: 'amber',
         icon: 'i-bx-edit',
         name: 'Ticket Override Issuance',
         desc: 'Collections issued by override: operator, reference keyed in, trip no, who keyed it in and when the trip departed',
     },
     {
         to: '/reports/entry-ranking',
+        color: 'yellow',
         icon: 'i-bx-trophy',
         name: 'Bus Entry Ranking',
         desc: 'Bus operators ranked by how many times their buses came in at the entry gate',
     },
     {
         to: '/reports/season-pass-tab',
-        icon: 'i-bx-receipt',
+        color: 'violet',
+        icon: 'i-bx-badge-check',
         name: 'Season Pass Tab',
-        desc: 'Season pass entries since 01/12/2026 at RM10 each: how much each operator owes (not deducted)',
+        desc: 'Season pass entries since 01/12/2026 at RM10 express / RM15 excursion each: how much each operator owes (not deducted)',
     },
     {
         to: '/logs/entry-payments',
+        color: 'cyan',
         icon: 'i-bx-credit-card',
         name: 'Bus Entry Payments',
         desc: 'Buses refused at the entry gate that paid at the terminal: card no, transaction date, operator, plate and amount',
     },
     {
         to: '/reports/bo-payout',
+        color: 'purple',
         icon: 'i-bx-bus',
         name: 'Bus Operator Payout',
         desc: 'Per-operator daily trips & platform fees, ticket sales and payout summary, and every bus entry with its time',
     },
     {
         to: '/reports/credit-difference-daily',
+        color: 'orange',
         icon: 'i-bx-git-compare',
         name: 'Credit Difference Daily',
         desc: 'Per day and operator: trips pushed vs platform entries, the difference, and the credit the entries took',
     },
     {
         to: '/reports/credit-deposits',
+        color: 'teal',
         icon: 'i-bx-wallet-alt',
         name: 'Credit Deposits',
         desc: 'Every deposit into the operators\' credit: approved top-up requests, admin reloads and v2, per operator and source',
@@ -69,6 +102,7 @@ const reports = computed(() => [
     ...(slug.value === 'lalaport'
         ? [{
             to: '/reports/lth-revenue',
+            color: 'indigo',
             icon: 'i-bx-table',
             name: 'LTH Revenue',
             desc: 'Daily buses, pax, entry & platform fees and commission for Lalaport',
@@ -87,7 +121,7 @@ const reports = computed(() => [
                 :to="r.to"
                 class="flex gap-4 rounded-xl border border-(--ops-border) bg-(--ops-card) p-5 transition hover:border-primary"
             >
-                <span class="flex size-11 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                <span class="flex size-11 shrink-0 items-center justify-center rounded-lg" :class="tints[r.color] ?? 'bg-primary/10 text-primary'">
                     <!-- Boom gate (v2 reports index): Boxicons has none -->
                     <svg v-if="r.icon === 'barrier'" class="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <path d="M1.5 21h10" />

@@ -86,7 +86,7 @@ const footRow = 'border-t border-default bg-elevated font-semibold'
                 Platform entry counts successful gate entries; Differences = Trips pushed − Platform entry. Trips the operator disabled are not counted.
                 From 01/12/2026, when the bus gate moved to the new system.
             </p>
-            <UAlert v-if="error" class="mx-4 mb-4" color="error" variant="soft" :title="error" />
+            <UAlert v-if="error" class="mx-4 mb-4 w-auto" color="error" variant="soft" :title="error" />
         </div>
 
         <AppFetching v-if="loading && !data" />

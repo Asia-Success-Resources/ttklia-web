@@ -44,7 +44,7 @@ function saveExcel() {
     const d = data.value
     if (!d) return
     const H = (v: string) => ({ v, s: 'header' as const })
-    const line = (p: EntryPaymentRow): XlsxRow => [dmyTime(p.paid_at), p.card_no ?? '', p.method ?? '', p.operator ?? '', p.plate_number ?? '',
+    const line = (p: EntryPaymentRow): XlsxRow => [dmyTime(p.paid_at), p.card_no ?? '', p.method ?? '', p.operator || 'Not registered', p.plate_number ?? '',
         { v: p.amount, s: 'money' as const }, p.reference ?? '', dmyTime(p.entry_at)]
     const rows: XlsxRow[] = [
         [{ v: `Bus Entry Payments — ${dmy(d.from)} – ${dmy(d.to)}`, s: 'title' }],
@@ -89,7 +89,7 @@ const footRow = 'border-t border-default bg-elevated font-semibold'
                 Buses refused at the entry gate that then paid at the terminal. Card no: the TNG card number, or the bank card's
                 first 6 and last 4 digits. A car park payment that matched no refused bus is not listed.
             </p>
-            <UAlert v-if="error" class="mx-4 mb-4" color="error" variant="soft" :title="error" />
+            <UAlert v-if="error" class="mx-4 mb-4 w-auto" color="error" variant="soft" :title="error" />
         </div>
 
         <AppFetching v-if="loading && !data" />
@@ -118,7 +118,11 @@ const footRow = 'border-t border-default bg-elevated font-semibold'
                             <td :class="tdLeft" class="tabular-nums">{{ dmyTime(p.paid_at) }}</td>
                             <td :class="tdLeft" class="font-mono">{{ dash(p.card_no) }}</td>
                             <td :class="tdLeft">{{ dash(p.method) }}</td>
-                            <td :class="tdLeft" class="font-medium">{{ p.operator || 'Not registered' }}</td>
+                            <td :class="tdLeft" class="font-medium">
+                                <!-- A bus not registered to an operator: a red pill, to follow up later (user, 17/12/2026). -->
+                                <template v-if="p.operator">{{ p.operator }}</template>
+                                <UBadge v-else label="Not registered" color="error" variant="soft" />
+                            </td>
                             <td :class="tdLeft">{{ dash(p.plate_number) }}</td>
                             <td :class="td" class="font-semibold text-highlighted">{{ rm(p.amount) }}</td>
                             <td :class="tdLeft" class="text-muted">{{ dash(p.reference) }}</td>

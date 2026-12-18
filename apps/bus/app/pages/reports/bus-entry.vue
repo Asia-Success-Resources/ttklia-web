@@ -104,7 +104,7 @@ const td = 'px-4 py-2.5 text-right tabular-nums text-toned whitespace-nowrap'
                 <UButton label="Generate" icon="i-bx-file-report" :loading="loading" @click="run" />
                 <UButton label="Save as Excel" icon="i-bx-arrow-in-down-square-half" color="neutral" variant="outline" :disabled="!data" @click="saveExcel" />
             </div>
-            <UAlert v-if="error" class="mx-4 mb-4" color="error" variant="soft" :title="error" />
+            <UAlert v-if="error" class="mx-4 mb-4 w-auto" color="error" variant="soft" :title="error" />
         </div>
 
         <AppFetching v-if="loading && !data" />

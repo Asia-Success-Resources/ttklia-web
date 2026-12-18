@@ -100,7 +100,7 @@ const footRow = 'border-t border-default bg-elevated font-semibold'
             <p class="px-4 pb-4 text-xs text-muted">
                 Check-ins (ticket collections at the counter or kiosk) on trips APAD has not approved. {{ data?.rule ?? '' }}
             </p>
-            <UAlert v-if="error" class="mx-4 mb-4" color="error" variant="soft" :title="error" />
+            <UAlert v-if="error" class="mx-4 mb-4 w-auto" color="error" variant="soft" :title="error" />
         </div>
 
         <AppFetching v-if="loading && !data" />

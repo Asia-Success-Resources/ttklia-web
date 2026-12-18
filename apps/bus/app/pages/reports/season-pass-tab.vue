@@ -3,7 +3,7 @@ import type { XlsxRow } from '../../../../../layers/bus-common/app/utils/xlsx'
 
 // Season Pass Tab (user, 17/12/2026: "Calculate back on bus entry with season pass for each and every operator and keep a
 // tab on how much they owe. Don't deduct yet"): every entry a season pass let in free since v3's gate went live
-// (01/12/2026), at RM10 each (or the company's own amount), per operator. Nothing is deducted from the credit. From
+// (01/12/2026), at RM10 each express, RM15 excursion (or the company's own amount), per operator. Nothing is deducted from the credit. From
 // 17/12/2026 season pass entries are charged like every other entry, so the tab stops growing.
 // GET /bus/reports/season-pass-tab?from&to. Permission: bus.reports.read or bus.logs_entries.read.
 useHead({ title: 'Season Pass Tab' })
@@ -88,10 +88,10 @@ const footRow = 'border-t border-default bg-elevated font-semibold'
                 <UButton label="Save as Excel" icon="i-bx-arrow-in-down-square-half" color="neutral" variant="outline" :disabled="!data" @click="saveExcel" />
             </div>
             <p class="px-4 pb-4 text-xs text-muted">
-                Entries a season pass let in free, at RM10 each (or the operator's own amount). This is a tab only: nothing is
-                taken from the operators' credit. From 17/12/2026 season pass buses pay RM10 per entry like every other bus.
+                Entries a season pass let in free, at RM10 each express or RM15 excursion (or the operator's own amount). This is a tab only: nothing is
+                taken from the operators' credit. From 17/12/2026 season pass buses pay per entry like every other bus.
             </p>
-            <UAlert v-if="error" class="mx-4 mb-4" color="error" variant="soft" :title="error" />
+            <UAlert v-if="error" class="mx-4 mb-4 w-auto" color="error" variant="soft" :title="error" />
         </div>
 
         <AppFetching v-if="loading && !data" />

@@ -4,7 +4,8 @@
 // (Create Booking, below the seats); without it the section sits inside the details card under a rule (Tour Booking).
 import type { SalePassenger } from '~/types/sale'
 
-const props = defineProps<{ slots: { key: string; label: string; short?: string }[]; boxed?: boolean }>()
+// `idRequired`: Create Booking needs every passenger's ID / passport number (user, 17/12/2026).
+const props = defineProps<{ slots: { key: string; label: string; short?: string }[]; boxed?: boolean; idRequired?: boolean }>()
 const passengers = defineModel<Record<string, SalePassenger>>({ default: () => ({}) })
 
 watchEffect(() => {
@@ -46,9 +47,9 @@ function copyFromFirst(key: string) {
                         <UInput v-model="passengers[slot.key]!.name" class="w-full" />
                     </UFormField>
                     <UFormField label="Phone Number" required>
-                        <UInput v-model="passengers[slot.key]!.phone" class="w-full" />
+                        <SalePhoneInput v-model="passengers[slot.key]!.phone" />
                     </UFormField>
-                    <UFormField label="ID / Passport">
+                    <UFormField label="ID / Passport No" :required="props.idRequired">
                         <UInput v-model="passengers[slot.key]!.id_no" class="w-full" />
                     </UFormField>
                     <UFormField label="Email">

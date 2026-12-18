@@ -19,6 +19,7 @@ interface Row extends Record<string, unknown> {
     company: string | null
     terminal: string | null
     entry_date: string
+    arrival_time: string | null
     remarks: string | null
     status: 'pending' | 'used' | 'expired'
     used_at: string | null
@@ -72,7 +73,7 @@ const editing = ref<Row | null>(null)
 const saving = ref(false)
 const formError = ref<string | null>(null)
 const fieldErrors = ref<Record<string, string>>({})
-const form = reactive({ company: undefined as number | undefined, plate: '', date: todayKl(), remarks: '' })
+const form = reactive({ company: undefined as number | undefined, plate: '', date: todayKl(), arrival: '', remarks: '' })
 const companyItems = computed(() => options.value.companies.map((c) => ({ label: `${c.name ?? '-'}${c.terminal ? ` · ${c.terminal}` : ''}`, value: c.id })))
 const plateItems = computed(() => {
     const org = options.value.companies.find((c) => c.id === form.company)?.organisation_id
@@ -92,6 +93,7 @@ function start(row: Row | null) {
     form.company = row?.company_id ?? (options.value.companies.length === 1 ? options.value.companies[0]!.id : undefined)
     form.plate = row?.plate_no ?? ''
     form.date = row?.entry_date ?? todayKl()
+    form.arrival = row?.arrival_time ?? ''
     form.remarks = row?.remarks ?? ''
     open.value = true
 }
@@ -99,11 +101,11 @@ async function save() {
     saving.value = true
     formError.value = null
     fieldErrors.value = {}
-    const body = { bus_company: form.company, plate_no: normalised.value, entry_date: form.date, remarks: form.remarks.trim() || null }
+    const body = { bus_company: form.company, plate_no: normalised.value, entry_date: form.date, arrival_time: form.arrival || null, remarks: form.remarks.trim() || null }
     try {
         if (editing.value) await api.patch(url(`/${editing.value.uuid}`), body)
         else await api.post(url(), body)
-        toast.add({ title: `${normalised.value} declared drop-off only for ${dmy(form.date)}`, color: 'success' })
+        toast.add({ title: `${normalised.value} declared drop-off only for ${dmy(form.date)} at ${form.arrival}`, color: 'success' })
         open.value = false
         await list.load(list.pagination.value?.current_page ?? 1)
     } catch (e) {
@@ -127,6 +129,8 @@ async function remove(row: Row) {
 
 const columns = computed<TableColumn<Row>[]>(() => [
     { accessorKey: 'entry_date', header: 'Day', cell: ({ row }) => dmy(row.original.entry_date) },
+    // Expected arrival, Malaysia time (user, 17/12/2026: "Add arrival time for dropoff also").
+    { accessorKey: 'arrival_time', header: 'Arrival', cell: ({ row }) => row.original.arrival_time ?? '-' },
     { accessorKey: 'plate_no', header: 'Bus', cell: ({ row }) => h('span', { class: 'font-mono font-semibold' }, row.original.plate_no) },
     { accessorKey: 'company', header: 'Company', cell: ({ row }) => row.original.company ?? '-' },
     { accessorKey: 'terminal', header: 'Terminal', cell: ({ row }) => row.original.terminal ?? '-' },
@@ -180,6 +184,9 @@ const columns = computed<TableColumn<Row>[]>(() => [
         </OpsFormField>
         <OpsFormField label="Day it comes in" required :error="fieldErrors.entry_date">
             <UInput v-model="form.date" type="date" :min="todayKl()" :max="maxDate" class="w-full" />
+        </OpsFormField>
+        <OpsFormField label="Arrival time" required :error="fieldErrors.arrival_time">
+            <UInput v-model="form.arrival" type="time" class="w-full" />
         </OpsFormField>
         <OpsFormField label="Remarks" :error="fieldErrors.remarks" full>
             <UInput v-model="form.remarks" maxlength="255" placeholder="e.g. Dropping passengers from KLIA" class="w-full" />

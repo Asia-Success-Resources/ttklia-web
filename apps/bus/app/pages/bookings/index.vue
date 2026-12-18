@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { TableColumn } from '@nuxt/ui'
 import type { OpsListFilter } from '~/types/list'
-import type { XlsxRow, XlsxSheet } from '../../../../../layers/bus-common/app/utils/xlsx'
+import type { BookingRow } from '~/utils/bookingWorkbook'
 
 // Bookings, as ttklia-v2's admin/bus/bookings index (Booking $indexFields and bookings/index-search):
 // Code, Zone, Operator, Sold By (v2's Sold By and Kiosk merged: staff name, else kiosk), Date, Time, Seat, Pax (user, 16 Dec 2026: was No of Tickets), Passenger Type, Grand Total, Ticket Type,
@@ -15,27 +15,7 @@ import type { XlsxRow, XlsxSheet } from '../../../../../layers/bus-common/app/ut
 // TODO(api): v2's Payment Status filter comes in a later round.
 useHead({ title: 'Bookings' })
 
-interface Row extends Record<string, unknown> {
-    uuid: string
-    code: string
-    reference: string | null
-    zone: string | null
-    operator: string | null
-    sold_by: string | null
-    kiosk: string | null
-    channel: string
-    departs_at: string | null
-    seats: string[]
-    total_pax: number
-    ticket_types: string[]
-    total_sen: number
-    is_collection: boolean
-    created_at: string
-    status: string
-    contact_name?: string | null
-    contact_phone_e164?: string | null
-    passengers?: { seat_no: string | null; name: string | null; id_no: string | null }[]
-}
+type Row = BookingRow
 
 const options = useBusOptions()
 const { resolveTo } = useOpsShell()
@@ -98,7 +78,6 @@ const list = useApiList<Row>({ path: '/bus/bookings', workspaceScoped: true, que
 const api = useApi()
 const { slug } = useWorkspace()
 const toast = useToast()
-const EXPORT_MAX = 20000
 const todayKl = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kuala_Lumpur' })
 const exportForm = reactive({ open: false, start: '', end: '', busy: false, done: 0, error: '' })
 function openExport() {
@@ -119,111 +98,15 @@ async function runExport() {
         // The list's search and filters, but the export's date range instead of the one-day Date filter.
         const { date: _day, ...rest } = chosen(filterValues.value)
         const query = { ...rest, q: search.value || undefined, from: exportForm.start, to: exportForm.end }
-        const rows: Row[] = []
-        for (let page = 1; ; page++) {
-            const res = await api.get<{ data: Row[]; meta?: { last_page: number } }>(path, { ...query, page, limit: 100 })
-            rows.push(...(res?.data ?? []))
-            exportForm.done = rows.length
-            if (!res?.meta || page >= res.meta.last_page || rows.length >= EXPORT_MAX) break
-        }
-        const date = (iso: string | null) => klTime(iso, { day: '2-digit', month: '2-digit', year: 'numeric' })
-        const time = (iso: string | null) => klTime(iso, { hour: '2-digit', minute: '2-digit' })
-        const soldAt = (iso: string) => klTime(iso, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
-        const fmtDate = (ymd: string) => `${ymd.slice(8, 10)}/${ymd.slice(5, 7)}/${ymd.slice(0, 4)}`
-        const passengers = (r: Row) => (r.passengers ?? []).map((p) => [p.seat_no, p.name, p.id_no].filter(Boolean).join(' ')).join('; ')
-        const header = ['Code', 'Reference', 'Zone', 'Operator', 'Sold By', 'Date', 'Time', 'Seat', 'Pax', 'Passenger Type',
-            'Purchase Amount (RM)', 'Collection Amount (RM)', 'Ticket Type', 'Contact Name', 'Contact Phone', 'Passengers', 'Sold At', 'Status']
-        const widths = [11, 18, 20, 28, 22, 12, 8, 14, 9, 20, 14, 14, 12, 22, 16, 40, 17, 16]
-        // The amount sits in Purchase Amount or Collection Amount by the booking's ticket type (user, 16 Dec 2026).
-        const line = (r: Row) => [
-            r.code, r.reference ?? '', r.zone ?? '', r.operator ?? '', r.sold_by ?? r.kiosk ?? '', date(r.departs_at), time(r.departs_at),
-            r.seats.join(', '), { v: r.total_pax, s: 'cellInt' as const }, r.ticket_types.join(', '),
-            r.is_collection ? '' : { v: r.total_sen / 100, s: 'cellMoney' as const },
-            r.is_collection ? { v: r.total_sen / 100, s: 'cellMoney' as const } : '',
-            r.is_collection ? 'Collection' : 'Purchase', r.contact_name ?? '', r.contact_phone_e164 ?? '', passengers(r),
-            soldAt(r.created_at), orderStatusLabels[r.status] ?? r.status,
-        ]
-        // Purchases and collections on their own sheets (user, 16 Dec 2026), each with Excel's filter dropdowns on
-        // every column (Status included) and the header kept in view; a Summary sheet first.
-        // A total row under the filtered rows: tickets and both amounts (SUBTOTAL 109 sums only the rows a filter shows).
-        const sheet = (name: string, list: Row[]): XlsxSheet => {
-            const last = list.length + 1
-            const sum = (col: string, v: number, s: 'totalInt' | 'totalMoney') => ({ v, s, f: `SUBTOTAL(109,${col}2:${col}${Math.max(last, 2)})` })
-            const sen = (pick: (r: Row) => boolean) => list.filter(pick).reduce((n, r) => n + r.total_sen, 0) / 100
-            const totalRow: XlsxRow = [{ v: 'Total', s: 'total' }, '', '', '', '', '', '', '',
-                sum('I', list.reduce((n, r) => n + r.total_pax, 0), 'totalInt'), '',
-                sum('K', sen((r) => !r.is_collection), 'totalMoney'), sum('L', sen((r) => r.is_collection), 'totalMoney')]
-            return {
-                name, widths, freezeRows: 1, filter: xlsxFilterRange(header.length, last),
-                rows: [header.map((v) => ({ v, s: 'header' as const })), ...list.map(line), [], totalRow],
-            }
-        }
-        // Success (paid, partly refunded) apart from Cancelled (cancelled, refunded, expired) and Pending (not paid)
-        // (user, 16 Dec 2026): the Purchase and Collection sheets and the money figures hold successful bookings only.
-        const SUCCESS = ['paid', 'partially_refunded']
-        const success = rows.filter((r) => SUCCESS.includes(r.status))
-        const cancelled = rows.filter((r) => ['cancelled', 'refunded', 'expired'].includes(r.status))
-        const pending = rows.filter((r) => !SUCCESS.includes(r.status) && !cancelled.includes(r))
-        const purchases = success.filter((r) => !r.is_collection)
-        const collections = success.filter((r) => r.is_collection)
-        const total = (list: Row[]) => list.reduce((n, r) => n + r.total_sen, 0) / 100
-        const pax = (list: Row[]) => list.reduce((n, r) => n + r.total_pax, 0)
-        const range = exportForm.start === exportForm.end ? fmtDate(exportForm.start) : `${fmtDate(exportForm.start)} to ${fmtDate(exportForm.end)}`
-        function byPrice(label: string, list: Row[]): XlsxRow[] {
-            const groups = new Map<number, Row[]>()
-            for (const r of list) groups.set(r.total_sen, [...(groups.get(r.total_sen) ?? []), r])
-            const lines: XlsxRow[] = [...groups.entries()].sort((a, b) => a[0] - b[0]).map(([sen, g]) => [
-                label, { v: pax(g), s: 'cellInt' }, { v: sen / 100, s: 'cellMoney' }, { v: total(g), s: 'cellMoney' },
-            ])
-            return [...lines, [{ v: `${label} total`, s: 'total' }, { v: pax(list), s: 'totalInt' }, { v: '', s: 'total' }, { v: total(list), s: 'totalMoney' }]]
-        }
-        function byOperator(): XlsxRow[] {
-            const ops = new Map<string, { p: Row[]; c: Row[] }>()
-            for (const r of success) {
-                const o = ops.get(r.operator ?? '-') ?? { p: [], c: [] }
-                ;(r.is_collection ? o.c : o.p).push(r)
-                ops.set(r.operator ?? '-', o)
-            }
-            return [...ops.entries()].sort((a, b) => (pax(b[1].p) + pax(b[1].c)) - (pax(a[1].p) + pax(a[1].c))).map(([name, o]) => [
-                name, { v: pax(o.p), s: 'cellInt' }, { v: total(o.p), s: 'cellMoney' }, { v: pax(o.c), s: 'cellInt' }, { v: total(o.c), s: 'cellMoney' },
-                { v: pax(o.p) + pax(o.c), s: 'cellInt' }, { v: total(o.p) + total(o.c), s: 'cellMoney' },
-            ])
-        }
-        const summary: XlsxSheet = {
-            name: 'Summary', widths: [28, 12, 14, 14, 16, 10, 12],
-            rows: [
-                [{ v: `Bookings, travel date ${range}`, s: 'title' }],
-                [],
-                // Counts are pax, not bookings (user, 16 Dec 2026).
-                ['Status', 'Purchase Pax', 'Collection Pax', 'Pax', 'Amount (RM)'].map((v) => ({ v, s: 'header' as const })),
-                ...([['Success', success], ['Cancelled', cancelled], ['Pending', pending]] as const).map(([label, list]) => [
-                    label, { v: pax(list.filter((r) => !r.is_collection)), s: 'cellInt' as const }, { v: pax(list.filter((r) => r.is_collection)), s: 'cellInt' as const },
-                    { v: pax(list), s: 'cellInt' as const }, { v: total(list), s: 'cellMoney' as const },
-                ]),
-                [{ v: 'Total', s: 'total' }, { v: pax(rows.filter((r) => !r.is_collection)), s: 'totalInt' }, { v: pax(rows.filter((r) => r.is_collection)), s: 'totalInt' },
-                    { v: pax(rows), s: 'totalInt' }, { v: total(rows), s: 'totalMoney' }],
-                [],
-                ['Success by Ticket Type', 'Pax', 'Amount (RM)'].map((v) => ({ v, s: 'header' as const })),
-                ['Purchase', { v: pax(purchases), s: 'cellInt' }, { v: total(purchases), s: 'cellMoney' }],
-                ['Collection', { v: pax(collections), s: 'cellInt' }, { v: total(collections), s: 'cellMoney' }],
-                [{ v: 'Total', s: 'total' }, { v: pax(success), s: 'totalInt' }, { v: total(success), s: 'totalMoney' }],
-                [],
-                // How many at each amount, per ticket type (user, 16 Dec 2026: "how much is how much").
-                ['Success by Amount', 'Pax', 'Amount (RM)', 'Total (RM)'].map((v) => ({ v, s: 'header' as const })),
-                ...byPrice('Purchase', purchases),
-                ...byPrice('Collection', collections),
-                [],
-                ['Success by Operator', 'Purchase Pax', 'Purchase (RM)', 'Collection Pax', 'Collection (RM)', 'Total Pax', 'Total (RM)'].map((v) => ({ v, s: 'header' as const })),
-                ...byOperator(),
-            ],
-        }
-        downloadXlsx(exportForm.start === exportForm.end ? `bookings-${exportForm.start}.xlsx` : `bookings-${exportForm.start}-to-${exportForm.end}.xlsx`,
-            [summary, sheet('Purchase', purchases), sheet('Collection', collections), sheet('Cancelled', cancelled), ...(pending.length ? [sheet('Pending', pending)] : [])])
+        const rows = await fetchAllBookings(api, path, query, (n) => { exportForm.done = n })
+        // Summary, Purchase, Collection, Cancelled (and Pending) sheets: utils/bookingWorkbook, shared with Reports →
+        // Booking Report.
+        downloadXlsx(bookingFileName(exportForm.start, exportForm.end, 'xlsx'), bookingSheets(rows, exportForm.start, exportForm.end))
         exportForm.open = false
         toast.add({
             title: `${rows.length} bookings exported`,
-            description: rows.length >= EXPORT_MAX ? `Stopped at ${EXPORT_MAX.toLocaleString()} rows: export a shorter date range for the rest.` : undefined,
-            color: rows.length >= EXPORT_MAX ? 'warning' : 'success',
+            description: rows.length >= BOOKINGS_MAX ? `Stopped at ${BOOKINGS_MAX.toLocaleString()} rows: export a shorter date range for the rest.` : undefined,
+            color: rows.length >= BOOKINGS_MAX ? 'warning' : 'success',
         })
     } catch (e) {
         exportForm.error = toProblem(e)?.detail ?? 'Unable to export the bookings.'

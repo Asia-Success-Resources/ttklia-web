@@ -163,6 +163,12 @@ async function confirmSeats() {
         error.value = 'Enter passenger 1\'s name and phone number.'
         return
     }
+    // Every passenger's ID / passport number (user, 17/12/2026: "Make the Passport No/ID required on the create booking").
+    const noId = selectedSeats.value.findIndex((seat) => !passengers.value[seat]?.id_no?.trim())
+    if (noId >= 0) {
+        error.value = `Enter passenger ${noId + 1}'s ID / passport number.`
+        return
+    }
     busy.value = true
     error.value = null
     try {
@@ -391,6 +397,6 @@ function reset(clearAll = true) {
         </div>
 
         <!-- Passenger Details: one block per selected seat -->
-        <SalePassengers v-if="!held" v-model="passengers" :slots="seatSlots" boxed />
+        <SalePassengers v-if="!held" v-model="passengers" :slots="seatSlots" boxed id-required />
     </div>
 </template>

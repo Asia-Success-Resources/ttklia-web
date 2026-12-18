@@ -190,7 +190,7 @@ const tdTotal = 'border border-default px-3 py-2 text-right tabular-nums font-se
                 With the commercial charge on, the operator pays RM1 on every collection ticket and it comes off the payout; off, it is left out of the payout and the PnL.
                 Platform fees in the PnL are what bus entries paid in the period (by entry time): taken from credit, or paid at the terminal.
             </p>
-            <UAlert v-if="error" class="mx-4 mb-4" color="error" variant="soft" :title="error" />
+            <UAlert v-if="error" class="mx-4 mb-4 w-auto" color="error" variant="soft" :title="error" />
         </div>
 
         <AppFetching v-if="loading && !data" />

@@ -71,7 +71,7 @@ const tdTotal = 'border border-default px-3 py-2 text-center tabular-nums font-s
                 Buses = departures not cancelled or disabled, one per bus; passengers, passenger fee and ticket commission are paid tickets by travel date.
                 Arrivals, Others Income, Manpower and Others are left blank for LTH to fill in the Excel file; Actual Profit there is (A − B), here A only.
             </p>
-            <UAlert v-if="error" class="mx-4 mb-4" color="error" variant="soft" :title="error" />
+            <UAlert v-if="error" class="mx-4 mb-4 w-auto" color="error" variant="soft" :title="error" />
         </div>
 
         <AppFetching v-if="loading && !data" />

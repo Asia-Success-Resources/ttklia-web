@@ -87,7 +87,7 @@ const footRow = 'border-t border-default bg-elevated font-semibold'
                 Came in = gate entries let in; Refused = entries turned away (no trip, not enough credit…). A bus read twice within 5 minutes counts once.
                 Trips = the operator's departures in the period.
             </p>
-            <UAlert v-if="error" class="mx-4 mb-4" color="error" variant="soft" :title="error" />
+            <UAlert v-if="error" class="mx-4 mb-4 w-auto" color="error" variant="soft" :title="error" />
         </div>
 
         <AppFetching v-if="loading && !data" />
