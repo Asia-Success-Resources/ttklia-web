@@ -5,6 +5,37 @@ export const AUTH_TOKEN_COOKIE = 'auth_token'
 /** The workspace of each single-workspace app (no location in its address). */
 export const APP_WORKSPACE: Record<string, string> = { admin: 'global', fleet: 'fleet', ride: 'ride' }
 
+/**
+ * The page to go back to after the single login (user, 18 Dec 2026: "Hide the return section. Don't show on the route"):
+ * kept in a short-lived cookie on the shared domain instead of `?return=` in the login address.
+ */
+export const LOGIN_RETURN_COOKIE = 'login_return'
+
+function cookieDomainPart(): string {
+    const domain = useRuntimeConfig().public.authCookieDomain
+    return domain ? `; domain=${domain}` : ''
+}
+
+/** Keep (or with null, forget) the page to go back to after sign-in, for 15 minutes. */
+export function setLoginReturn(address: string | null) {
+    if (!import.meta.client) return
+    document.cookie = address
+        ? `${LOGIN_RETURN_COOKIE}=${encodeURIComponent(address)}; Max-Age=900; path=/; SameSite=Lax${cookieDomainPart()}`
+        : `${LOGIN_RETURN_COOKIE}=; Max-Age=0; path=/; SameSite=Lax${cookieDomainPart()}`
+}
+
+/** The page kept by setLoginReturn, or null. */
+export function loginReturn(): string | null {
+    if (!import.meta.client) return null
+    const hit = document.cookie.split('; ').find((c) => c.startsWith(`${LOGIN_RETURN_COOKIE}=`))
+    if (!hit) return null
+    try {
+        return decodeURIComponent(hit.slice(LOGIN_RETURN_COOKIE.length + 1)) || null
+    } catch {
+        return null
+    }
+}
+
 /** Strictly 24 hours (in seconds), as fleet-management. */
 const ONE_DAY = 60 * 60 * 24
 
@@ -60,8 +91,9 @@ export function useAuth() {
     /**
      * Where signed-out users go: the single login when NUXT_PUBLIC_AUTH_URL is set (apps/auth, user 16 Dec 2026):
      * auth.ttklia.com/login?_subdomain={app's host label: bus, fleet, taxi, teeko, …}&location={location: lalaport,
-     * klia2, …}&return={the page}. The location only for apps with several (bus, taxi): the one the user was in (the
-     * bus address, the taxi path), else the bus app's remembered one. Without NUXT_PUBLIC_AUTH_URL: this app's /login.
+     * klia2, …}. The page to come back to goes in the login_return cookie, not the address (user, 18 Dec 2026). The
+     * location only for apps with several (bus, taxi): the one the user was in (the bus address, the taxi path), else
+     * the bus app's remembered one. Without NUXT_PUBLIC_AUTH_URL: this app's /login.
      */
     function loginLocation(returnTo?: string, workspace?: string | null) {
         const app = String(runtime.app ?? '')
@@ -72,7 +104,7 @@ export function useAuth() {
             const location = APP_WORKSPACE[app] ? null : (workspace ?? useSavedLocation().saved.value ?? null)
             if (location) query.set('location', location)
             // The full address, with the bus location in front of the page (the router's base).
-            if (returnTo && import.meta.client) query.set('return', window.location.origin + useRouter().resolve(returnTo).href)
+            if (import.meta.client) setLoginReturn(returnTo ? window.location.origin + useRouter().resolve(returnTo).href : null)
             const base = String(runtime.authUrl).replace(/\/+$/, '')
             return { url: `${base}/login?${query.toString()}`, external: true }
         }

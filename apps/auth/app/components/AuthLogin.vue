@@ -17,6 +17,7 @@ import type { WorkspaceRef } from '~~/../../layers/base/app/types/api'
 const props = defineProps<{ workspace?: string | null }>()
 
 const route = useRoute()
+const router = useRouter()
 const { me } = useMe()
 const { getToken, logout } = useAuth()
 const { appAddress } = useAppAddress()
@@ -72,9 +73,10 @@ function addressOf(w: Place): string | null {
     }
 }
 
-/** `?return=` only when it is one of our apps: this host's parent domain (auth.ttklia.com → *.ttklia.com). */
+/** The page to go back to (login_return cookie; `?return=` from older links) only when it is one of our apps: this
+ *  host's parent domain (auth.ttklia.com → *.ttklia.com). */
 function returnAddress(): string | null {
-    const back = route.query.return
+    const back = loginReturn()
     if (typeof back !== 'string' || !back) return null
     try {
         const url = new URL(back)
@@ -96,6 +98,7 @@ function go(address: string) {
 function continueOn() {
     signedIn.value = true
     const back = returnAddress()
+    setLoginReturn(null)
     if (back) return go(back)
     const target = slug.value
         ? places.value.find((w) => w.slug === slug.value)
@@ -105,6 +108,12 @@ function continueOn() {
 }
 
 onMounted(async () => {
+    // Older links carry ?return=: keep it in the cookie and take it out of the address (user, 18 Dec 2026).
+    if (typeof route.query.return === 'string' && route.query.return) {
+        setLoginReturn(route.query.return)
+        const { return: _r, ...rest } = route.query
+        await router.replace({ query: rest })
+    }
     try {
         if (await getToken({ redirect: false })) continueOn()
     } catch {
