@@ -55,6 +55,13 @@ export function commissionSheets(d: CommissionReport): XlsxSheet[] {
     const channels: XlsxRow[] = [title, [], [H('Channel'), H('Type'), H('Orders'), H('Pax'), H('Amount (RM)'), ...moneyHead],
         ...d.channels.map((c) => [CHAN[c.channel], c.kind === 'purchase' ? 'Purchase' : 'Collection', I(c.orders), I(c.pax), M(c.amount_sen), ...moneyCells(c)] as XlsxRow),
         [T('Total'), T(''), I(sum(d.channels, 'orders'), true), I(sum(d.channels, 'pax'), true), M(sum(d.channels, 'amount_sen'), true), ...moneyCells(moneyTotal(d.channels), true)]]
+    const kind = (k: string) => (k === 'purchase' ? 'Purchase' : 'Collection')
+    const kiosks: XlsxRow[] = [title, [], [H('Kiosk'), H('Type'), H('Orders'), H('Pax'), H('Amount (RM)'), ...moneyHead],
+        ...d.kiosks.map((c) => [c.kiosk, kind(c.kind), I(c.orders), I(c.pax), M(c.amount_sen), ...moneyCells(c)] as XlsxRow),
+        [T('Total'), T(''), I(sum(d.kiosks, 'orders'), true), I(sum(d.kiosks, 'pax'), true), M(sum(d.kiosks, 'amount_sen'), true), ...moneyCells(moneyTotal(d.kiosks), true)]]
+    const counters: XlsxRow[] = [title, [], [H('Counter'), H('Staff'), H('Type'), H('Orders'), H('Pax'), H('Amount (RM)'), ...moneyHead],
+        ...d.counters.map((c) => [c.counter, c.staff, kind(c.kind), I(c.orders), I(c.pax), M(c.amount_sen), ...moneyCells(c)] as XlsxRow),
+        [T('Total'), T(''), T(''), I(sum(d.counters, 'orders'), true), I(sum(d.counters, 'pax'), true), M(sum(d.counters, 'amount_sen'), true), ...moneyCells(moneyTotal(d.counters), true)]]
     const daily: XlsxRow[] = [title, [], [H('Date'), H('Purchase Orders'), H('Purchase Pax'), H('Purchase (RM)'), H('Collection Orders'), H('Collection Pax'), H('Collection (RM)'), H('Total (RM)'), ...moneyHead],
         ...d.daily.map((x) => [dmy(x.date), I(x.purchase_orders), I(x.purchase_pax), M(x.purchase_sen), I(x.collection_orders), I(x.collection_pax), M(x.collection_sen), M(x.total_sen), ...moneyCells(x)] as XlsxRow),
         [T('Total'), I(sum(d.daily, 'purchase_orders'), true), I(sum(d.daily, 'purchase_pax'), true), M(sum(d.daily, 'purchase_sen'), true), I(sum(d.daily, 'collection_orders'), true),
@@ -113,6 +120,8 @@ export function commissionSheets(d: CommissionReport): XlsxSheet[] {
     const sheets: XlsxSheet[] = [
         { name: 'Summary', rows: summary, widths: [36, 40] },
         { name: 'By Channel', rows: channels, widths: [16, 12, 10, 10, 14, 12, 12, 12, 14, 12, 12] },
+        { name: 'By Kiosk', rows: kiosks, widths: [32, 12, 10, 10, 14, 12, 12, 12, 14, 12, 12] },
+        { name: 'By Counter', rows: counters, widths: [18, 24, 12, 10, 10, 14, 12, 12, 12, 14, 12, 12] },
         { name: 'By Day', rows: daily, widths: [12, 10, 10, 14, 10, 10, 14, 14, 12, 12, 12, 14, 12, 12] },
         { name: 'Sales Report', rows: sales, widths: [48, ...Array(11).fill(16)] },
         { name: 'BO Payout', rows: payout, widths: [32, ...Array(11).fill(16)] },

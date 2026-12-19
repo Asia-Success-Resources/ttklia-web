@@ -252,6 +252,70 @@ const tdTotal = 'border border-default px-3 py-2 text-right tabular-nums font-se
                 </div>
             </div>
 
+            <!-- Kiosk and counter split further (user, 19/12/2026: "For kiosk section, split even more for the report. Same with counter report") -->
+            <div :class="card" class="p-4">
+                <h3 :class="h3">Breakdown by Kiosk</h3>
+                <p v-if="!data.kiosks.length" class="text-sm text-muted">No kiosk sales in this period.</p>
+                <div v-else class="overflow-x-auto">
+                    <table class="min-w-full text-sm">
+                        <thead>
+                            <tr>
+                                <th v-for="h in ['Kiosk', 'Type', 'Orders', 'Pax', 'Amount (RM)', 'Cash', 'Card', 'e-Wallet', 'TTKLIA Wallet', 'Online', 'Other']" :key="h" :class="th">{{ h }}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="c in data.kiosks" :key="c.kiosk + c.kind">
+                                <td :class="tdL">{{ c.kiosk }}</td>
+                                <td :class="tdL">{{ c.kind === 'purchase' ? 'Purchase' : 'Collection' }}</td>
+                                <td :class="td">{{ n(c.orders) }}</td>
+                                <td :class="td">{{ n(c.pax) }}</td>
+                                <td :class="td">{{ rm(c.amount_sen) }}</td>
+                                <td v-for="k in MONEY_KEYS" :key="k" :class="td">{{ rm(c[k]) }}</td>
+                            </tr>
+                            <tr>
+                                <td :class="tdTotal" class="text-left" colspan="2">Total</td>
+                                <td :class="tdTotal">{{ n(sumOf(data.kiosks, 'orders')) }}</td>
+                                <td :class="tdTotal">{{ n(sumOf(data.kiosks, 'pax')) }}</td>
+                                <td :class="tdTotal">{{ rm(sumOf(data.kiosks, 'amount_sen')) }}</td>
+                                <td v-for="k in MONEY_KEYS" :key="k" :class="tdTotal">{{ rm(sumOf(data.kiosks, k)) }}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div :class="card" class="p-4">
+                <h3 :class="h3">Breakdown by Counter</h3>
+                <p v-if="!data.counters.length" class="text-sm text-muted">No counter sales in this period.</p>
+                <div v-else class="overflow-x-auto">
+                    <table class="min-w-full text-sm">
+                        <thead>
+                            <tr>
+                                <th v-for="h in ['Counter', 'Staff', 'Type', 'Orders', 'Pax', 'Amount (RM)', 'Cash', 'Card', 'e-Wallet', 'TTKLIA Wallet', 'Online', 'Other']" :key="h" :class="th">{{ h }}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="c in data.counters" :key="c.counter + c.staff + c.kind">
+                                <td :class="tdL">{{ c.counter }}</td>
+                                <td :class="tdL">{{ c.staff }}</td>
+                                <td :class="tdL">{{ c.kind === 'purchase' ? 'Purchase' : 'Collection' }}</td>
+                                <td :class="td">{{ n(c.orders) }}</td>
+                                <td :class="td">{{ n(c.pax) }}</td>
+                                <td :class="td">{{ rm(c.amount_sen) }}</td>
+                                <td v-for="k in MONEY_KEYS" :key="k" :class="td">{{ rm(c[k]) }}</td>
+                            </tr>
+                            <tr>
+                                <td :class="tdTotal" class="text-left" colspan="3">Total</td>
+                                <td :class="tdTotal">{{ n(sumOf(data.counters, 'orders')) }}</td>
+                                <td :class="tdTotal">{{ n(sumOf(data.counters, 'pax')) }}</td>
+                                <td :class="tdTotal">{{ rm(sumOf(data.counters, 'amount_sen')) }}</td>
+                                <td v-for="k in MONEY_KEYS" :key="k" :class="tdTotal">{{ rm(sumOf(data.counters, k)) }}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
             <!-- Breakdown by day (transaction day) -->
             <div :class="card" class="p-4">
                 <h3 :class="h3">Breakdown by Day</h3>
