@@ -43,7 +43,7 @@ const w = (sw: number) => (sw * (RIGHT - L)) / (RIGHT - SAMPLE_L)
 
 // ab_glyph's PxScale is the font's ascent-to-descent height; Liberation Sans' is 2288/2048 of its em.
 const EM_PER_SCALE = 2048 / 2288
-const FAMILY = 'TtkliaTicket'
+export const FAMILY = 'TtkliaTicket'
 
 let assets: Promise<{ logo: HTMLImageElement; qrLogo: HTMLImageElement }> | null = null
 function loadImage(src: string): Promise<HTMLImageElement> {
@@ -54,8 +54,8 @@ function loadImage(src: string): Promise<HTMLImageElement> {
         img.src = src
     })
 }
-/** Fonts and logos, loaded once. */
-function loadAssets() {
+/** Fonts and logos, loaded once (also used by utils/tourReceipt.ts). */
+export function loadAssets() {
     assets ??= (async () => {
         const faces = [
             new FontFace(FAMILY, 'url(/fonts/LiberationSans-Regular.ttf)', { weight: '400', style: 'normal' }),

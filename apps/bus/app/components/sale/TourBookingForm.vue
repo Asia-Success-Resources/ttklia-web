@@ -6,6 +6,8 @@ import type { PaymentMethod, SalePassenger } from '~/types/sale'
 // Tours are catalog items of type tour; POST /orders type tour, then POST /orders/{uuid}/pay.
 // The first passenger is the contact. TODO(api): tour schedules (no table yet, doc 18) and child/senior prices.
 const emit = defineEmits<{ created: [] }>()
+// Printed right after payment, as the bus booking's passes (user, 19 Dec 2026): the tour receipt on the 80 mm roll.
+const printer = useBoardingPassPrint()
 
 interface Tour { id: number; name: string; price_sen: number; is_active: boolean }
 interface Schedule { uuid: string; date: string; time_text: string; available_seats: number | null }
@@ -23,6 +25,12 @@ const payment = ref<PaymentMethod | null>(null)
 const paid = ref<number | null>(null)
 const busy = ref(false)
 const error = ref<string | null>(null)
+// The order made by the last Confirm whose payment did not go through (cash short, no session, network). A retry
+// pays this order instead of making another one: two tour orders on prod were doubles (user, 19 Dec 2026). A
+// change to the tour, tickets or contact makes a new order.
+const pending = ref<{ uuid: string; key: string } | null>(null)
+// The API's warning that this phone number bought the same tour in the last 30 minutes (possible_duplicate).
+const duplicate = ref<string | null>(null)
 
 const hasSchedules = computed(() => schedules.value.length > 0)
 const paxSlots = computed(() => {
@@ -41,37 +49,51 @@ const api = useApi()
 const { slug } = useWorkspace()
 const path = (p: string) => api.workspacePath(slug.value ?? '', p)
 
-async function createTourBooking() {
-    if (!tour.value || !totalPax.value || !payment.value) return
+async function createTourBooking(allowDuplicate = false) {
+    if (busy.value || !tour.value || !totalPax.value || !payment.value) return
     if (!contact.value?.name || !contact.value?.phone) {
         error.value = 'Enter the first passenger\'s name and phone.'
         return
     }
     busy.value = true
     error.value = null
+    duplicate.value = null
     try {
-        const created = await api.post<{ data: { uuid: string; total_sen: number } }>(path('/orders'), {
+        const body = {
             type: 'tour',
             catalog_item_id: tour.value.id,
             tickets: { ...tickets },
             contact_name: contact.value.name,
             contact_phone: contact.value.phone,
             contact_email: contact.value.email || undefined,
-        })
-        const order = created?.data
-        if (!order) throw new Error('No order returned')
-        await api.post(path(`/orders/${order.uuid}/pay`), {
+        }
+        const key = JSON.stringify(body)
+        if (pending.value?.key !== key) {
+            const created = await api.post<{ data: { uuid: string; total_sen: number } }>(path('/orders'), { ...body, allow_duplicate: allowDuplicate || undefined })
+            if (!created?.data) throw new Error('No order returned')
+            pending.value = { uuid: created.data.uuid, key }
+        }
+        const uuid = pending.value!.uuid
+        await api.post(path(`/orders/${uuid}/pay`), {
             method: payment.value,
             paid_sen: payment.value === 'cash' ? Math.round((paid.value ?? 0) * 100) : undefined,
         })
-        // TODO(api): print the receipt through the counter agent (doc 08).
+        pending.value = null
         tickets.adult = tickets.child = tickets.senior = 0
         passengers.value = {}
         payment.value = null
         paid.value = null
         emit('created')
+        // TODO(api): print through the counter agent (doc 08) once counters have one.
+        await printer.print(uuid)
     } catch (e) {
         const problem = toProblem(e)
+        // A cancelled or expired order cannot be paid: the next Confirm makes a new one.
+        if (problem?.code === 'order_closed' || problem?.code === 'hold_expired') pending.value = null
+        if (problem?.code === 'possible_duplicate') {
+            duplicate.value = problem.detail ?? 'This customer already bought this tour.'
+            return
+        }
         error.value = problem?.detail ?? problem?.title ?? 'Unable to create the tour booking.'
     } finally {
         busy.value = false
@@ -149,8 +171,21 @@ async function createTourBooking() {
                         </div>
                     </dl>
                     <UAlert v-if="error" class="mb-4" color="error" variant="soft" icon="i-bx-alert-circle" :title="error" />
+                    <UAlert
+                        v-if="duplicate"
+                        class="mb-4"
+                        color="warning"
+                        variant="soft"
+                        icon="i-bx-copy"
+                        title="Possible double booking"
+                        :description="duplicate"
+                        :actions="[
+                            { label: 'Sell again', color: 'warning', variant: 'solid', onClick: () => createTourBooking(true) },
+                            { label: 'Cancel', color: 'neutral', variant: 'outline', onClick: () => { duplicate = null } },
+                        ]"
+                    />
                     <SalePaymentMethod v-model="payment" v-model:paid="paid" :total-sen="totalSen" />
-                    <UButton block size="xl" label="Confirm Payment" :loading="busy" :disabled="!tour || totalPax === 0 || !payment" @click="createTourBooking" />
+                    <UButton block size="xl" label="Confirm Payment" :loading="busy" :disabled="!tour || totalPax === 0 || !payment" @click="createTourBooking()" />
                 </SalePanel>
             </div>
         </div>

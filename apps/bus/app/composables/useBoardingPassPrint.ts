@@ -1,3 +1,5 @@
+import type { PrintedTourReceipt } from '~/utils/tourReceipt'
+
 // Reprint of a paid booking's boarding passes from the browser, in the kiosk's layout (user, 3 Dec 2026: the v3
 // system uses the kiosk style, not v2's receipt): utils/boardingPass.ts draws each pass exactly as the kiosk agent
 // prints it, one per seat on the 80 mm roll. POST /api/ops/w/{workspace}/orders/{uuid}/reprint returns the passes
@@ -38,6 +40,8 @@ export interface PrintedTicket {
 interface Reprint {
     uuid: string
     bus_tickets: PrintedTicket[]
+    /** A tour order's receipt (no bus tickets), utils/tourReceipt.ts. */
+    tour_receipt?: PrintedTourReceipt | null
     printed_by: string | null
     printed_at: string
 }
@@ -57,12 +61,12 @@ export function useBoardingPassPrint() {
         try {
             const res = await api.post<{ data: Reprint }>(api.workspacePath(slug.value ?? '', `/orders/${uuid}/reprint`), {})
             const data = res?.data
-            if (!data?.bus_tickets?.length) {
+            if (!data?.bus_tickets?.length && !data?.tour_receipt) {
                 toast.add({ title: 'Nothing to print', description: 'This order has no bus tickets.', color: 'warning' })
                 return
             }
             passes.value = data
-            images.value = await boardingPassImages(data.bus_tickets)
+            images.value = data.bus_tickets?.length ? await boardingPassImages(data.bus_tickets) : [await tourReceiptImage(data.tour_receipt!)]
             await nextTick()
             // Let the images decode before the print dialog takes its snapshot.
             await Promise.all([...document.querySelectorAll<HTMLImageElement>('#bp-print img')].map((img) => img.decode().catch(() => null)))
