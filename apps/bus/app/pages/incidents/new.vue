@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { IncidentDraft } from '~/components/IncidentFields.vue'
+import { emptyIncidentDraft, incidentPayload, type IncidentDraft } from '~/components/IncidentFields.vue'
 
 // New incident report (user, 4 Dec 2026): the bus and what happened, with photos and videos. The report is saved
 // first (POST /bus/incidents), then each file is uploaded on its own with a progress bar (POST …/{uuid}/media), so a
@@ -12,6 +12,7 @@ const toast = useToast()
 const { slug } = useWorkspace()
 const { resolveTo } = useOpsShell()
 const options = useBusOptions()
+const { me } = useMe()
 const path = (p: string) => api.workspacePath(slug.value ?? '', p)
 
 const limits = ref({ image_mb: 15, video_mb: 200, files: 20 })
@@ -34,7 +35,9 @@ function nowLocal(): string {
     }).formatToParts(new Date()).map((x) => [x.type, x.value]))
     return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`
 }
-const draft = ref<IncidentDraft>({ occurred_at: nowLocal(), plate_no: '', company_id: undefined, driver_name: '', category: '', location: '', description: '' })
+// Reported by: the signed-in staff, as on the paper form (they can change it).
+const draft = ref<IncidentDraft>({ ...emptyIncidentDraft(), occurred_at: nowLocal(), reporter_name: me.value?.name ?? '' })
+watch(() => me.value?.name, (n) => { if (n && !draft.value.reporter_name) draft.value.reporter_name = n })
 const errors = ref<Record<string, string[]>>({})
 const fieldError = (f: string) => errors.value[f]?.[0] ?? null
 
@@ -79,11 +82,7 @@ async function save() {
     formError.value = null
     let uuid = ''
     try {
-        const d = draft.value
-        uuid = (await api.post<{ data: { uuid: string } }>(path('/bus/incidents'), {
-            occurred_at: d.occurred_at.replace('T', ' '), plate_no: d.plate_no, company_id: d.company_id ? Number(d.company_id) : null,
-            driver_name: d.driver_name || null, category: d.category, location: d.location || null, description: d.description,
-        })).data.uuid
+        uuid = (await api.post<{ data: { uuid: string } }>(path('/bus/incidents'), incidentPayload(draft.value))).data.uuid
     } catch (e) {
         const p = toProblem(e) as { detail?: string; title?: string; errors?: Record<string, string[]> } | null
         errors.value = p?.errors ?? {}

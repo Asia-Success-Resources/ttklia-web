@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { IncidentDraft } from '~/components/IncidentFields.vue'
+import { emptyIncidentDraft, incidentPayload, type IncidentDraft } from '~/components/IncidentFields.vue'
 
 // One incident report (user, 4 Dec 2026): the bus and what happened, its photos and videos (each opens full size;
 // links work for 30 minutes, so the page reloads them when reopened), the status and action taken, and other reports
@@ -21,6 +21,13 @@ interface Incident {
     description: string
     status: 'open' | 'under_review' | 'closed'
     action_taken: string | null
+    reported_to: string | null
+    police_report_date: string | null
+    police_report_no: string | null
+    reporter_name: string | null
+    reporter_position: string | null
+    reporter_ic: string | null
+    reporter_phone: string | null
     registered_bus: boolean
     reported_by_name: string | null
     created_at: string
@@ -96,7 +103,7 @@ async function saveStatus() {
 
 // ---------------------------------------------------------------- edit
 const editOpen = ref(false)
-const draft = ref<IncidentDraft>({ occurred_at: '', plate_no: '', company_id: undefined, driver_name: '', category: '', location: '', description: '' })
+const draft = ref<IncidentDraft>(emptyIncidentDraft())
 const editErrors = ref<Record<string, string[]>>({})
 const editError = ref<string | null>(null)
 const savingEdit = ref(false)
@@ -111,6 +118,9 @@ function openEdit() {
     draft.value = {
         occurred_at: toLocal(i.occurred_at), plate_no: i.plate_no, company_id: i.company_id ? String(i.company_id) : undefined,
         driver_name: i.driver_name ?? '', category: i.category, location: i.location ?? '', description: i.description,
+        reported_to: i.reported_to ?? '', police_report_date: i.police_report_date ?? '', police_report_no: i.police_report_no ?? '',
+        reporter_name: i.reporter_name ?? i.reported_by_name ?? '', reporter_position: i.reporter_position ?? '', reporter_ic: i.reporter_ic ?? '',
+        reporter_phone: i.reporter_phone ?? '',
     }
     editErrors.value = {}
     editError.value = null
@@ -121,11 +131,7 @@ async function saveEdit() {
     editErrors.value = {}
     editError.value = null
     try {
-        const d = draft.value
-        incident.value = (await api.patch<{ data: Incident }>(path(`/bus/incidents/${uuid.value}`), {
-            occurred_at: d.occurred_at.replace('T', ' '), plate_no: d.plate_no, company_id: d.company_id ? Number(d.company_id) : null,
-            driver_name: d.driver_name || null, category: d.category, location: d.location || null, description: d.description,
-        })).data
+        incident.value = (await api.patch<{ data: Incident }>(path(`/bus/incidents/${uuid.value}`), incidentPayload(draft.value))).data
         editOpen.value = false
         toast.add({ title: 'Report saved', color: 'success' })
     } catch (e) {
@@ -198,6 +204,16 @@ async function removeReport() {
     }
 }
 
+// ---------------------------------------------------------------- print (the Transportation Hub incident report form)
+const printing = ref(false)
+async function printForm() {
+    printing.value = true
+    await nextTick()
+    window.print()
+    printing.value = false
+}
+const dmy = (ymd: string | null) => (ymd ? ymd.slice(0, 10).split('-').reverse().join('/') : '-')
+
 const card = 'rounded-xl border border-(--ops-border) bg-(--ops-card) p-5'
 </script>
 
@@ -214,6 +230,7 @@ const card = 'rounded-xl border border-(--ops-border) bg-(--ops-card) p-5'
                     <span class="font-mono text-lg font-semibold">{{ incident.plate_no }}</span>
                 </div>
                 <div class="flex flex-wrap gap-2">
+                    <UButton label="Print form" icon="i-bx-printer" color="neutral" variant="outline" @click="printForm" />
                     <UButton v-if="canWrite" label="Edit" icon="i-bx-edit" color="success" variant="soft" @click="openEdit" />
                     <UButton v-if="canDelete" label="Delete" icon="i-bx-trash" color="error" variant="ghost" @click="removeReport" />
                     <UButton label="All reports" icon="i-bx-arrow-left-stroke" color="neutral" variant="ghost" :to="resolveTo('/incidents')" />
@@ -235,9 +252,19 @@ const card = 'rounded-xl border border-(--ops-border) bg-(--ops-card) p-5'
                             </div>
                             <div><dt class="text-sm text-muted">Operator</dt><dd class="font-medium">{{ incident.company ?? '-' }}</dd></div>
                             <div><dt class="text-sm text-muted">Driver</dt><dd class="font-medium">{{ incident.driver_name ?? '-' }}</dd></div>
-                            <div><dt class="text-sm text-muted">Where</dt><dd class="font-medium">{{ incident.location ?? '-' }}</dd></div>
-                            <div class="sm:col-span-2"><dt class="text-sm text-muted">Description</dt><dd class="whitespace-pre-line">{{ incident.description }}</dd></div>
-                            <div><dt class="text-sm text-muted">Reported by</dt><dd>{{ incident.reported_by_name ?? '-' }} · {{ formatDateTime(incident.created_at) }}</dd></div>
+                            <div><dt class="text-sm text-muted">Location</dt><dd class="font-medium">{{ incident.location ?? '-' }}</dd></div>
+                            <div class="sm:col-span-2"><dt class="text-sm text-muted">Details of incident</dt><dd class="whitespace-pre-line">{{ incident.description }}</dd></div>
+                            <div><dt class="text-sm text-muted">Keyed in by</dt><dd>{{ incident.reported_by_name ?? '-' }} · {{ formatDateTime(incident.created_at) }}</dd></div>
+                        </dl>
+                    </div>
+
+                    <div :class="card">
+                        <h3 class="mb-4 text-base font-medium text-highlighted">Reporting</h3>
+                        <dl class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                            <div><dt class="text-sm text-muted">Incident reported to</dt><dd class="font-medium">{{ incident.reported_to ?? '-' }}</dd></div>
+                            <div><dt class="text-sm text-muted">Police report</dt><dd class="font-medium">{{ incident.police_report_no ? `${incident.police_report_no} · ${dmy(incident.police_report_date)}` : (incident.police_report_date ? dmy(incident.police_report_date) : 'None') }}</dd></div>
+                            <div><dt class="text-sm text-muted">Reported by</dt><dd class="font-medium">{{ incident.reporter_name ?? '-' }}{{ incident.reporter_position ? ` (${incident.reporter_position})` : '' }}</dd></div>
+                            <div><dt class="text-sm text-muted">IC number · phone</dt><dd class="font-medium">{{ incident.reporter_ic ?? '-' }} · {{ incident.reporter_phone ?? '-' }}</dd></div>
                         </dl>
                     </div>
 
@@ -315,6 +342,7 @@ const card = 'rounded-xl border border-(--ops-border) bg-(--ops-card) p-5'
             </div>
         </template>
         <AppFetching v-else-if="!error" />
+        <IncidentReportPrint v-if="incident && printing" :incident="incident" />
 
         <UModal v-model:open="editOpen" title="Edit Incident Report" :ui="{ content: 'sm:max-w-3xl' }">
             <template #body>

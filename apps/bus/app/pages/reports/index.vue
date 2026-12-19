@@ -43,6 +43,20 @@ const reports = computed(() => [
         desc: 'Bus entry logs of a period, per operator, status or day, with a count per status (v2 Bus Entry Report)',
     },
     {
+        to: '/reports/arrivals',
+        color: 'teal',
+        icon: 'i-bx-bus',
+        name: 'Arrival Report',
+        desc: 'Buses that came into the terminal, from the entry logs: how each came in, per operator, per hour and per day',
+    },
+    {
+        to: '/reports/incidents',
+        color: 'rose',
+        icon: 'i-bx-alert-circle',
+        name: 'Incident Report',
+        desc: 'Bus incident reports of a period by type, status and operator, with every report and its action taken',
+    },
+    {
         to: '/reports/apad',
         color: 'rose',
         icon: 'i-bx-alert-shield',
