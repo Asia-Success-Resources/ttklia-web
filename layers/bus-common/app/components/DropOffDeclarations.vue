@@ -5,8 +5,9 @@ import type { TableColumn } from '@nuxt/ui'
 // when bus operator declare for drop off only"; then: "If the bus has dropoff and pickup, it will charge once if entered
 // twice. Charge for the first time to make them pay if they decide not to enter again"). Since 18 Dec 2026 a declaration
 // is a plate + arrival time that stands every day until deleted ("remove the date for daily declaration. Apply only time
-// of arrival and the bus plate number. Buffer is 30 mins around the set time"): when the bus's paid entry is within 30
-// minutes of the arrival time, its next entry that day is free (pickup), once a day. Express buses only (user, 17 Dec
+// of arrival and the bus plate number"). Since 22 Dec 2026 every entry of a declared bus is free, nothing taken from
+// credit and no season pass entry ("The declared bus plate in the dropoff declaration has free entry which doesn't deduct
+// from the system"). Express buses only (user, 17 Dec
 // 2026: "the dropoff rule works on express bus only, not excursion bus (non express)"). The 17-18 Dec one-day
 // declarations (with a date) are listed under History, read-only.
 // Operator portal: /api/operator-portal/drop-offs (operator.drop_offs.read / write). Bus app (terminal staff):
@@ -34,7 +35,6 @@ interface Row extends Record<string, unknown> {
 interface Options {
     companies: { id: number; name: string | null; terminal: string | null; organisation_id: number }[]
     buses: { plate_no: string; organisation_id: number }[]
-    buffer_minutes: number
 }
 
 const api = useApi()
@@ -47,12 +47,12 @@ const search = ref('')
 const status = ref<string>('active')
 const list = useApiList<Row>({ search, path: base, workspaceScoped: props.scope === 'staff', query: () => ({ status: status.value || undefined }) })
 watch(status, () => list.load())
-const options = ref<Options>({ companies: [], buses: [], buffer_minutes: 30 })
+const options = ref<Options>({ companies: [], buses: [] })
 async function loadOptions() {
     try {
         options.value = (await api.get<{ data: Options }>(url('/options'))).data
     } catch {
-        options.value = { companies: [], buses: [], buffer_minutes: 30 }
+        options.value = { companies: [], buses: [] }
     }
 }
 onMounted(() => {
@@ -155,7 +155,7 @@ const columns = computed<TableColumn<Row>[]>(() => [
         accessorKey: 'used_today',
         header: 'Today',
         cell: ({ row }) => (row.original.status === 'history'
-            ? h(resolveComponent('UBadge'), { label: row.original.used_at ? 'Second entry free' : 'Not used', color: 'neutral', variant: 'soft' })
+            ? h(resolveComponent('UBadge'), { label: row.original.used_at ? 'Free entry used' : 'Not used', color: 'neutral', variant: 'soft' })
             : h(resolveComponent('UBadge'), { label: row.original.used_today ? 'Free entry used' : 'Waiting', color: row.original.used_today ? 'success' : 'warning', variant: 'soft' })),
     },
     { accessorKey: 'used_at', header: 'Last free entry', cell: ({ row }) => when(row.original.used_at) },
@@ -184,7 +184,7 @@ const columns = computed<TableColumn<Row>[]>(() => [
         :pagination="list.pagination.value"
         :export-all="list.loadAll"
         :details="false"
-        :note="`Every bus entry is charged from the operator's credit (RM10 express, RM15 excursion). A declared express bus that enters within ${options.buffer_minutes} minutes of its arrival time pays that entry and comes back in free once that day to pick up. The declaration repeats every day until deleted.`"
+        :note="'Every bus entry is charged from the operator\'s credit (RM10 express, RM15 excursion). A declared express bus enters free every time: nothing is taken from credit. The declaration repeats every day until deleted.'"
         @page="list.load"
     >
         <template #actions>
@@ -212,6 +212,6 @@ const columns = computed<TableColumn<Row>[]>(() => [
         <OpsFormField label="Remarks" :error="fieldErrors.remarks" full>
             <UInput v-model="form.remarks" maxlength="255" placeholder="e.g. Dropping passengers from KLIA" class="w-full" />
         </OpsFormField>
-        <p class="text-xs text-dimmed sm:col-span-2">Express buses only. Applies every day until deleted. The bus pays RM10 on its drop-off entry, which must be within {{ options.buffer_minutes }} minutes of the arrival time. Its next entry that day (pickup) is free. Any entry after that pays RM10. On the exchange day, the exchange bus takes the declared bus's place: its arrival is charged to your credit at RM10, registered or not.</p>
+        <p class="text-xs text-dimmed sm:col-span-2">Express buses only. Applies every day until deleted. The declared bus enters free every time: nothing is taken from your credit. On the exchange day, the exchange bus takes the declared bus's place and enters free, registered or not; the declared bus itself pays that day.</p>
     </OpsFormModal>
 </template>

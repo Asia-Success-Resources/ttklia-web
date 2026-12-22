@@ -61,6 +61,7 @@ interface Charges {
     sst_rate_percent: number
     terminal_fee_sst: SstMode
     qr_fee_sst: SstMode
+    commission_enabled: boolean
     commercial_charge_rm: number
     commercial_charge_mode: 'flat' | 'tiered'
     commercial_charge_tiered_from: string
@@ -78,6 +79,7 @@ function showCharges(c: Charges) {
     charges.value = c
     collectionFee.value = c.collection_fee_rm.toFixed(2)
     showSst(c)
+    commission.enabled = c.commission_enabled
     commercial.rate = c.commercial_charge_rm.toFixed(2)
     commercial.mode = c.commercial_charge_mode
 }
@@ -151,6 +153,30 @@ function showSst(c: Charges) {
     sst.terminal.mode = c.terminal_fee_sst === 'excluded' ? 'excluded' : 'included'
     sst.qr.on = c.qr_fee_sst !== 'exempt'
     sst.qr.mode = c.qr_fee_sst === 'excluded' ? 'excluded' : 'included'
+}
+
+// Commission (user, 22 Dec 2026): the operator-paid ticket charge on tickets sold here (ticket charge rules, 10% of the
+// fare max RM5). Off: RM0 on new tickets. PATCH /api/ops/w/{workspace}/settings/commission.
+const commission = reactive({ enabled: false })
+const commissionSaving = ref(false)
+const commissionError = ref<string | null>(null)
+const commissionChanged = computed(() => !!charges.value && commission.enabled !== charges.value.commission_enabled)
+
+async function saveCommission() {
+    if (!slug.value) return
+    commissionSaving.value = true
+    commissionError.value = null
+    try {
+        const res = await api.patch<{ data: Charges }>(`/ops/w/${slug.value}/settings/commission`, { commission_enabled: commission.enabled })
+        showCharges(res.data)
+        toast.add({ title: 'Commission saved', description: 'Tickets sold at the counter and the kiosks use it from now.', color: 'success' })
+    } catch (e) {
+        const p = toProblem(e)
+        commissionError.value = p?.errors ? Object.values(p.errors)[0]?.[0] ?? null : null
+        commissionError.value ??= p?.detail ?? 'Unable to save the commission setting.'
+    } finally {
+        commissionSaving.value = false
+    }
 }
 
 async function saveSst() {
@@ -313,6 +339,26 @@ async function saveDisplay() {
         <p v-if="sstError" class="mt-3 text-sm text-error">{{ sstError }}</p>
         <div v-if="canWrite" class="mt-4 flex justify-end">
             <UButton label="Save" :loading="sstSaving" :disabled="!sstChanged" @click="saveSst" />
+        </div>
+    </div>
+
+    <div class="mt-6 rounded-lg border border-(--ops-border) bg-(--ops-card) p-5">
+        <div class="mb-1 flex items-center justify-between gap-4">
+            <h3 class="text-lg font-semibold text-gray-800 dark:text-white">Commission</h3>
+            <USwitch v-model="commission.enabled" label="Charge commission" description="Off: RM0.00 commission on new tickets." :disabled="!canWrite || !charges" />
+        </div>
+        <p class="text-sm text-gray-500">
+            <template v-if="commission.enabled">
+                The bus operator pays a commission on every ticket sold at the counter and the kiosks, from the ticket
+                charge rules (10% of the fare, max RM5.00, unless set otherwise). The reports take it off the operator's payout.
+            </template>
+            <template v-else>
+                No commission is charged on tickets sold from now. Tickets already sold keep the commission they were sold with.
+            </template>
+        </p>
+        <p v-if="commissionError" class="mt-3 text-sm text-error">{{ commissionError }}</p>
+        <div v-if="canWrite" class="mt-4 flex justify-end">
+            <UButton label="Save" :loading="commissionSaving" :disabled="!commissionChanged" @click="saveCommission" />
         </div>
     </div>
 
