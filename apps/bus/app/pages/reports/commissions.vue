@@ -11,7 +11,8 @@ const { slug } = useWorkspace()
 const today = isoDateKL()
 const from = ref(`${today.slice(0, 7)}-01`)
 const to = ref(today)
-const withCommercial = ref(true)
+// Off by default (user, 22 Dec 2026: "make it off by default instead of on").
+const withCommercial = ref(false)
 const data = ref<CommissionReport | null>(null)
 const error = ref<string | null>(null)
 const loading = ref(false)
@@ -82,7 +83,7 @@ const groups = computed<{ label: string; cards: Card[] }[]>(() => {
         ] },
         { label: 'Commission & Payout', cards: [
             { label: 'Commission', value: `RM ${rm(x.commission_sen)}`, icon: 'i-bx-receipt' },
-            ...(cc.value ? [{ label: `Commercial Charge (Tickets: ${n(x.checkin_pax)})`, value: `RM ${rm(x.commercial_charge_sen)}`, icon: 'i-bx-briefcase' }] : []),
+            ...(cc.value ? [{ label: `Commercial Charge (Tickets sold: ${n(data.value?.commercial.pax ?? 0)})`, value: `RM ${rm(x.commercial_charge_sen)}`, icon: 'i-bx-briefcase' }] : []),
             { label: 'Payout', value: `RM ${rm(x.payout_sen)}`, icon: 'i-bx-arrow-left-right', tone: 'success' as const },
             { label: 'Debt by BO', value: `RM ${rm(x.debt_sen)}`, icon: 'i-bx-alert-circle', tone: x.debt_sen ? 'error' as const : undefined },
         ] },
