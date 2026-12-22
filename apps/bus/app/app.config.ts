@@ -45,7 +45,8 @@ export default defineAppConfig({
                         "label": "Sale Dashboard",
                         "to": "/sales",
                         "icon": "i-bx-chart-line",
-                        "permission": "bus.sales.read"
+                        // The counter's selling screen: only roles that sell (user, 22/12/2026: not with bus.sales.read).
+                        "permission": "bus.sales.write"
                     },
                     {
                         "label": "Product Sale Dashboard",

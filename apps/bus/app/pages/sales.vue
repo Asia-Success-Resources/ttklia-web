@@ -7,13 +7,17 @@ import type { SaleStat } from '~/types/sale'
 // tabs for Create Booking, Tour Booking, Ticket Collection, Sell Code and Recent Bookings.
 // With no open booking session it shows Start New Session instead: pick a counter and the
 // opening cash (doc 09, "Counter sessions").
-// Permission: bus.sales.read (doc 27); each tab also needs its write permission.
+// Permission: bus.sales.write (user, 22/12/2026: bus.sales.read alone neither shows it in the menu nor opens it); each tab
+// also needs its write permission.
 // TODO(api): check the tab permission names against the seeder.
 useHead({ title: 'Sale Dashboard' })
 
 const { me, can } = useMe()
 const preview = computed(() => !useRuntimeConfig().public.apiBase && !me.value)
 const allowed = (permission: string) => preview.value || can(permission)
+if (!preview.value && me.value && !can('bus.sales.write')) {
+    throw createError({ statusCode: 403, statusMessage: 'You do not have access to the Sale Dashboard.', fatal: true })
+}
 
 const tabs = computed<TabsItem[]>(() => [
     { label: 'Create Booking', value: 'booking', slot: 'booking' as const, show: allowed('bus.bookings.write') },
