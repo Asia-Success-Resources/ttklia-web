@@ -4,6 +4,8 @@
 useHead({ title: 'Reports' })
 
 const { slug } = useWorkspace()
+// Only the reports shared with the user's role (Roles page, user 22 Dec 2026); the key is the last part of the path.
+const { reportShared } = useMe()
 // One colour per report (user, 17/12/2026: "Make all the report icon colorful like one icon, one color"). Full class
 // names, so Tailwind keeps them.
 const tints: Record<string, string> = {
@@ -20,7 +22,8 @@ const tints: Record<string, string> = {
     indigo: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400',
     sky: 'bg-sky-50 text-sky-600 dark:bg-sky-500/10 dark:text-sky-400',
 }
-const reports = computed(() => [
+const reports = computed(() => allReports.value.filter((r) => reportShared(r.to.split('/').pop() ?? '')))
+const allReports = computed(() => [
     {
         to: '/reports/commissions',
         color: 'emerald',
@@ -128,6 +131,7 @@ const reports = computed(() => [
 <template>
     <div>
         <OpsBreadcrumb title="Reports" />
+        <p v-if="!reports.length" class="rounded-xl border border-dashed border-(--ops-border) px-6 py-8 text-center text-sm text-gray-500">No reports are shared with your role.</p>
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <NuxtLink
                 v-for="r in reports"

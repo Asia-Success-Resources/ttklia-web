@@ -8,6 +8,8 @@ import type { BookingRow } from '~/utils/bookingWorkbook'
 // sheets. Counts are pax; money is successful bookings only (paid, partly refunded).
 // GET /bus/bookings?from&to&company_id, every page. Permission: bus.bookings.read.
 useHead({ title: 'Booking Report' })
+// Not shared with the user's role (Roles page, user 22 Dec 2026): not found, as the Reports page leaves it out.
+if (!useMe().reportShared('bookings')) throw createError({ statusCode: 403, statusMessage: 'This report is not shared with your role.', fatal: true })
 
 const api = useApi()
 const { slug } = useWorkspace()

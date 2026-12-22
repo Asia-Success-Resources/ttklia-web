@@ -30,5 +30,11 @@ export function useMe() {
         return false
     }
 
-    return { me, loaded, load, can }
+    /** True when report `key` (its path, e.g. `bo-payout`) is shared with the user's role here (user, 22 Dec 2026). */
+    function reportShared(key: string): boolean {
+        const list = me.value?.reports
+        return list === null || list === undefined || list.includes(key)
+    }
+
+    return { me, loaded, load, can, reportShared }
 }

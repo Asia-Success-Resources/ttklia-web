@@ -6,6 +6,8 @@
 // 3. Permissions (v2's roles/form-after.blade.php), shown once a workspace is ticked, with a coloured section for each
 //    kind ticked (Global: global, finance, platform, vendors; a bus terminal: bus; …). Each screen is a small card with
 //    an "All" box and one box per action. Permissions of kinds no longer ticked are dropped on save.
+// 4. Reports shared (user, 22 Dec 2026): under a module the role reads reports in, a box per report; only the ticked ones
+//    open for the role (roles.reports; every one ticked = all, including reports added later).
 // Super Admin always holds everything and cannot be changed. Operator portal roles have no workspace (one company).
 // GET/PATCH/DELETE /api/admin/roles/{id}, PUT …/workspaces, PUT …/permissions. Permission: global.roles.read / .write.
 useHead({ title: 'Role' })
@@ -21,6 +23,8 @@ interface Role {
     users_count: number
     permissions: string[]
     catalogue: Record<string, Record<string, Entry[]>>
+    reports: string[] | null
+    report_catalogue: Record<string, Record<string, string>>
     workspaces: number[]
     available_workspaces: Workspace[]
 }
@@ -32,6 +36,7 @@ const { can } = useMe()
 
 const role = ref<Role | null>(null)
 const selected = ref<Set<string>>(new Set())
+const shared = ref<Set<string>>(new Set())
 const access = ref<Set<number>>(new Set())
 const name = ref('')
 const description = ref('')
@@ -170,12 +175,33 @@ function toggleEverything() {
     set(names, !names.every((n) => selected.value.has(n)))
 }
 
+// ---------------------------------------------------------------- Reports shared
+const reportsOf = (m: string) => Object.entries(role.value?.report_catalogue?.[m] ?? {})
+// Shown once the role reads (or writes) reports in that module.
+const readsReports = (m: string) => reportsOf(m).length > 0 && (has(`${m}.reports.read`) || has(`${m}.reports.write`))
+const isShared = (key: string) => locked.value || shared.value.has(key)
+function toggleReport(key: string) {
+    const next = new Set(shared.value)
+    next.has(key) ? next.delete(key) : next.add(key)
+    shared.value = next
+}
+function toggleAllReports(m: string) {
+    const keys = reportsOf(m).map(([k]) => k)
+    const on = !keys.every((k) => shared.value.has(k))
+    const next = new Set(shared.value)
+    for (const k of keys) on ? next.add(k) : next.delete(k)
+    shared.value = next
+}
+const allReportKeys = computed(() => Object.values(role.value?.report_catalogue ?? {}).flatMap((r) => Object.keys(r)))
+
 // ---------------------------------------------------------------- Load and save
 async function load() {
     try {
         const res = await api.get<{ data: Role }>(`/admin/roles/${id.value}`)
         role.value = res.data
         selected.value = new Set(res.data.permissions)
+        // No list = every report shared.
+        shared.value = new Set(res.data.reports ?? Object.values(res.data.report_catalogue ?? {}).flatMap((r) => Object.keys(r)))
         access.value = new Set(res.data.workspaces)
         name.value = res.data.name
         description.value = res.data.description ?? ''
@@ -200,7 +226,10 @@ async function save() {
         if (!isOperator.value && accessChanged.value) await api.put(`/admin/roles/${id.value}/workspaces`, { workspaces: [...access.value] })
         // Only the permissions of the sections shown are kept.
         const shown = new Set(modules.value.flatMap(namesOf))
-        await api.put(`/admin/roles/${id.value}/permissions`, { permissions: [...selected.value].filter((p) => shown.has(p)) })
+        await api.put(`/admin/roles/${id.value}/permissions`, {
+            permissions: [...selected.value].filter((p) => shown.has(p)),
+            reports: allReportKeys.value.filter((k) => shared.value.has(k)),
+        })
         notice.value = 'Saved. People holding this role get the change on their next page load.'
         await load()
     } catch (e) {
@@ -332,6 +361,27 @@ async function remove() {
                                             e.sensitive ? 'text-warning' : has(e.name) ? 'text-gray-800 dark:text-white/90' : 'text-gray-500 dark:text-gray-400',
                                         ]"
                                     >{{ titleCase(e.action) }}</span>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Reports shared: which reports this role's Reports permission opens -->
+                    <div v-if="readsReports(m)" class="px-4 pb-4 sm:px-6 sm:pb-6">
+                        <div class="rounded-xl border p-4" :class="colorsOf(section(m).color).card">
+                            <div class="mb-1 flex items-center justify-between">
+                                <h3 class="flex items-center text-sm font-semibold text-gray-700 dark:text-gray-300">
+                                    <UIcon name="i-bx-file-report" class="mr-1 size-4" :class="colorsOf(section(m).color).icon" />Reports shared with this role
+                                </h3>
+                                <button v-if="canWrite" type="button" class="text-xs font-medium transition hover:opacity-80" :class="colorsOf(section(m).color).text" @click="toggleAllReports(m)">
+                                    Toggle All
+                                </button>
+                            </div>
+                            <p class="mb-3 text-xs text-gray-500 dark:text-gray-400">Only the ticked reports show on its Reports page and open for it. Untick a report to keep it from this role.</p>
+                            <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                                <label v-for="[key, label] in reportsOf(m)" :key="key" class="inline-flex items-center gap-1.5" :class="canWrite ? 'cursor-pointer' : 'pointer-events-none'">
+                                    <input type="checkbox" class="size-3.5 rounded accent-(--ui-primary)" :checked="isShared(key)" :tabindex="canWrite ? 0 : -1" :aria-readonly="!canWrite" @click="!canWrite && $event.preventDefault()" @change="canWrite && toggleReport(key)" />
+                                    <span class="text-xs" :class="isShared(key) ? 'font-semibold text-gray-800 dark:text-white/90' : 'font-normal text-gray-500 opacity-60 dark:text-gray-400'">{{ label }}</span>
                                 </label>
                             </div>
                         </div>

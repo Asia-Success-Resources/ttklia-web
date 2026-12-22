@@ -79,6 +79,8 @@ export interface Me {
     operator?: { organisation_id: number; name: string | null }[]
     /** Permission names in the requested workspace, e.g. `bus.bookings.read`. */
     abilities: string[]
+    /** Reports shared with the user here (roles.reports; key = the report's path, config/reports.php); null = every report. */
+    reports?: string[] | null
     /** Role names (global, plus the requested workspace's), for display only; menus follow `abilities`. */
     roles?: string[]
 }
