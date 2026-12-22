@@ -39,21 +39,21 @@ const dmy = (ymd: string) => ymd.split('-').reverse().join('/')
 const dmyTime = (v: string | null) => (v ? `${dmy(v.slice(0, 10))} ${v.slice(11, 19)}` : '—')
 const dash = (v: string | null) => v || '—'
 
-const HEADERS = ['Transaction date', 'Card no', 'Method', 'Bus operator', 'Plate number', 'Amount (RM)', 'Reference', 'Gate entry']
+const HEADERS = ['Transaction date', 'Card no', 'Method', 'Bus operator', 'Plate number', 'Amount (RM)', 'Due (RM)', 'Reference', 'Gate entry']
 function saveExcel() {
     const d = data.value
     if (!d) return
     const H = (v: string) => ({ v, s: 'header' as const })
     const line = (p: EntryPaymentRow): XlsxRow => [dmyTime(p.paid_at), p.card_no ?? '', p.method ?? '', p.operator || 'Not registered', p.plate_number ?? '',
-        { v: p.amount, s: 'money' as const }, p.reference ?? '', dmyTime(p.entry_at)]
+        { v: p.amount, s: 'money' as const }, p.due === null ? '' : { v: p.due, s: 'money' as const }, p.reference ?? '', dmyTime(p.entry_at)]
     const rows: XlsxRow[] = [
         [{ v: `Bus Entry Payments — ${dmy(d.from)} – ${dmy(d.to)}`, s: 'title' }],
         HEADERS.map(H),
         ...d.payments.map(line),
         [{ v: 'Total', s: 'total' }, { v: `${d.totals.count} payments`, s: 'total' }, { v: '', s: 'total' }, { v: '', s: 'total' },
-            { v: '', s: 'total' }, { v: d.totals.amount, s: 'totalMoney' as const }, { v: '', s: 'total' }, { v: '', s: 'total' }],
+            { v: '', s: 'total' }, { v: d.totals.amount, s: 'totalMoney' as const }, { v: '', s: 'total' }, { v: '', s: 'total' }, { v: '', s: 'total' }],
     ]
-    downloadXlsx(`Bus Entry Payments ${d.from} to ${d.to}.xlsx`, [{ name: 'Payments', widths: [20, 20, 10, 28, 14, 12, 16, 20], rows }])
+    downloadXlsx(`Bus Entry Payments ${d.from} to ${d.to}.xlsx`, [{ name: 'Payments', widths: [20, 20, 10, 28, 14, 12, 10, 16, 20], rows }])
 }
 const printReport = () => window.print()
 
@@ -124,7 +124,11 @@ const footRow = 'border-t border-default bg-elevated font-semibold'
                                 <UBadge v-else label="Not registered" color="error" variant="soft" />
                             </td>
                             <td :class="tdLeft">{{ dash(p.plate_number) }}</td>
-                            <td :class="td" class="font-semibold text-highlighted">{{ rm(p.amount) }}</td>
+                            <td :class="td" class="font-semibold text-highlighted">
+                                {{ rm(p.amount) }}
+                                <!-- The car park terminal took another amount than the entry was due (22/12/2026). -->
+                                <div v-if="p.due !== null" class="text-xs font-normal text-warning">due {{ rm(p.due) }}</div>
+                            </td>
                             <td :class="tdLeft" class="text-muted">{{ dash(p.reference) }}</td>
                             <td :class="tdLeft" class="tabular-nums text-muted">{{ dmyTime(p.entry_at) }}</td>
                         </tr>

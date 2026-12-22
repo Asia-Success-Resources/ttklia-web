@@ -6,8 +6,8 @@
 const props = defineProps<{
     incident: {
         reference: string; occurred_at: string; plate_no: string; company: string | null; driver_name: string | null; category_label: string
-        location: string | null; description: string; reported_to: string | null; police_report_date: string | null; police_report_no: string | null
-        reporter_name: string | null; reported_by_name: string | null; reporter_position: string | null; reporter_ic: string | null; reporter_phone: string | null
+        location: string | null; description: string; reported_to: string | null
+        reporter_name: string | null; reported_by_name: string | null; reporter_position: string | null
     }
 }>()
 
@@ -37,13 +37,8 @@ const dmy = (ymd: string | null) => (ymd ? ymd.slice(0, 10).split('-').reverse()
                     <tr><td colspan="3" class="ir-details">{{ i.description }}</td></tr>
                     <tr><th colspan="3" class="ir-head">Incident Report To</th></tr>
                     <tr><td colspan="3" class="ir-line">{{ i.reported_to ?? '' }}</td></tr>
-                    <tr><th colspan="3" class="ir-head">Police Report Detail</th></tr>
-                    <tr><th class="ir-sub">Date Report Made</th><th colspan="2" class="ir-sub">Report Number</th></tr>
-                    <tr><td class="ir-line">{{ dmy(i.police_report_date) }}</td><td colspan="2" class="ir-line">{{ i.police_report_no ?? '' }}</td></tr>
                     <tr><th>Reported By</th><td colspan="2">{{ i.reporter_name ?? i.reported_by_name ?? '' }}</td></tr>
                     <tr><th>Position</th><td colspan="2">{{ i.reporter_position ?? '' }}</td></tr>
-                    <tr><th>Ic Number</th><td colspan="2">{{ i.reporter_ic ?? '' }}</td></tr>
-                    <tr><th>Phone Number</th><td colspan="2">{{ i.reporter_phone ?? '' }}</td></tr>
                     <tr><th>Signature</th><td colspan="2" class="ir-sign" /></tr>
                 </tbody>
             </table>

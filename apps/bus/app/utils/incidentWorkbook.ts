@@ -5,7 +5,7 @@ import type { XlsxRow, XlsxSheet } from '../../../../layers/bus-common/app/utils
 export interface IncidentRow {
     uuid: string; reference: string; occurred_at: string; plate_no: string; company: string | null; category: string
     location: string | null; driver_name: string | null; description: string; status: string; action_taken: string | null
-    reported_to: string | null; police_report_no: string | null; reporter_name: string | null; reported_by: string | null; media_count: number
+    reported_to: string | null; reporter_name: string | null; reported_by: string | null; media_count: number
 }
 export interface IncidentReport {
     from: string; to: string; company: string | null; total: number
@@ -25,18 +25,18 @@ export function incidentSheets(d: IncidentReport): XlsxSheet[] {
     const I = (v: number, total = false) => ({ v, s: total ? 'totalInt' as const : 'int' as const })
     const title = `Incident Report${d.company ? ` — ${d.company}` : ''} — ${dmy(d.from)} – ${dmy(d.to)}`
     const rows: XlsxRow[] = d.incidents.map((r) => [r.reference, dmyTime(r.occurred_at), r.plate_no, r.company ?? '', r.category,
-        r.location ?? '', r.description, r.status, r.action_taken ?? '', r.reported_to ?? '', r.police_report_no ?? '',
+        r.location ?? '', r.description, r.status, r.action_taken ?? '', r.reported_to ?? '',
         r.reporter_name ?? r.reported_by ?? '', I(r.media_count)])
     const counts = (label: string, m: Record<string, number>): XlsxRow[] =>
         [[H(label), H('Incidents')], ...Object.entries(m).map(([k, n]) => [k, I(n)]), [{ v: 'Total', s: 'total' }, I(d.total, true)], []]
     return [
         {
             name: 'Incidents',
-            widths: [16, 17, 12, 26, 28, 18, 50, 13, 30, 18, 16, 20, 8],
+            widths: [16, 17, 12, 26, 28, 18, 50, 13, 30, 18, 20, 8],
             rows: [
                 [T(title)], [`Total incidents: ${d.total}`],
                 ['Reference', 'Date & Time', 'Plate', 'Bus Operator', 'Type', 'Location', 'Details', 'Status', 'Action Taken',
-                    'Reported To', 'Police Report No', 'Reported By', 'Files'].map(H),
+                    'Reported To', 'Reported By', 'Files'].map(H),
                 ...(rows.length ? rows : [['No incidents in this period.']]),
             ],
         },

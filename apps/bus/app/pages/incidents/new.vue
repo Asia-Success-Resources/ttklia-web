@@ -35,7 +35,7 @@ function nowLocal(): string {
     }).formatToParts(new Date()).map((x) => [x.type, x.value]))
     return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`
 }
-// Reported by: the signed-in staff, as on the paper form (they can change it).
+// Reported by: the signed-in account's name, shown read-only; the API records it (user, 22 Dec 2026).
 const draft = ref<IncidentDraft>({ ...emptyIncidentDraft(), occurred_at: nowLocal(), reporter_name: me.value?.name ?? '' })
 watch(() => me.value?.name, (n) => { if (n && !draft.value.reporter_name) draft.value.reporter_name = n })
 const errors = ref<Record<string, string[]>>({})

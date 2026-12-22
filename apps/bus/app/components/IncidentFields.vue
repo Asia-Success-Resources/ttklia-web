@@ -1,7 +1,8 @@
 <script lang="ts">
 // The incident report's fields (new report page and the Edit modal): when, the bus (plate, operator, driver), what
 // happened (category, where, description), and the Transportation Hub incident report form's reporting part (user,
-// 19 Dec 2026, Research/INCIDENT REPORT.docx): who it was reported to, the police report and who is reporting it.
+// 19 Dec 2026, Research/INCIDENT REPORT.docx): who it was reported to and who is reporting it. User, 22 Dec 2026: no police
+// report, IC number or phone number; "Reported by" is the signed-in account's name (the API sets it), shown read-only.
 // Plate numbers are normalised by the API (upper case, no spaces).
 export interface IncidentDraft {
     occurred_at: string
@@ -12,18 +13,14 @@ export interface IncidentDraft {
     location: string
     description: string
     reported_to: string
-    police_report_date: string
-    police_report_no: string
     reporter_name: string
     reporter_position: string
-    reporter_ic: string
-    reporter_phone: string
 }
 
 export function emptyIncidentDraft(): IncidentDraft {
     return {
         occurred_at: '', plate_no: '', company_id: undefined, driver_name: '', category: '', location: '', description: '',
-        reported_to: '', police_report_date: '', police_report_no: '', reporter_name: '', reporter_position: '', reporter_ic: '', reporter_phone: '',
+        reported_to: '', reporter_name: '', reporter_position: '',
     }
 }
 
@@ -33,8 +30,7 @@ export function incidentPayload(d: IncidentDraft) {
     return {
         occurred_at: d.occurred_at.replace('T', ' '), plate_no: d.plate_no, company_id: d.company_id ? Number(d.company_id) : null,
         driver_name: v(d.driver_name), category: d.category, location: v(d.location), description: d.description,
-        reported_to: v(d.reported_to), police_report_date: v(d.police_report_date), police_report_no: v(d.police_report_no),
-        reporter_name: v(d.reporter_name), reporter_position: v(d.reporter_position), reporter_ic: v(d.reporter_ic), reporter_phone: v(d.reporter_phone),
+        reported_to: v(d.reported_to), reporter_position: v(d.reporter_position),
     }
 }
 </script>
@@ -81,23 +77,11 @@ const d = defineModel<IncidentDraft>({ required: true })
                     <UInput v-model="d.reported_to" maxlength="120" placeholder="Name of the person told" class="w-full" />
                 </OpsFormField>
                 <div class="hidden sm:block" />
-                <OpsFormField label="Police report: date report made" :error="props.fieldError('police_report_date')">
-                    <UInput v-model="d.police_report_date" type="date" class="w-full" />
-                </OpsFormField>
-                <OpsFormField label="Police report number" :error="props.fieldError('police_report_no')">
-                    <UInput v-model="d.police_report_no" maxlength="60" class="w-full" />
-                </OpsFormField>
-                <OpsFormField label="Reported by" :error="props.fieldError('reporter_name')">
-                    <UInput v-model="d.reporter_name" maxlength="120" class="w-full" />
+                <OpsFormField label="Reported by" help="The account that reports it.">
+                    <UInput :model-value="d.reporter_name" disabled class="w-full" />
                 </OpsFormField>
                 <OpsFormField label="Position" :error="props.fieldError('reporter_position')">
                     <UInput v-model="d.reporter_position" maxlength="80" placeholder="e.g. Team leader" class="w-full" />
-                </OpsFormField>
-                <OpsFormField label="IC number" :error="props.fieldError('reporter_ic')">
-                    <UInput v-model="d.reporter_ic" maxlength="20" class="w-full" />
-                </OpsFormField>
-                <OpsFormField label="Phone number" :error="props.fieldError('reporter_phone')">
-                    <UInput v-model="d.reporter_phone" maxlength="20" type="tel" class="w-full" />
                 </OpsFormField>
             </div>
         </div>

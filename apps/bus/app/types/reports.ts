@@ -291,6 +291,8 @@ export interface EntryPaymentRow {
     amount: number
     charge: number
     surcharge: number
+    /** The amount due when the terminal took another amount, else null. */
+    due: number | null
     reference: string | null
     approval_code: string | null
     gate: string | null

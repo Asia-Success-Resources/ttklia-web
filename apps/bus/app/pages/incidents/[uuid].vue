@@ -22,12 +22,8 @@ interface Incident {
     status: 'open' | 'under_review' | 'closed'
     action_taken: string | null
     reported_to: string | null
-    police_report_date: string | null
-    police_report_no: string | null
     reporter_name: string | null
     reporter_position: string | null
-    reporter_ic: string | null
-    reporter_phone: string | null
     registered_bus: boolean
     reported_by_name: string | null
     created_at: string
@@ -118,9 +114,8 @@ function openEdit() {
     draft.value = {
         occurred_at: toLocal(i.occurred_at), plate_no: i.plate_no, company_id: i.company_id ? String(i.company_id) : undefined,
         driver_name: i.driver_name ?? '', category: i.category, location: i.location ?? '', description: i.description,
-        reported_to: i.reported_to ?? '', police_report_date: i.police_report_date ?? '', police_report_no: i.police_report_no ?? '',
-        reporter_name: i.reporter_name ?? i.reported_by_name ?? '', reporter_position: i.reporter_position ?? '', reporter_ic: i.reporter_ic ?? '',
-        reporter_phone: i.reporter_phone ?? '',
+        reported_to: i.reported_to ?? '',
+        reporter_name: i.reporter_name ?? i.reported_by_name ?? '', reporter_position: i.reporter_position ?? '',
     }
     editErrors.value = {}
     editError.value = null
@@ -262,9 +257,7 @@ const card = 'rounded-xl border border-(--ops-border) bg-(--ops-card) p-5'
                         <h3 class="mb-4 text-base font-medium text-highlighted">Reporting</h3>
                         <dl class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                             <div><dt class="text-sm text-muted">Incident reported to</dt><dd class="font-medium">{{ incident.reported_to ?? '-' }}</dd></div>
-                            <div><dt class="text-sm text-muted">Police report</dt><dd class="font-medium">{{ incident.police_report_no ? `${incident.police_report_no} · ${dmy(incident.police_report_date)}` : (incident.police_report_date ? dmy(incident.police_report_date) : 'None') }}</dd></div>
                             <div><dt class="text-sm text-muted">Reported by</dt><dd class="font-medium">{{ incident.reporter_name ?? '-' }}{{ incident.reporter_position ? ` (${incident.reporter_position})` : '' }}</dd></div>
-                            <div><dt class="text-sm text-muted">IC number · phone</dt><dd class="font-medium">{{ incident.reporter_ic ?? '-' }} · {{ incident.reporter_phone ?? '-' }}</dd></div>
                         </dl>
                     </div>
 
