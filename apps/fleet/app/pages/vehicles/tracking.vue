@@ -2,12 +2,13 @@
 // Tracking, laid out as TrackExtreme's own screen (user, 23 Dec 2026, Research/Pasted image (2).png): a side panel with
 // tabs, search, a count per state and the vehicles, the picked vehicle's details under them, and the map edge to edge
 // in the rest of the page. Tabs: Live, History, Alerts (Pasted image (3).png: alert cards on the map, the vehicle's popup)
-// and, under the arrow, v2's Distance report. TrackExtreme's Send Command is left out: it can act on a moving vehicle,
+// and, under the arrow, v2's Distance report and Unbooked use (user, 23 Dec 2026: compare bookings with the trackers to
+// see misuse): drives no booking or trip covers. A vehicle in use now without one is marked in the list and on its popup. TrackExtreme's Send Command is left out: it can act on a moving vehicle,
 // and our token is read-only.
 // The API reads the TrackExtreme trackers every minute (fleet:poll-trackers), so the page reloads every minute too.
 // The distance is worked out from the saved positions (utils/trackDistance.ts).
 // Fit and remove a tracker: PUT / DELETE /fleet/tracking/{id}/device.
-// GET /fleet/tracking, /fleet/tracking/alerts, /fleet/tracking/{id}, /places. Permission: fleet.vehicles_tracking.read, fleet.vehicles.write (doc 27).
+// GET /fleet/tracking, /fleet/tracking/alerts, /fleet/tracking/unbooked, /fleet/tracking/{id}, /places. Permission: fleet.vehicles_tracking.read, fleet.vehicles.write (doc 27).
 useHead({ title: 'Tracking' })
 definePageMeta({ fullBleed: true })
 
@@ -25,6 +26,10 @@ interface Row extends Record<string, unknown> {
     speed_kmh: number | null
     odometer_km: number | null
     vin: string | null
+    /** The booking or trip that covers it now. */
+    job: TrackJob | null
+    /** In use now, engine on or moving, with no booking or trip. */
+    unbooked: boolean
     /** What the tracker said at the last poll (API TrackExtreme::details); null when it was not polled lately. */
     live?: {
         heading: number | null
@@ -94,8 +99,13 @@ const isLive = (r: Row) => !['offline', 'none'].includes(stateOf(r))
 const search = ref('')
 const type = ref<'all' | 'mpv' | 'van' | 'car'>('all')
 const TYPES = [{ label: 'All types', value: 'all' }, { label: 'MPV', value: 'mpv' }, { label: 'Van', value: 'van' }, { label: 'Car', value: 'car' }]
-/** A state of the icon row, or the vehicles with an alert in the last hour. */
-const state = ref<State | 'alert' | null>(null)
+/** A state of the icon row, the vehicles with an alert in the last hour, or those in use without a booking. */
+type Pick = State | 'alert' | 'unbooked'
+const state = ref<Pick | null>(null)
+const MORE_STATES = [
+    { value: 'alert' as const, label: 'Alert in the last hour', icon: 'i-bx-bell', color: 'text-red-600 dark:text-red-400' },
+    { value: 'unbooked' as const, label: 'In use without a booking', icon: 'i-bx-error', color: 'text-red-600 dark:text-red-400' },
+]
 const vehicleClass = ref<string | null>(null)
 const classItems = computed(() => [...new Set(vehicles.value.map((r) => r.vehicle_class))].sort().map((c) => ({
     label: statusLabel(c), type: 'checkbox' as const, checked: vehicleClass.value === c, onUpdateChecked: (on: boolean) => { vehicleClass.value = on ? c : null },
@@ -119,9 +129,10 @@ const found = computed(() => {
 })
 const counts = computed(() => Object.fromEntries(STATES.map((s) => [s.value, found.value.filter((r) => stateOf(r) === s.value).length])) as Record<State, number>)
 const alerting = computed(() => found.value.filter((r) => alertedNow.value.has(r.id)))
-const listed = computed(() => (state.value === 'alert' ? alerting.value : state.value ? found.value.filter((r) => stateOf(r) === state.value) : found.value))
+const unbookedNow = computed(() => found.value.filter((r) => r.unbooked))
+const listed = computed(() => (state.value === 'alert' ? alerting.value : state.value === 'unbooked' ? unbookedNow.value : state.value ? found.value.filter((r) => stateOf(r) === state.value) : found.value))
 
-const countOf = (value: State | 'alert' | null) => (value === null ? found.value.length : value === 'alert' ? alerting.value.length : counts.value[value])
+const countOf = (value: Pick | null) => (value === null ? found.value.length : value === 'alert' ? alerting.value.length : value === 'unbooked' ? unbookedNow.value.length : counts.value[value])
 /** How long it has been in its state; empty while that is not known (the API saw no change yet). */
 const sinceOf = (r: Row) => (r.live?.since && r.live.state === stateOf(r) ? ago(r.live.since) : null)
 
@@ -230,7 +241,7 @@ async function togglePlaces() {
 }
 
 // ---------------------------------------------------------------- History and Distance: v2's form, Malaysia time
-type Method = 'live' | 'history' | 'alerts' | 'distance'
+type Method = 'live' | 'history' | 'alerts' | 'distance' | 'unbooked'
 const METHODS: { label: string; value: Method; icon: string }[] = [
     { label: 'Live', value: 'live', icon: 'i-bx-location' },
     { label: 'History', value: 'history', icon: 'i-bx-history' },
@@ -268,6 +279,39 @@ async function readTrack(id: number, from: Date, to: Date): Promise<TrackPoint[]
     }
 }
 
+// Unbooked use: of the picked vehicle, or of all.
+const MAX_UNBOOKED_DAYS = 7
+const drives = ref<UnbookedDrive[] | null>(null)
+async function fetchUnbooked() {
+    clearTrack()
+    const turn = asked
+    const { from, to } = ask
+    const ms = from && to ? instant(to).getTime() - instant(from).getTime() : 0
+    if (ms <= 0) fetchError.value = 'To must be after From.'
+    else if (ms > MAX_UNBOOKED_DAYS * 86_400_000) fetchError.value = `Please choose ${MAX_UNBOOKED_DAYS} days at most.`
+    if (fetchError.value) return
+    fetching.value = true
+    try {
+        const found = (await api.get<{ data: UnbookedDrive[] }>('/fleet/tracking/unbooked', { from: instant(from).toISOString(), to: instant(to).toISOString(), ...(picked.value ? { vehicle: picked.value } : {}) })).data
+        if (turn === asked) drives.value = found
+    } catch (e) {
+        if (turn === asked) fetchError.value = fleetError(e, 'Unable to load the unbooked use.')
+    } finally {
+        if (turn === asked) fetching.value = false
+    }
+}
+/** The drive's own track on the History tab. */
+function openDrive(d: UnbookedDrive) {
+    const local = (iso: string, addMs = 0) => new Date(new Date(iso).getTime() + 8 * 3_600_000 + addMs).toISOString().slice(0, 16)
+    picked.value = d.vehicle_id
+    following.value = false
+    pin.value = null
+    method.value = 'history'
+    ask.from = local(d.from)
+    ask.to = local(d.to, 60_000)
+    fetchTrack()
+}
+
 let asked = 0
 function clearTrack() {
     asked++
@@ -275,6 +319,7 @@ function clearTrack() {
     fetchError.value = ''
     result.value = null
     points.value = []
+    drives.value = null
 }
 async function fetchTrack() {
     clearTrack()
@@ -312,13 +357,17 @@ function pick(id: number) {
     detailsOpen.value = true
     clearTrack()
     if (isTrack.value) fetchTrack()
-    else look()
+    else {
+        look()
+        if (method.value === 'unbooked') fetchUnbooked()
+    }
 }
 function unpick() {
     picked.value = null
     following.value = false
     focus.value = null
     clearTrack()
+    if (method.value === 'unbooked') fetchUnbooked()
 }
 function follow() {
     following.value = !following.value
@@ -332,7 +381,8 @@ function setMethod(value: Method) {
     if (value === 'live') look()
     else if (value !== 'alerts') {
         ask.to = mytNow()
-        if (picked.value) fetchTrack()
+        if (value === 'unbooked') fetchUnbooked()
+        else if (picked.value) fetchTrack()
     }
 }
 
@@ -417,8 +467,8 @@ const mapUrl = (r: { lat: number | null; lng: number | null }) => `https://www.g
                 >
                     <UIcon :name="m.icon" class="size-4" />{{ m.label }}
                 </button>
-                <UDropdownMenu :items="[{ label: 'Distance report', icon: 'i-bx-route', onSelect: () => setMethod('distance') }]" :content="{ align: 'end' }">
-                    <button type="button" aria-label="More" class="border-t-2 px-1.5" :class="method === 'distance' ? 'border-primary text-primary' : 'border-transparent text-gray-500 hover:text-primary'"><UIcon name="i-bx-chevron-down" class="block size-4" /></button>
+                <UDropdownMenu :items="[{ label: 'Distance report', icon: 'i-bx-route', onSelect: () => setMethod('distance') }, { label: 'Unbooked use', icon: 'i-bx-error', onSelect: () => setMethod('unbooked') }]" :content="{ align: 'end' }">
+                    <button type="button" aria-label="More" class="border-t-2 px-1.5" :class="method === 'distance' || method === 'unbooked' ? 'border-primary text-primary' : 'border-transparent text-gray-500 hover:text-primary'"><UIcon name="i-bx-chevron-down" class="block size-4" /></button>
                 </UDropdownMenu>
             </div>
             <div class="shrink-0 space-y-1 p-2 pb-1">
@@ -431,7 +481,7 @@ const mapUrl = (r: { lat: number | null; lng: number | null }) => `https://www.g
             </div>
             <div class="flex shrink-0 border-b border-(--ops-border) px-2">
                 <button
-                    v-for="s in [{ value: null, label: 'All vehicles', icon: 'i-bx-list-ul', color: 'text-primary' }, ...STATES, { value: 'alert' as const, label: 'Alert in the last hour', icon: 'i-bx-bell', color: 'text-red-600 dark:text-red-400' }]" :key="s.label" type="button"
+                    v-for="s in [{ value: null, label: 'All vehicles', icon: 'i-bx-list-ul', color: 'text-primary' }, ...STATES, ...MORE_STATES]" :key="s.label" type="button"
                     :title="s.label" :aria-label="`${s.label}: ${countOf(s.value)}`" :aria-pressed="state === s.value"
                     class="flex flex-1 items-start justify-center gap-0.5 rounded-t border border-b-0 py-1.5"
                     :class="state === s.value ? 'border-(--ops-border) bg-primary/10' : 'border-transparent hover:bg-primary/5'" @click="state = s.value"
@@ -456,6 +506,7 @@ const mapUrl = (r: { lat: number | null; lng: number | null }) => `https://www.g
                             <span class="block truncate font-medium" :class="isLive(r) ? 'text-green-700 dark:text-green-400' : 'text-gray-700 dark:text-gray-300'">{{ r.plate_no }}<template v-if="r.tracker_id"> - {{ r.tracker_id }}</template></span>
                             <span class="block text-xs text-gray-500">{{ r.has_tracker ? ago(r.recorded_at) : 'No tracker fitted' }}</span>
                         </span>
+                        <UIcon v-if="r.unbooked" name="i-bx-error" class="size-3.5 shrink-0 text-red-600 dark:text-red-400" title="In use without a booking" />
                         <UIcon v-if="alertedNow.has(r.id)" name="i-bx-bell" class="size-3.5 shrink-0 text-red-600 dark:text-red-400" title="Alert in the last hour" />
                         <UIcon :name="stateInfo(r).icon" class="size-4 shrink-0" :class="stateInfo(r).color" :title="stateInfo(r).label" />
                     </button>
@@ -491,6 +542,7 @@ const mapUrl = (r: { lat: number | null; lng: number | null }) => `https://www.g
                             <span class="flex items-center gap-1"><UIcon name="i-bx-calendar" class="size-4" />{{ shown.recorded_at ? formatDateTime(shown.recorded_at) : 'Not seen in 7 days' }}</span>
                             <a v-if="shown.lat !== null" :href="mapUrl(shown)" target="_blank" rel="noopener" title="View on Google Maps" class="flex items-center gap-1 text-blue-700 hover:underline dark:text-blue-400"><UIcon name="i-bx-location" class="size-4" />{{ shown.lat.toFixed(4) }} {{ shown.lng?.toFixed(4) }}</a>
                         </p>
+                        <p v-if="shown.has_tracker" class="flex items-start gap-1 text-xs" :class="{ 'font-semibold text-red-700 dark:text-red-400': shown.unbooked }"><UIcon :name="shown.unbooked ? 'i-bx-error' : 'i-bx-calendar-check'" class="size-4 shrink-0" />{{ jobText(shown) }}</p>
                         <p v-if="shown.has_tracker" class="flex justify-between text-xs">
                             <span v-for="l in levels" :key="l.name" class="flex items-center gap-1" :title="l.value === null ? 'Not known' : `${l.value}%`">
                                 {{ l.name }}<span class="block h-1.5 w-7 border border-gray-300"><span class="block h-full" :style="{ width: `${l.value ?? 0}%`, backgroundColor: l.color }" /></span>
@@ -534,6 +586,28 @@ const mapUrl = (r: { lat: number | null; lng: number | null }) => `https://www.g
                         </li>
                     </ul>
                     <UPagination v-if="alertRows.length > ALERT_PAGE" v-model:page="alertPage" size="xs" :sibling-count="0" class="mt-3" :total="alertRows.length" :items-per-page="ALERT_PAGE" />
+                </template>
+
+                <template v-else-if="method === 'unbooked'">
+                    <form class="space-y-2" @submit.prevent="fetchUnbooked">
+                        <label class="flex items-center gap-2 text-sm"><span class="w-10">From</span><UInput v-model="ask.from" type="datetime-local" class="flex-1" /></label>
+                        <label class="flex items-center gap-2 text-sm"><span class="w-10">To</span><UInput v-model="ask.to" type="datetime-local" class="flex-1" /></label>
+                        <UButton type="submit" block icon="i-bx-search" label="Fetch" :loading="fetching" />
+                    </form>
+                    <UAlert v-if="fetchError" class="mt-2" color="warning" variant="soft" :title="fetchError" />
+                    <template v-if="drives">
+                        <p class="my-2 text-xs text-gray-500">{{ drives.length }} {{ drives.length === 1 ? 'drive' : 'drives' }} without a booking{{ shown ? '' : ', all vehicles' }}. Check for a workshop visit or a booking not keyed in before calling it misuse.</p>
+                        <ul>
+                            <li v-for="d in drives" :key="`${d.vehicle_id} ${d.from}`">
+                                <button type="button" title="Show the track" class="w-full border-b border-(--ops-border) py-1.5 text-left text-xs hover:bg-primary/5" @click="openDrive(d)">
+                                    <span class="flex justify-between gap-2 font-medium text-red-700 dark:text-red-400"><span>{{ d.plate_no }}</span><span class="shrink-0">{{ d.km }} km, {{ d.minutes }} min</span></span>
+                                    <span class="block text-gray-500">{{ formatDateTime(d.from) }}, up to {{ d.top_speed_kmh }} km/h</span>
+                                    <span v-if="d.last_job" class="block text-gray-500">Last booking: {{ jobName(d.last_job) }}</span>
+                                    <span v-if="d.next_job" class="block text-gray-500">Next booking: {{ jobName(d.next_job) }}</span>
+                                </button>
+                            </li>
+                        </ul>
+                    </template>
                 </template>
 
                 <template v-else-if="isTrack">

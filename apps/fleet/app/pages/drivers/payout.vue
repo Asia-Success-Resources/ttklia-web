@@ -2,12 +2,13 @@
 // Driver payout (user, 3 Dec 2026): every trip a driver made, listed under the DRIVER'S NAME, never the car (a car
 // can pass to another driver). The left list is every driver with trips in the days and what they earn; picking one
 // lists each trip: time, booking / trip no., RSVN, from → to, the car that day (for reference), job status,
-// commission and the limo waiting pay (fleet settings: RM 8 once the wait reaches 30 min). Export CSV per driver.
+// commission, the limo waiting pay (fleet settings: RM 8 once the wait reaches 30 min) and the toll, which is in the
+// total (user, 23 Dec 2026). Export CSV per driver.
 // GET /fleet/driver-payouts?from&to, …/{driverId}?from&to. Permission: fleet.reports_drivers.read (doc 27).
 
 useHead({ title: 'Driver payout' })
 
-interface DriverRow { driver_id: number; driver_name: string; driver_no: string | null; trips: number; limo_trips: number; van_trips: number; commission_sen: number; waiting_sen: number; total_sen: number }
+interface DriverRow { driver_id: number; driver_name: string; driver_no: string | null; trips: number; limo_trips: number; van_trips: number; commission_sen: number; waiting_sen: number; toll_sen: number; total_sen: number }
 interface Trip {
     assignment_id: number
     service: string
@@ -24,9 +25,11 @@ interface Trip {
     commission_sen: number
     commission_source: 'keyed' | 'rule' | 'none'
     waiting_sen: number
+    toll_sen: number
+    toll_source: 'keyed' | 'rate' | 'none'
     total_sen: number
 }
-interface Totals { trips: number; commission_sen: number; waiting_sen: number; total_sen: number }
+interface Totals { trips: number; commission_sen: number; waiting_sen: number; toll_sen: number; total_sen: number }
 
 const api = useFleetApi()
 const today = todayYmd()
@@ -77,15 +80,16 @@ onMounted(load)
 const money = (sen: number) => formatSen(sen)
 const when = (iso: string | null) => (iso ? formatDateTime(iso) : '-')
 const sourceNote = { keyed: 'Pay keyed on the job', rule: 'From the driver commission rates', none: 'No commission rate for this zone and vehicle' }
+const tollNote = { keyed: 'Toll recorded on the job', rate: 'From the toll rates', none: 'No toll on record for this trip' }
 
 function exportCsv() {
     const d = detail.value
     if (!d) return
-    const head = ['Date/time', 'Service', 'Booking / trip', 'RSVN', 'From', 'To', 'Car (that day)', 'Job status', 'Waiting (min)', 'Commission (RM)', 'Waiting pay (RM)', 'Total (RM)']
+    const head = ['Date/time', 'Service', 'Booking / trip', 'RSVN', 'From', 'To', 'Car (that day)', 'Job status', 'Waiting (min)', 'Commission (RM)', 'Waiting pay (RM)', 'Toll (RM)', 'Total (RM)']
     const rm = (sen: number) => (sen / 100).toFixed(2)
     const rows = d.trips.map((t) => [when(t.pickup_at), t.service, t.reference ?? '', t.client_reference ?? '', t.from ?? '', t.to ?? '', t.vehicle_plate ?? '', t.job_status,
-        t.waiting_minutes ?? '', rm(t.commission_sen), rm(t.waiting_sen), rm(t.total_sen)])
-    rows.push(['Total', '', '', '', '', '', '', '', '', rm(d.totals.commission_sen), rm(d.totals.waiting_sen), rm(d.totals.total_sen)])
+        t.waiting_minutes ?? '', rm(t.commission_sen), rm(t.waiting_sen), rm(t.toll_sen), rm(t.total_sen)])
+    rows.push(['Total', '', '', '', '', '', '', '', '', rm(d.totals.commission_sen), rm(d.totals.waiting_sen), rm(d.totals.toll_sen), rm(d.totals.total_sen)])
     const csv = [head, ...rows].map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n')
     const a = document.createElement('a')
     a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }))
@@ -160,6 +164,7 @@ function exportCsv() {
                                     <th class="px-3 py-2">Status</th>
                                     <th class="px-3 py-2 text-right">Commission</th>
                                     <th class="px-3 py-2 text-right">Waiting</th>
+                                    <th class="px-3 py-2 text-right">Toll</th>
                                     <th class="px-3 py-2 text-right">Total</th>
                                 </tr>
                             </thead>
@@ -185,21 +190,23 @@ function exportCsv() {
                                         {{ t.waiting_sen ? money(t.waiting_sen) : '-' }}
                                         <p v-if="t.waiting_minutes" class="text-xs text-gray-500">{{ t.waiting_minutes }} min</p>
                                     </td>
+                                    <td class="px-3 py-2 text-right tabular-nums" :title="tollNote[t.toll_source]">{{ t.toll_sen ? money(t.toll_sen) : '-' }}</td>
                                     <td class="px-3 py-2 text-right font-medium tabular-nums">{{ money(t.total_sen) }}</td>
                                 </tr>
-                                <tr v-if="!detail.trips.length"><td colspan="8" class="px-3 py-8 text-center text-gray-500">No trips in these days.</td></tr>
+                                <tr v-if="!detail.trips.length"><td colspan="9" class="px-3 py-8 text-center text-gray-500">No trips in these days.</td></tr>
                             </tbody>
                             <tfoot v-if="detail.trips.length" class="border-t-2 border-(--ops-border) font-semibold">
                                 <tr>
                                     <td class="px-3 py-2" colspan="5">Total · {{ detail.totals.trips }} trips</td>
                                     <td class="px-3 py-2 text-right tabular-nums">{{ money(detail.totals.commission_sen) }}</td>
                                     <td class="px-3 py-2 text-right tabular-nums">{{ money(detail.totals.waiting_sen) }}</td>
+                                    <td class="px-3 py-2 text-right tabular-nums">{{ money(detail.totals.toll_sen) }}</td>
                                     <td class="px-3 py-2 text-right tabular-nums">{{ money(detail.totals.total_sen) }}</td>
                                 </tr>
                             </tfoot>
                         </table>
                     </div>
-                    <p class="px-5 py-3 text-xs text-gray-500"><span class="text-warning">!</span> = no commission rate for that zone and vehicle class (add it under Driver commission, or key the pay on the job).</p>
+                    <p class="px-5 py-3 text-xs text-gray-500"><span class="text-warning">!</span> = no commission rate for that zone and vehicle class (add it under Driver commission, or key the pay on the job). Toll “-” = no toll on record for that trip.</p>
                 </template>
             </div>
         </div>

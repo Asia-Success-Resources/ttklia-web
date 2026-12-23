@@ -1,7 +1,7 @@
 // LTH Revenue Report as the partner's sheet, as ttklia-v2 wrote it (Bus ReportController@chaiReport): sheet
 // "LTH Revenue" (v2 named it CHAI), grouped headers on row 3 and column headers on row 4 from column B, one row per day with the month label
 // merged down its days, and a TOTAL row after each month (SUM formulas; Actual Profit = (H+I+J+K) − (L+M), Sharing
-// Ratio = 5% of it). Bus/Passenger (Arrival), Others Income, Manpower and Others are left blank for the partner.
+// Ratio = 5% of it). Passenger (Arrival), Bus (Arrival) before 17 Dec 2026, Others Income, Manpower and Others are left blank for the partner.
 import type { LthRevenueCells, LthRevenueReport } from '../types/reports'
 import type { XlsxCell, XlsxRow, XlsxSheet } from '../../../../layers/bus-common/app/utils/xlsx'
 import { xlsxDate } from '../../../../layers/bus-common/app/utils/xlsx'
@@ -28,7 +28,7 @@ export function lthRevenueSheets(d: LthRevenueReport): XlsxSheet[] {
         const first = rows.length + 1
         days.forEach((x, i) => {
             rows.push(['', i === 0 ? { v: xlsxDate(`${m.month}-01`), s: 'month' } : blank, { v: xlsxDate(x.date), s: 'date' },
-                { v: x.buses, s: 'cellInt' }, blank, { v: x.pax, s: 'cellInt' }, blank,
+                { v: x.buses, s: 'cellInt' }, x.buses_arrival === null ? blank : { v: x.buses_arrival, s: 'cellInt' }, { v: x.pax, s: 'cellInt' }, blank,
                 { v: x.entry_fee_sen / 100, s: 'cellMoney' }, { v: x.passenger_fee_sen / 100, s: 'cellMoney' },
                 { v: x.commission_sen / 100, s: 'cellMoney' }, blank, blank, blank, blank, blank])
         })
@@ -38,7 +38,7 @@ export function lthRevenueSheets(d: LthRevenueReport): XlsxSheet[] {
         const sum = (col: string, v: number, money = false): XlsxCell => ({ v, f: `SUM(${col}${first}:${col}${last})`, s: money ? 'totalMoney' : 'totalInt' })
         const profit = lthRevenueProfitSen(m) / 100
         rows.push(['', { v: 'TOTAL', s: 'total' }, { v: '', s: 'total' },
-            sum('D', m.buses), sum('E', 0), sum('F', m.pax), sum('G', 0),
+            sum('D', m.buses), sum('E', m.buses_arrival ?? 0), sum('F', m.pax), sum('G', 0),
             sum('H', m.entry_fee_sen / 100, true), sum('I', m.passenger_fee_sen / 100, true), sum('J', m.commission_sen / 100, true),
             sum('K', 0, true), sum('L', 0, true), sum('M', 0, true),
             { v: profit, f: `(H${r}+I${r}+J${r}+K${r})-(L${r}+M${r})`, s: 'totalMoney' },

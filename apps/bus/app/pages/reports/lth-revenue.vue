@@ -3,7 +3,7 @@ import type { LthRevenueCells, LthRevenueReport } from '~/types/reports'
 import { LTH_REVENUE_HEADERS, lthRevenueProfitSen, lthRevenueSheets } from '~/utils/lthRevenueWorkbook'
 
 // LTH Revenue Report, Lalaport only (ttklia-v2 report `chai`): the partner's revenue sheet (v2 "CHAI"), one row per day and a
-// TOTAL per month. The system fills buses, passengers, bus entry fee, passenger fee and ticket commission; arrivals,
+// TOTAL per month. The system fills buses (arrivals are the drop-off buses the gate let in), departing passengers, bus entry fee, passenger fee and ticket commission; arriving passengers,
 // other income and OPEX are for the partner to complete in the Excel file. GET /bus/reports/lth-revenue?from&to.
 // Permission: bus.reports.read.
 useHead({ title: 'LTH Revenue' })
@@ -41,7 +41,7 @@ const n = (v: number) => v.toLocaleString('en-MY')
 const rm = (sen: number) => (sen / 100).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const dmy = (ymd: string) => ymd.split('-').reverse().join('/')
 const monthLabel = (ym: string) => new Date(`${ym}-01T00:00:00`).toLocaleDateString('en-GB', { month: 'short', year: '2-digit' }).replace(' ', '-')
-const cols = (c: LthRevenueCells, total = false) => [n(c.buses), '', n(c.pax), '', rm(c.entry_fee_sen), rm(c.passenger_fee_sen), rm(c.commission_sen),
+const cols = (c: LthRevenueCells, total = false) => [n(c.buses), c.buses_arrival === null ? '' : n(c.buses_arrival), n(c.pax), '', rm(c.entry_fee_sen), rm(c.passenger_fee_sen), rm(c.commission_sen),
     '', '', '', total ? rm(lthRevenueProfitSen(c)) : '', total ? rm(Math.round(lthRevenueProfitSen(c) * 0.05)) : '']
 const monthDays = (m: LthRevenueReport['months'][number]) => data.value!.days.filter((x) => x.date >= m.from && x.date <= m.to)
 
@@ -69,7 +69,7 @@ const tdTotal = 'border border-default px-3 py-2 text-center tabular-nums font-s
             </div>
             <p class="px-4 pb-4 text-xs text-muted">
                 Buses = departures not cancelled or disabled, one per bus; passengers, passenger fee and ticket commission are paid tickets by travel date.
-                Arrivals, Others Income, Manpower and Others are left blank for LTH to fill in the Excel file; Actual Profit there is (A − B), here A only.
+                Bus arrivals = drop-off buses recorded at the gate, from 17 Dec 2026. Passenger arrivals, Others Income, Manpower and Others are left blank for LTH to fill in the Excel file; Actual Profit there is (A − B), here A only.
             </p>
             <UAlert v-if="error" class="mx-4 mb-4 w-auto" color="error" variant="soft" :title="error" />
         </div>

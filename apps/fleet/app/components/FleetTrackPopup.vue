@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The picked vehicle's popup on the map: speed, how long it has been in its state, when, where, and what can be done.
 const props = defineProps<{
-    vehicle: { id: number; plate_no: string; tracker_id: string | null; recorded_at: string | null; lat: number | null; lng: number | null; speed_kmh: number | null }
+    vehicle: { id: number; plate_no: string; tracker_id: string | null; recorded_at: string | null; lat: number | null; lng: number | null; speed_kmh: number | null; has_tracker: boolean; job: TrackJob | null; unbooked: boolean }
     live: boolean
     stateLabel: string
     since: string | null
@@ -31,6 +31,7 @@ const mapUrl = computed(() => `https://www.google.com/maps?q=${props.vehicle.lat
             <UIcon :name="live ? 'i-bx-rss' : 'i-bx-signal-slash'" class="size-4" :class="live ? 'text-green-600' : 'text-gray-400'" />
             <span class="ms-auto rounded bg-gray-200 px-1.5 py-0.5">{{ since ? `${stateLabel} ${since}` : stateLabel }}</span>
         </p>
+        <p v-if="vehicle.has_tracker" class="mt-2 flex items-start gap-1" :class="{ 'font-semibold text-red-700': vehicle.unbooked }"><UIcon :name="vehicle.unbooked ? 'i-bx-error' : 'i-bx-calendar-check'" class="size-4 shrink-0" />{{ jobText(vehicle) }}</p>
         <p class="mt-2 flex items-center gap-1"><UIcon name="i-bx-clock" class="size-4" />{{ formatDateTime(vehicle.recorded_at) }}</p>
         <a :href="mapUrl" target="_blank" rel="noopener" title="View on Google Maps" class="mt-1 flex items-center gap-1 !text-blue-700 hover:underline"><UIcon name="i-bx-location" class="size-4" />{{ vehicle.lat?.toFixed(4) }}, {{ vehicle.lng?.toFixed(4) }}</a>
         <div class="mt-3 flex gap-1.5 border-t border-gray-200 pt-3">

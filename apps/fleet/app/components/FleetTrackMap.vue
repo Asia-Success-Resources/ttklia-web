@@ -141,11 +141,11 @@ watch(() => props.focus, look)
 </template>
 
 <style>
-/* The plate beside its dot, as on TrackExtreme's map: plain text with a white edge, no box. */
-.leaflet-tooltip.fleet-plate { padding: 0; border: 0; background: none; box-shadow: none; color: #14532d; font-size: 12px; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff; }
+/* The plate beside its vehicle: dark text on a white label with a soft border, readable on any part of the map. */
+.leaflet-tooltip.fleet-plate { padding: 1px 6px; border: 1px solid rgb(0 0 0 / 0.18); border-radius: 5px; background: rgb(255 255 255 / 0.94); box-shadow: 0 1px 3px rgb(0 0 0 / 0.25); color: #111827; font-size: 12px; font-weight: 600; line-height: 16px; }
 .leaflet-tooltip.fleet-plate::before { display: none; }
 .leaflet-tooltip.fleet-plate-muted { color: #4b5563; }
-.leaflet-tooltip.fleet-plate-picked { color: #000; font-weight: 700; }
+.leaflet-tooltip.fleet-plate-picked { border-color: #111827; color: #000; font-weight: 700; }
 .fleet-vehicle-alert { outline: 2px dashed #dc2626; outline-offset: 1px; }
 .fleet-popup .leaflet-popup-content { margin: 12px 14px; font: inherit; }
 </style>

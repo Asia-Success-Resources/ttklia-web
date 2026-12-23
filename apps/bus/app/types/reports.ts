@@ -72,6 +72,8 @@ export interface CreditDifferenceReport {
 // LTH Revenue Report, Lalaport only (GET bus/reports/lth-revenue).
 export interface LthRevenueCells {
     buses: number
+    /** Drop-off buses that came in; null for days before the gate recorded them (17 Dec 2026). */
+    buses_arrival: number | null
     pax: number
     entry_fee_sen: number
     passenger_fee_sen: number
