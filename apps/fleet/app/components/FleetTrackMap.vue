@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import type { Leaflet } from '../utils/leaflet'
 
-// Vehicles as arrows in their direction (a dot when it is not known), grey when `muted`, with their label beside them
-// (`markers`; click emits `pick`), or one vehicle's way as a line (`path`). `labels` false hides the plates.
+// Vehicles seen from above, turned to their direction and coloured by `state` (vehicleIcon.ts), with their label beside
+// them, grey when `muted` (`markers`; click emits `pick`), or one vehicle's way as a line (`path`). `labels` false hides the plates.
 // `focus` moves the view to one place (`zoom` left out: not closer than it is). An `alert` marker has a red dashed frame.
 // The selected marker opens the `popup` slot. `places` are pickup points and the like; `pin` marks where an alert was.
 // The view fits everything the first time there is something to show; a later refresh leaves the user's view alone.
 const props = withDefaults(defineProps<{
-    markers?: { id: number; lat: number; lng: number; label: string; heading: number | null; muted?: boolean; selected?: boolean; alert?: boolean }[]
+    markers?: { id: number; lat: number; lng: number; label: string; shape: ReturnType<typeof vehicleShape>; state: string; heading: number | null; muted?: boolean; selected?: boolean; alert?: boolean }[]
     path?: { lat: number; lng: number }[]
     focus?: { lat: number; lng: number; zoom?: number } | null
     places?: { id: number; lat: number; lng: number; name: string }[]
@@ -37,11 +37,9 @@ function text(label: string) {
 }
 
 function icon(m: (typeof props.markers)[number]) {
-    const [fill, edge] = m.muted ? ['#c4c8cf', '#8b919c'] : ['#22a315', '#0f5f08']
-    const shape = m.heading === null ? '<circle cx="12" cy="12" r="6"/>' : '<path d="M12 2 21 12.5h-4.8V21H7.8v-8.5H3Z"/>'
     return L.divIcon({
-        className: `fleet-arrow${m.alert ? ' fleet-arrow-alert' : ''}`, iconSize: [22, 22], iconAnchor: [11, 11],
-        html: `<svg viewBox="0 0 24 24" width="22" height="22" fill="${fill}" stroke="${edge}" stroke-width="1.5" stroke-linejoin="round" style="transform:rotate(${Number(m.heading ?? 0)}deg)">${shape}</svg>`,
+        className: `fleet-vehicle${m.alert ? ' fleet-vehicle-alert' : ''}`, iconSize: [36, 36], iconAnchor: [18, 18],
+        html: vehicleSvg(m.shape, m.state, m.heading, 36),
     })
 }
 
@@ -61,7 +59,7 @@ function drawPopup() {
         return
     }
     if (bubble) bubble.setLatLng([at.lat, at.lng])
-    else bubble = L.popup({ closeButton: false, closeOnClick: false, autoClose: false, closeOnEscapeKey: false, autoPan: false, minWidth: 256, maxWidth: 256, offset: [0, -6], className: 'fleet-popup' }).setLatLng([at.lat, at.lng]).setContent(popupEl.value).openOn(map)
+    else bubble = L.popup({ closeButton: false, closeOnClick: false, autoClose: false, closeOnEscapeKey: false, autoPan: false, minWidth: 256, maxWidth: 256, offset: [0, -14], className: 'fleet-popup' }).setLatLng([at.lat, at.lng]).setContent(popupEl.value).openOn(map)
 }
 
 function drawPlaces() {
@@ -79,7 +77,7 @@ function draw() {
         const marker = L.marker([m.lat, m.lng], { icon: icon(m), title: m.label, zIndexOffset: m.selected ? 1000 : 0 }).on('click', () => emit('pick', m.id)).addTo(layer)
         if (props.labels || m.selected) {
             const className = `fleet-plate${m.muted ? ' fleet-plate-muted' : ''}${m.selected ? ' fleet-plate-picked' : ''}`
-            marker.bindTooltip(text(m.label), { permanent: true, direction: 'right', offset: [8, 4], className })
+            marker.bindTooltip(text(m.label), { permanent: true, direction: 'right', offset: [14, 0], className })
         }
     }
     const path = props.path.map((p) => [p.lat, p.lng])
@@ -148,6 +146,6 @@ watch(() => props.focus, look)
 .leaflet-tooltip.fleet-plate::before { display: none; }
 .leaflet-tooltip.fleet-plate-muted { color: #4b5563; }
 .leaflet-tooltip.fleet-plate-picked { color: #000; font-weight: 700; }
-.fleet-arrow-alert { outline: 2px dashed #dc2626; outline-offset: 1px; }
+.fleet-vehicle-alert { outline: 2px dashed #dc2626; outline-offset: 1px; }
 .fleet-popup .leaflet-popup-content { margin: 12px 14px; font: inherit; }
 </style>

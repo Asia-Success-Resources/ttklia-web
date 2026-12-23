@@ -143,7 +143,7 @@ const detailsOpen = ref(true)
 const labels = ref(true)
 const mapBox = useTemplateRef<{ fitAll: () => void }>('mapBox')
 const markers = computed(() => listed.value.filter((r) => r.lat !== null && r.lng !== null && (!chosen.value.size || chosen.value.has(r.id))).map((r) => ({
-    id: r.id, lat: r.lat!, lng: r.lng!, heading: r.live?.heading ?? null, muted: !isLive(r), label: r.plate_no, selected: r.id === picked.value, alert: alertMarks.value && alertedNow.value.has(r.id),
+    id: r.id, lat: r.lat!, lng: r.lng!, shape: vehicleShape(r.type, r.vehicle_class), state: stateOf(r), heading: r.live?.heading ?? null, muted: !isLive(r), label: r.plate_no, selected: r.id === picked.value, alert: alertMarks.value && alertedNow.value.has(r.id),
 })))
 
 // ---------------------------------------------------------------- alerts
@@ -449,7 +449,8 @@ const mapUrl = (r: { lat: number | null; lng: number | null }) => `https://www.g
                         :class="{ 'bg-primary/10': r.id === picked }" :aria-current="r.id === picked" @click="pick(r.id)"
                     >
                         <span class="grid size-6 shrink-0 place-items-center rounded-full border border-(--ops-border)">
-                            <svg viewBox="0 0 24 24" class="size-4" :fill="isLive(r) ? '#22a315' : '#c4c8cf'" aria-hidden="true"><path d="M12 2 21 12.5h-4.8V21H7.8v-8.5H3Z" /></svg>
+                            <!-- eslint-disable-next-line vue/no-v-html -- vehicleSvg: fixed shapes and colours only -->
+                            <span v-html="vehicleSvg(vehicleShape(r.type, r.vehicle_class), stateOf(r), null, 22)" />
                         </span>
                         <span class="min-w-0 flex-1 leading-tight">
                             <span class="block truncate font-medium" :class="isLive(r) ? 'text-green-700 dark:text-green-400' : 'text-gray-700 dark:text-gray-300'">{{ r.plate_no }}<template v-if="r.tracker_id"> - {{ r.tracker_id }}</template></span>
