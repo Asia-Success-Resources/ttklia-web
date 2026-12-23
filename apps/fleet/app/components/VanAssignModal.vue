@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import type { VanBookingRow } from '~/utils/vanBookings'
+import type { FleetCar, PoolDriver } from '~/utils/vanCars'
 
 // Make a trip from the bookings waiting at one pickup point on one day (user, 9 Dec 2026): pick the bookings and the
 // car, and the trip gets its trip ID with its driver. One van takes 14 passengers; when no van is free, limos take 5
-// each. POST /fleet/van-trips/plan (VanTripPlanController). Used by the trips board (per pickup point, "+ Add trip")
+// each. Each driver comes with the car assigned to them; another can be chosen (user, 23 Dec 2026). POST /fleet/van-trips/plan (VanTripPlanController). Used by the trips board (per pickup point, "+ Add trip")
 // and the bookings board (a waiting booking's driver cell).
 
 const props = defineProps<{
@@ -21,7 +22,8 @@ const emit = defineEmits<{ saved: [tripNo: string] }>()
 const api = useFleetApi()
 const toast = useToast()
 const routes = useApiAll<{ id: number; name: string; code: string; status: string; pickup_point?: { name: string } | null }>({ path: '/fleet/van-routes', workspaceScoped: true })
-const drivers = useApiAll<{ id: number; name: string; usual_vehicle: string | null; usual_vehicle_id: number | null; usual_vehicle_type: string | null; day_status: string }>({
+const cars = useApiAll<FleetCar>({ path: '/vehicles', workspaceScoped: true })
+const drivers = useApiAll<PoolDriver>({
     path: '/fleet/drivers/today',
     workspaceScoped: true,
     query: () => ({ date: props.date }),
@@ -31,6 +33,8 @@ const form = reactive({
     routeId: undefined as number | undefined,
     picked: new Set<string>(),
     driverIds: [] as number[],
+    /** Driver id → the car they take. */
+    carOf: {} as Record<number, number | undefined>,
     pickup: '',
     back: '',
     pax: '',
@@ -50,9 +54,13 @@ const pax = computed(() => (pickedBookings.value.length ? pickedBookings.value.r
 
 const chosen = computed(() => form.driverIds.map((id) => drivers.rows.value.find((d) => d.id === id)).filter((d): d is NonNullable<typeof d> => !!d))
 const isVan = (d: { usual_vehicle_type: string | null }) => d.usual_vehicle_type === 'van'
+/** The cars a picked driver can take: not those of the other picked drivers. */
+const carsFor = (d: PoolDriver) => carOptions(cars.rows.value, d, form.driverIds.filter((id) => id !== d.id).map((id) => form.carOf[id]).filter((v): v is number => !!v))
+const takesVan = (d: PoolDriver) => !!carsFor(d).find((c) => c.value === form.carOf[d.id])?.isVan
+const carMissing = computed(() => chosen.value.find((d) => !form.carOf[d.id]))
 const capacity = computed(() => {
     if (!chosen.value.length) return null
-    return chosen.value.some(isVan) ? VAN_PAX : LIMO_PAX * chosen.value.length
+    return chosen.value.some(takesVan) ? VAN_PAX : LIMO_PAX * chosen.value.length
 })
 const over = computed(() => capacity.value !== null && pax.value > capacity.value)
 
@@ -60,6 +68,8 @@ watch(open, (o) => {
     if (!o) return
     form.routeId = props.routeId ?? undefined
     form.driverIds = []
+    form.carOf = {}
+    if (!cars.rows.value.length) cars.load()
     Object.assign(form, { query: '', remarks: '', pax: '', error: '', errors: {}, saving: false })
     if (!routes.rows.value.length) routes.load()
     drivers.load()
@@ -81,18 +91,19 @@ function toggleBooking(uuid: string) {
     form.picked = next
 }
 
-/** A van goes alone; limos (up to 4) go together. */
-function toggleDriver(d: { id: number; usual_vehicle_id: number | null; usual_vehicle_type: string | null; name: string }) {
-    if (!d.usual_vehicle_id) {
-        toast.add({ title: `${d.name} has no car today`, description: 'Set their car on the Teeko Drivers page first.', color: 'warning', icon: 'i-bx-alert-circle' })
-        return
-    }
+/** A van goes alone; limos (up to 4) go together. The driver's own car comes first, unless another driver has it. */
+function toggleDriver(d: PoolDriver) {
     if (form.driverIds.includes(d.id)) {
         form.driverIds = form.driverIds.filter((id) => id !== d.id)
         return
     }
     if (isVan(d)) form.driverIds = [d.id]
-    else form.driverIds = [...form.driverIds.filter((id) => !chosen.value.find((c) => c.id === id && isVan(c))), d.id].slice(-4)
+    else form.driverIds = [...chosen.value.filter((c) => !takesVan(c)).map((c) => c.id), d.id].slice(-4)
+    form.carOf[d.id] = carsFor(d).find((c) => c.own && !c.disabled)?.value
+}
+function setCar(d: PoolDriver, vehicleId: number) {
+    form.carOf[d.id] = vehicleId
+    if (takesVan(d)) form.driverIds = [d.id]
 }
 const driverOptions = computed(() => {
     const q = form.query.trim().toLowerCase()
@@ -104,6 +115,10 @@ const routeItems = computed(() => routes.rows.value.filter((r) => r.status === '
 const err = (key: string) => form.errors[key]?.[0] ?? Object.entries(form.errors).find(([k]) => k.startsWith(`${key}.`))?.[1]?.[0]
 
 async function save() {
+    if (carMissing.value) {
+        form.errors = { drivers: [`Choose the car for ${carMissing.value.name}`] }
+        return
+    }
     Object.assign(form, { saving: true, error: '', errors: {} })
     try {
         const res = await api.post<{ data: { trip_no: string } }>('/fleet/van-trips/plan', {
@@ -114,7 +129,7 @@ async function save() {
             pickup_time: form.pickup || undefined,
             return_time: form.back || undefined,
             remarks: form.remarks || undefined,
-            drivers: chosen.value.map((d) => ({ driver_id: d.id, vehicle_id: d.usual_vehicle_id })),
+            drivers: chosen.value.map((d) => ({ driver_id: d.id, vehicle_id: form.carOf[d.id] })),
         })
         toast.add({ title: `Trip ${res.data.trip_no} made`, color: 'success' })
         open.value = false
@@ -170,13 +185,22 @@ async function save() {
                 </span>
             </div>
             <p class="text-xs text-gray-500">One van takes {{ VAN_PAX }}. When no van is free, pick limos: {{ LIMO_PAX }} each, up to 4.</p>
-            <div v-if="chosen.length" class="flex flex-wrap gap-1.5">
-                <span v-for="d in chosen" :key="d.id" class="flex items-center gap-1 rounded-full bg-(--gm-action) px-2.5 py-1 text-xs font-medium text-white">
-                    {{ d.name }} · {{ d.usual_vehicle }} · {{ isVan(d) ? 'Van' : 'Limo' }}
-                    <button type="button" :aria-label="`Remove ${d.name}`" @click="toggleDriver(d)"><UIcon name="i-bx-x" class="size-3.5" /></button>
-                </span>
+            <!-- Each picked driver with their car: the one assigned to them, or another -->
+            <div v-for="d in chosen" :key="d.id" class="flex items-center gap-2 rounded-lg border border-(--ops-border) px-3 py-2">
+                <span class="min-w-0 flex-1 truncate text-sm font-medium">{{ d.name }}</span>
+                <USelectMenu
+                    :model-value="form.carOf[d.id]"
+                    :items="carsFor(d)"
+                    value-key="value"
+                    placeholder="Choose the car"
+                    :aria-label="`Car for ${d.name}`"
+                    :loading="cars.pending.value"
+                    class="w-60 shrink-0"
+                    @update:model-value="setCar(d, $event as number)"
+                />
+                <button type="button" :aria-label="`Remove ${d.name}`" @click="toggleDriver(d)"><UIcon name="i-bx-x" class="size-4" /></button>
             </div>
-            <p v-if="over" class="text-sm text-error">{{ pax }} passengers do not fit: untick bookings{{ chosen.some(isVan) ? ' (the rest go on another trip)' : ' or add limos' }}.</p>
+            <p v-if="over" class="text-sm text-error">{{ pax }} passengers do not fit: untick bookings{{ chosen.some(takesVan) ? ' (the rest go on another trip)' : ' or add limos' }}.</p>
             <UInput v-model="form.query" icon="i-bx-search" placeholder="Search driver or plate" class="w-full" />
             <div class="max-h-56 divide-y divide-(--ops-border) overflow-y-auto rounded-lg border border-(--ops-border)">
                 <button

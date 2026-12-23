@@ -11,176 +11,176 @@ export default defineAppConfig({
         "fullscreen": true,
         "menu": [
                 {
-                        "title": "Today",
-                        "items": [
-                                {
-                                        "label": "Today",
-                                        "to": "/",
-                                        "icon": "i-bx-calendar-event",
-                                        "permission": "fleet.dashboard.read"
-                                },
-                                {
-                                        "label": "Drivers today",
-                                        "to": "/drivers/today",
-                                        "icon": "i-bx-user-check",
-                                        "permission": "fleet.drivers_today.read"
-                                },
-                                {
-                                        "label": "Attendance",
-                                        "to": "/drivers/attendance",
-                                        "icon": "i-bx-calendar-check",
-                                        "permission": "fleet.drivers_today.read"
-                                }
-                        ]
+                "title": "Today",
+                "items": [
+                        {
+                                "label": "Today",
+                                "to": "/",
+                                "icon": "i-bx-calendar-event",
+                                "permission": "fleet.dashboard.read"
+                        },
+                        {
+                                "label": "Drivers today",
+                                "to": "/drivers/today",
+                                "icon": "i-bx-user-check",
+                                "permission": "fleet.drivers_today.read"
+                        },
+                        {
+                                "label": "Attendance",
+                                "to": "/drivers/attendance",
+                                "icon": "i-bx-calendar-check",
+                                "permission": "fleet.drivers_today.read"
+                        }
+                    ]
                 },
                 {
-                        "title": "Limo",
-                        "items": [
-                                {
+                    "title": "Limo",
+                    "items": [
+                            {
                                 "label": "Bookings",
                                 "to": "/limo",
                                 "icon": "i-bx-car",
                                 "permission": "fleet.limo.read"
-                                },
-                                {
+                            },
+                            {
                                 "label": "Inbox",
                                 "to": "/limo/inbox",
                                 "icon": "i-bx-inbox",
                                 "permission": "fleet.limo_inbox.read",
                                 "countKey": "fleet.limo.inbox"
-                                },
-                                {
+                            },
+                            {
                                 "label": "Changes",
                                 "to": "/limo/changes",
                                 "icon": "i-bx-git-compare",
                                 "permission": "fleet.limo_changes.read",
                                 "countKey": "fleet.limo.changes"
-                                },
-                                {
+                            },
+                            {
                                 "label": "Pending",
                                 "to": "/limo/pending",
                                 "icon": "i-bx-hourglass",
                                 "permission": "fleet.limo_pending.read"
-                                },
-                                {
+                            },
+                            {
                                 "label": "Import sheet",
                                 "to": "/limo/import",
                                 "icon": "i-bx-arrow-in-down-square-half",
                                 "permission": "fleet.limo.write"
-                                }
-                        ]
+                            }
+                    ]
                 },
                 {
                 "title": "Van",
                 "items": [
                         {
-                        "label": "Bookings",
-                        "to": "/van/bookings",
-                        "icon": "i-bx-receipt",
-                        "permission": "fleet.van_seats.read"
+                            "label": "Bookings",
+                            "to": "/van/bookings",
+                            "icon": "i-bx-receipt",
+                            "permission": "fleet.van_seats.read"
                         },
                         {
-                        "label": "Trips",
-                        "to": "/van/trips",
-                        "icon": "i-bx-bus",
-                        "permission": "fleet.van_trips.read"
+                            "label": "Trips",
+                            "to": "/van/trips",
+                            "icon": "i-bx-bus",
+                            "permission": "fleet.van_trips.read"
                         },
                         {
-                        "label": "Import sheet",
-                        "to": "/van/import",
-                        "icon": "i-bx-arrow-in-down-square-half",
-                        "permission": "fleet.van_trips.write"
+                            "label": "Import sheet",
+                            "to": "/van/import",
+                            "icon": "i-bx-arrow-in-down-square-half",
+                            "permission": "fleet.van_trips.write"
                         },
                         {
-                        "label": "Routes",
-                        "to": "/van/routes",
-                        "icon": "i-bx-route",
-                        "permission": "fleet.van_routes.read"
+                            "label": "Routes",
+                            "to": "/van/routes",
+                            "icon": "i-bx-route",
+                            "permission": "fleet.van_routes.read"
                         },
                         {
-                        "label": "Rosters",
-                        "to": "/van/rosters",
-                        "icon": "i-bx-calendar-detail",
-                        "permission": "fleet.van_rosters.read"
+                            "label": "Rosters",
+                            "to": "/van/rosters",
+                            "icon": "i-bx-calendar-detail",
+                            "permission": "fleet.van_rosters.read"
                         },
                         {
-                        "label": "Passengers",
-                        "to": "/van/passengers",
-                        "icon": "i-bx-user-id-card",
-                        "permission": "fleet.passengers.read"
+                            "label": "Passengers",
+                            "to": "/van/passengers",
+                            "icon": "i-bx-user-id-card",
+                            "permission": "fleet.passengers.read"
                         },
                         {
-                        "label": "Fuel",
-                        "to": "/van/fuel",
-                        "icon": "i-bx-petrol-pump",
-                        "permission": "fleet.van_fuel.read"
+                            "label": "Fuel",
+                            "to": "/van/fuel",
+                            "icon": "i-bx-petrol-pump",
+                            "permission": "fleet.van_fuel.read"
                         }
                 ]
-                },
-                {
+            },
+            {
                 "title": "Rentals",
-                "items": [
+                "items":[
                         {
-                        "label": "Rentals",
-                        "to": "/rentals",
-                        "icon": "i-bx-car-key",
-                        "permission": "fleet.rentals.read"
+                            "label": "Rentals",
+                            "to": "/rentals",
+                            "icon": "i-bx-car-key",
+                            "permission": "fleet.rentals.read"
                         }
                 ]
-                },
-                {
+            },
+            {
                 "title": "Drivers",
                 "items": [
                         {
-                        "label": "Drivers",
-                        "to": "/drivers",
-                        "icon": "i-bx-steering-wheel",
-                        "permission": "fleet.drivers.read"
+                            "label": "Drivers",
+                            "to": "/drivers",
+                            "icon": "i-bx-steering-wheel",
+                            "permission": "fleet.drivers.read"
                         },
                         {
-                        "label": "Drivers expiry",
-                        "to": "/drivers/expiry",
-                        "icon": "i-bx-alarm-exclamation",
-                        "permission": "fleet.drivers_expiry.read"
+                            "label": "Drivers expiry",
+                            "to": "/drivers/expiry",
+                            "icon": "i-bx-alarm-exclamation",
+                            "permission": "fleet.drivers_expiry.read"
                         },
                         {
-                        "label": "Driver payout",
-                        "to": "/drivers/payout",
-                        "icon": "i-bx-wallet-note",
-                        "permission": "fleet.reports_drivers.read"
+                            "label": "Driver payout",
+                            "to": "/drivers/payout",
+                            "icon": "i-bx-wallet-note",
+                            "permission": "fleet.reports_drivers.read"
                         }
                 ]
-                },
-                {
+            },
+            {
                 "title": "Vehicles",
                 "items": [
                         {
-                        "label": "Vehicles",
-                        "to": "/vehicles",
-                        "icon": "i-bx-truck",
-                        "permission": "fleet.vehicles.read"
+                            "label": "Vehicles",
+                            "to": "/vehicles",
+                            "icon": "i-bx-truck",
+                            "permission": "fleet.vehicles.read"
                         },
                         {
-                        "label": "Issues",
-                        "to": "/vehicles/issues",
-                        "icon": "i-bx-badge-exclamation",
-                        "permission": "fleet.vehicles_issues.read"
+                            "label": "Issues",
+                            "to": "/vehicles/issues",
+                            "icon": "i-bx-badge-exclamation",
+                            "permission": "fleet.vehicles_issues.read"
                         },
                         {
-                        "label": "Maintenance",
-                        "to": "/vehicles/maintenance",
-                        "icon": "i-bx-spanner",
-                        "permission": "fleet.vehicles_maintenance.read"
+                            "label": "Maintenance",
+                            "to": "/vehicles/maintenance",
+                            "icon": "i-bx-spanner",
+                            "permission": "fleet.vehicles_maintenance.read"
                         },
                         {
-                        "label": "Tracking",
-                        "to": "/vehicles/tracking",
-                        "icon": "i-bx-radar",
-                        "permission": "fleet.vehicles_tracking.read"
+                            "label": "Tracking",
+                            "to": "/vehicles/tracking",
+                            "icon": "i-bx-radar",
+                            "permission": "fleet.vehicles_tracking.read"
                         }
                 ]
-                },
-                {
+            },
+            {
                 "title": "Clients",
                 "items": [
                         {
@@ -190,8 +190,8 @@ export default defineAppConfig({
                         "permission": "fleet.clients.read"
                         }
                 ]
-                },
-                {
+            },
+            {
                 "title": "Configuration",
                 "items": [
                         {
@@ -243,8 +243,8 @@ export default defineAppConfig({
                         "permission": "fleet.settings.read"
                         }
                 ]
-                },
-                {
+            },
+            {
                 "title": "Reports",
                 "items": [
                         {
@@ -266,7 +266,7 @@ export default defineAppConfig({
                         "permission": "fleet.reports_drivers.read"
                         }
                 ]
-                }
+            }
         ]
-        },
+    },
 })

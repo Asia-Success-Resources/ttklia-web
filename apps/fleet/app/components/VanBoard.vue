@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { FleetCar, PoolDriver } from '~/utils/vanCars'
 import type { VanColumnKey, VanLeg, VanRow, VanStatus } from '~/utils/vanBoard'
 import type { VanBookingRow } from '~/utils/vanBookings'
 
@@ -9,7 +10,8 @@ import type { VanBookingRow } from '~/utils/vanBookings'
 //
 // GET /ops/w/{workspace}/fleet/van-trips?from&to (one month at a time) and …/months for the month list. Edits save at
 // once (PATCH /fleet/van-trips/{id}): Enter in Remarks or Pax, the time pickers, the status chip and the route picker.
-// The driver picker assigns the driver with the vehicle they last drove (POST /fleet/assignments). A van driver
+// The driver picker asks for the driver, then their car: the one assigned to them first, or any other (user, 23 Dec
+// 2026; POST /fleet/assignments). A van driver
 // replaces whoever is on the trip; when no van is free, limo drivers are added instead, as many as the pax need at 6 a
 // limo, each both ways or one way (the return from Genting may have other limo drivers).
 // Trips are made each night from the rosters (doc 19). Since 9 Dec 2026 (user) bookings come first (Van > Bookings)
@@ -58,7 +60,8 @@ const waitingList = useApiAll<VanBookingRow>({
 })
 const reloadAll = () => Promise.all([list.load(), waitingList.load()])
 const routes = useApiAll<{ id: number; name: string; code: string; status: string }>({ path: '/fleet/van-routes', workspaceScoped: true })
-const drivers = useApiAll<{ id: number; name: string; usual_vehicle: string | null; usual_vehicle_id: number | null; usual_vehicle_type: string | null; day_status: string }>({
+const cars = useApiAll<FleetCar>({ path: '/vehicles', workspaceScoped: true })
+const drivers = useApiAll<PoolDriver>({
     path: '/fleet/drivers/today',
     workspaceScoped: true,
 })
@@ -75,6 +78,7 @@ onMounted(() => {
     loadMonths()
     routes.load()
     drivers.load()
+    cars.load()
 })
 watch(activeMonth, () => reloadAll())
 
@@ -430,6 +434,7 @@ function openStatusMenu(row: VanRow, event: MouseEvent) {
 function openPickerMenu(row: VanRow, key: VanColumnKey, event: MouseEvent) {
     statusMenu.row = null
     limoLeg.value = 'both'
+    carDriver.value = null
     if (pickerMenu.row === row && pickerMenu.key === key) pickerMenu.row = null
     else place(pickerMenu, row, key, event)
 }
@@ -445,10 +450,17 @@ function setStatus(status: VanStatus) {
     patch(row, { status }, 'Status')
 }
 
-const pickerNoun = computed(() => (pickerMenu.key === 'driverName' ? 'driver' : 'route'))
+/** The driver picked in the menu, whose car is asked next. */
+const carDriver = ref<PoolDriver | null>(null)
+const pickerNoun = computed(() => (pickerMenu.key !== 'driverName' ? 'route' : carDriver.value ? 'car' : 'driver'))
 const pickerOptions = computed(() => {
     const q = pickerMenu.query.trim().toLowerCase()
-    const options = pickerMenu.key === 'driverName'
+    const options: { id: number; name: string; sub: string; own?: boolean; disabled?: boolean }[] = pickerMenu.key === 'driverName' && carDriver.value
+        ? carOptions(cars.rows.value, carDriver.value).map((c) => ({
+            id: c.value, name: c.plate, own: c.own, disabled: c.disabled,
+            sub: [c.isVan ? 'Van' : 'Limo', c.disabled ? 'off the road' : c.own ? 'assigned car' : ''].filter(Boolean).join(' · '),
+        }))
+        : pickerMenu.key === 'driverName'
         ? drivers.rows.value.map((d) => ({
             id: d.id,
             name: d.name,
@@ -460,24 +472,29 @@ const pickerOptions = computed(() => {
 async function setPicker(id: number) {
     const row = pickerMenu.row
     const key = pickerMenu.key
-    pickerMenu.row = null
     if (!row) return
-    if (key === 'route') return patch(row, { van_route_id: id }, 'Route')
-    // Driver: their usual vehicle goes with them. A van replaces everyone on the trip; a limo (no van free) is added
-    // on the chosen leg, and a van on the trip comes off first.
-    const driver = drivers.rows.value.find((d) => d.id === id)
-    if (!driver?.usual_vehicle_id) {
-        toast.add({ title: 'No usual vehicle for this driver', color: 'warning', icon: 'i-bx-alert-circle' })
+    if (key === 'route') {
+        pickerMenu.row = null
+        return patch(row, { van_route_id: id }, 'Route')
+    }
+    if (!carDriver.value) {
+        carDriver.value = drivers.rows.value.find((d) => d.id === id) ?? null
+        pickerMenu.query = ''
         return
     }
-    const isVan = driver.usual_vehicle_type === 'van'
+    // Driver and car. A van replaces everyone on the trip; a limo (no van free) is added
+    // on the chosen leg, and a van on the trip comes off first.
+    const driver = carDriver.value
+    const isVan = !!carOptions(cars.rows.value, driver).find((c) => c.value === id)?.isVan
+    pickerMenu.row = null
+    carDriver.value = null
     const current = row.drivers ?? []
     const off = isVan ? current : current.filter((d) => d.is_van)
     // Someone comes off an assigned trip: that is an exchange, which needs a reason (user, 11 Dec 2026).
-    if (off.length) return openExchange(row, off[0]!.assignment_id, driver.id)
+    if (off.length) return openExchange(row, off[0]!.assignment_id, driver.id, id)
     try {
         await api.post('/fleet/assignments', {
-            van_trip_id: row.id, driver_id: driver.id, vehicle_id: driver.usual_vehicle_id, ...(isVan ? {} : { leg: limoLeg.value }),
+            van_trip_id: row.id, driver_id: driver.id, vehicle_id: id, ...(isVan ? {} : { leg: limoLeg.value }),
         })
         toast.add({ title: `${driver.name} assigned`, color: 'success' })
     } catch (e) {
@@ -522,10 +539,10 @@ async function completeTrip(t: VanRow) {
 }
 
 // Exchange the driver of an assigned trip, with a reason (VanExchangeDriverModal; user, 11 Dec 2026).
-const exchange = reactive({ open: false, trip: null as VanRow | null, preselect: null as number | null, driverId: null as number | null })
-function openExchange(trip: VanRow, assignmentId: number | null = null, driverId: number | null = null) {
+const exchange = reactive({ open: false, trip: null as VanRow | null, preselect: null as number | null, driverId: null as number | null, vehicleId: null as number | null })
+function openExchange(trip: VanRow, assignmentId: number | null = null, driverId: number | null = null, vehicleId: number | null = null) {
     pickerMenu.row = null
-    Object.assign(exchange, { open: true, trip, preselect: assignmentId, driverId })
+    Object.assign(exchange, { open: true, trip, preselect: assignmentId, driverId, vehicleId })
 }
 
 /** The leg a limo driver picked next is added on (a van always drives both ways). */
@@ -1120,7 +1137,7 @@ function deletePicked() {
         </div>
 
         <!-- Status and picker popovers: teleported, so the groups' scroll containers do not clip them -->
-        <VanExchangeDriverModal v-if="exchange.trip" v-model:open="exchange.open" :trip-no="exchange.trip.trip_no" :date="exchange.trip.service_date" :drivers="exchange.trip.drivers ?? []" :preselect="exchange.preselect" :preselect-driver="exchange.driverId" @saved="reloadAll" />
+        <VanExchangeDriverModal v-if="exchange.trip" v-model:open="exchange.open" :trip-no="exchange.trip.trip_no" :date="exchange.trip.service_date" :drivers="exchange.trip.drivers ?? []" :preselect="exchange.preselect" :preselect-driver="exchange.driverId" :preselect-vehicle="exchange.vehicleId" @saved="reloadAll" />
         <VanAssignModal v-model:open="assign.open" :date="assign.date" :route-id="assign.routeId" :waiting="waitingList.rows.value" :preselect="assign.preselect" @saved="onTripMade" />
 
         <UModal :open="!!pickupView" title="Pick Up Point" :description="pickupView ? `${pickupView.trip_no} · ${pickupView.route_name ?? ''}` : undefined" :ui="{ content: 'max-w-md' }" @update:open="(o) => { if (!o) pickupView = null }">
@@ -1254,6 +1271,11 @@ function deletePicked() {
                             </div>
                         </div>
                     </template>
+                    <!-- Second step: the picked driver's car -->
+                    <button v-if="carDriver" type="button" class="flex items-center gap-1 text-left text-[13px] font-medium text-(--gm-board-text)" @click="carDriver = null; pickerMenu.query = ''">
+                        <UIcon name="i-bx-chevron-left" class="size-4 shrink-0" aria-label="Back to drivers" />
+                        <span class="truncate">Car for {{ carDriver.name }}</span>
+                    </button>
                     <div class="relative">
                         <UIcon name="i-bx-search" class="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-(--gm-board-placeholder)" />
                         <input
@@ -1268,7 +1290,9 @@ function deletePicked() {
                             v-for="option in pickerOptions"
                             :key="option.id"
                             type="button"
-                            class="flex min-h-8 items-center justify-between gap-2 rounded-sm bg-(--gm-board-chip) px-3 py-1 text-[14px] font-medium text-white transition hover:bg-(--gm-board-chip-hover)"
+                            class="flex min-h-8 items-center justify-between gap-2 rounded-sm px-3 py-1 text-[14px] font-medium text-white transition disabled:cursor-not-allowed disabled:opacity-50"
+                            :class="option.own ? 'bg-(--gm-action)' : 'bg-(--gm-board-chip) hover:bg-(--gm-board-chip-hover)'"
+                            :disabled="option.disabled"
                             @click="setPicker(option.id)"
                         >
                             <span class="truncate">{{ option.name }}</span>
