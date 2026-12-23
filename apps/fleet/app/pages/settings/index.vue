@@ -170,7 +170,7 @@ const err = (k: string) => errors.value[k]?.[0] ?? Object.entries(errors.value).
                 <UCard>
                     <template #header><h5 class="font-semibold">Waiting Time</h5></template>
                     <div class="grid gap-5 md:grid-cols-4">
-                        <UFormField label="Waiting charge per hour (RM)" :error="err('waiting_charge_per_hour_rm')" help="Charged to the client for each hour of waiting.">
+                        <UFormField label="Waiting charge per hour (RM)" :error="err('waiting_charge_per_hour_rm')" help="Charged to the client for the waiting time (WC) on a limo booking and shown in Remarks: 30 minutes is half of it. A new rate applies to waiting times saved after it.">
                             <UInput v-model="form.waiting_charge_per_hour_rm" type="number" min="0" step="0.01" class="w-full" />
                         </UFormField>
                         <UFormField label="Driver waiting commission per hour (RM)" :error="err('waiting_commission_per_hour_rm')" help="Added to the driver commission for each hour of waiting.">

@@ -361,7 +361,10 @@ function setTripStatus(status: LimoStatus) {
     patch(row, { status }, 'Status')
 }
 
-/** Waiting Charge (WC): hours on the trip, shown in Remarks as on the sheet. A closed booking still takes it. */
+/**
+ * Waiting Charge (WC): hours on the trip, shown in Remarks as on the sheet with the amount, which the API works out from
+ * the Settings rate per hour. A closed booking still takes it.
+ */
 const waitingHours = ref('')
 watch(() => statusMenu.row, (row) => {
     waitingHours.value = row?.waiting_minutes ? String(row.waiting_minutes / 60) : ''
@@ -645,7 +648,7 @@ function deletePicked() {
                                                 title="Waiting charge: change it from the status"
                                                 :disabled="!canWrite"
                                                 @click="openStatusMenu(row, $event)"
-                                            >{{ waitingText(row.waiting_minutes) }}</button>
+                                            >{{ waitingRemark(row.waiting_minutes, row.waiting_charge_sen) }}</button>
                                             <span
                                                 class="min-w-0 flex-1 truncate px-1 text-center outline-none"
                                                 :contenteditable="canWrite"
@@ -805,6 +808,7 @@ function deletePicked() {
                                 <button type="submit" class="ml-auto rounded-sm px-2 py-1 text-[13px] font-medium text-black" :style="{ backgroundColor: WAITING_COLOR }">Save</button>
                                 <button v-if="statusMenu.row.waiting_minutes" type="button" class="rounded-sm px-2 py-1 text-[13px] text-(--gm-board-text-muted) hover:text-white" @click="saveWaiting(true)">Clear</button>
                             </form>
+                            <p class="mt-1.5 text-[12px] text-(--gm-board-text-muted)">Charged at the rate per hour in Settings. Change the amount on the booking.</p>
                         </div>
                     </div>
                 </div>

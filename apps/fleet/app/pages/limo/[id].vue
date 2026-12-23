@@ -113,7 +113,7 @@ const fields = computed(() => {
         { label: 'Vehicle', value: `${b.vehicle_class}${b.vehicles_needed > 1 ? ` × ${b.vehicles_needed}` : ''}` },
         { label: 'Flight', value: b.flight_no },
         { label: 'Requests', value: b.requirements.map((r) => REQUIREMENTS.find((x) => x.value === r)?.label ?? r).join(', ') || null },
-        { label: 'Remarks', value: [waitingText(b.waiting_minutes), b.remarks].filter(Boolean).join(' · ') || null },
+        { label: 'Remarks', value: [waitingRemark(b.waiting_minutes, b.waiting_charge_sen), b.remarks].filter(Boolean).join(' · ') || null },
         { label: 'Source', value: statusLabel(b.source) },
         { label: 'Keyed by', value: b.created_by_name },
     ]
@@ -180,8 +180,13 @@ function openExtra() {
     showExtra({ waiting_minutes: b.waiting_minutes ? String(b.waiting_minutes) : '', waiting_rm: toRm(b.waiting_charge_sen), extra_rm: toRm(b.extra_charge_sen), toll_rm: toRm(b.toll_sen), remarks: b.remarks ?? '' })
 }
 async function saveExtra() {
+    // New minutes with the amount left as it was (or emptied): left out, so the API charges the Settings rate per hour.
+    const b = booking.value!
+    const newWait = (minutes: string | number) => Number(minutes || 0) !== (b.waiting_minutes ?? 0)
+    const amountKept = (rm: string | number) => (toSen(String(rm ?? '')) ?? 0) === b.waiting_charge_sen
     if (await submitExtra((d) => api.patch(`/fleet/bookings/${uuid.value}`, {
-        waiting_minutes: d.waiting_minutes ? Number(d.waiting_minutes) : null, waiting_charge_sen: toSen(d.waiting_rm) ?? 0,
+        waiting_minutes: d.waiting_minutes ? Number(d.waiting_minutes) : null,
+        ...(newWait(d.waiting_minutes) && (amountKept(d.waiting_rm) || String(d.waiting_rm ?? '') === '') ? {} : { waiting_charge_sen: toSen(d.waiting_rm) ?? 0 }),
         extra_charge_sen: toSen(d.extra_rm) ?? 0, toll_sen: toSen(d.toll_rm) ?? 0, remarks: d.remarks || null,
     }))) {
         toast.add({ title: 'Charges saved', color: 'success' })
@@ -419,7 +424,10 @@ const changeLabel = (k: string) => k.replace(/_/g, ' ')
 
     <OpsFormModal v-model:open="extra.open" title="Charges After the Job" :saving="extra.saving" :error="extra.error" submit-label="Save Charges" @submit="saveExtra">
         <OpsFormField label="Waiting charge, WC (minutes)" :error="extraError('waiting_minutes')"><UInput v-model="extra.data.waiting_minutes" type="number" min="0" class="w-full" /></OpsFormField>
-        <OpsFormField label="Waiting charge (RM)" :error="extraError('waiting_charge_sen')"><UInput v-model="extra.data.waiting_rm" type="number" min="0" step="0.01" class="w-full" /></OpsFormField>
+        <OpsFormField label="Waiting charge (RM)" :error="extraError('waiting_charge_sen')">
+            <UInput v-model="extra.data.waiting_rm" type="number" min="0" step="0.01" class="w-full" />
+            <p class="mt-1 text-xs text-gray-500">When only the minutes change, this is worked out from the rate per hour in Settings.</p>
+        </OpsFormField>
         <OpsFormField label="Extra charge (RM)" :error="extraError('extra_charge_sen')"><UInput v-model="extra.data.extra_rm" type="number" min="0" step="0.01" class="w-full" /></OpsFormField>
         <OpsFormField label="Toll (RM)" :error="extraError('toll_sen')"><UInput v-model="extra.data.toll_rm" type="number" min="0" step="0.01" class="w-full" /></OpsFormField>
         <OpsFormField label="Remarks" full :error="extraError('remarks')"><UInput v-model="extra.data.remarks" class="w-full" /></OpsFormField>

@@ -15,6 +15,8 @@ export interface LimoRow {
     limo_status_color: string | null
     /** Waiting Charge: shown in Remarks with the hours, as on the sheet. */
     waiting_minutes: number | null
+    /** What the client pays for the wait: the Settings rate per hour, or the amount staff keyed on the booking. */
+    waiting_charge_sen: number
     cancellation?: string | null
     /** RFC 3339 UTC (doc 04); shown in Asia/Kuala_Lumpur. */
     pickup_at: string
@@ -103,6 +105,11 @@ export type ShownStatus = ReturnType<typeof shownStatus>
 export function waitingText(minutes: number | null | undefined): string | null {
     if (!minutes) return null
     return minutes % 60 === 0 ? `WC ${minutes / 60} h` : minutes > 60 ? `WC ${Math.floor(minutes / 60)} h ${minutes % 60} min` : `WC ${minutes} min`
+}
+/** "WC 2 h · RM 160.00": the wait with its charge, when there is one. */
+export function waitingRemark(minutes: number | null | undefined, chargeSen: number | null | undefined): string | null {
+    const text = waitingText(minutes)
+    return text && chargeSen ? `${text} · RM ${(chargeSen / 100).toFixed(2)}` : text
 }
 export const WAITING_COLOR = '#ffff00'
 

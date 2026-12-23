@@ -105,7 +105,7 @@ const columns = computed<TableColumn<Row>[]>(() => [
     </OpsListPage>
     <p class="mt-3 text-sm text-gray-500">
         The board lists these in this order, then the trip's own progress (Confirmed, Assigned, In progress, Completed).
-        Waiting charge is not a status: set its hours from the status popover, and it shows in Remarks.
+        Waiting charge is not a status: set its hours from the status popover, and it shows in Remarks with the charge (rate per hour in Settings).
     </p>
 
     <OpsFormModal v-model:open="form.open" :title="editing ? 'Edit Limo Status' : 'New Limo Status'" :saving="form.saving" :error="form.error" submit-label="Save Status" @submit="save">
