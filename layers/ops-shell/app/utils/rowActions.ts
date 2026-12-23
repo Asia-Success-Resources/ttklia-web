@@ -1,3 +1,5 @@
+// Imported, not looked up by name: Nuxt does not resolve component names in a plain .ts file, and the menu stayed empty.
+import { UButton, UDropdownMenu } from '#components'
 import type { DropdownMenuItem, TableColumn } from '@nuxt/ui'
 
 /**
@@ -12,8 +14,8 @@ export function actionsColumn<T>(items: (row: T) => DropdownMenuItem[]): TableCo
         cell: ({ row }) => {
             const menu = items(row.original)
             if (!menu.length) return null
-            return h(resolveComponent('UDropdownMenu'), { items: menu, content: { align: 'end' } }, () =>
-                h(resolveComponent('UButton'), { icon: 'i-bx-dots-horizontal-rounded', color: 'neutral', variant: 'ghost', 'aria-label': 'Actions' }),
+            return h(UDropdownMenu, { items: menu, content: { align: 'end' } }, () =>
+                h(UButton, { icon: 'i-bx-dots-horizontal-rounded', color: 'neutral', variant: 'ghost', 'aria-label': 'Actions' }),
             )
         },
     }

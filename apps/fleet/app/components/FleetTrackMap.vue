@@ -2,11 +2,13 @@
 import type { Leaflet } from '../utils/leaflet'
 
 // Vehicles as dots (`markers`, grey when `muted`; click emits `pick`) or one vehicle's way as a line (`path`).
+// `focus` moves the view to one place.
 // The view fits everything the first time there is something to show; a later refresh leaves the user's view alone.
 const props = withDefaults(defineProps<{
     markers?: { id: number; lat: number; lng: number; label: string; muted?: boolean }[]
     path?: { lat: number; lng: number }[]
-}>(), { markers: () => [], path: () => [] })
+    focus?: { lat: number; lng: number } | null
+}>(), { markers: () => [], path: () => [], focus: null })
 const emit = defineEmits<{ pick: [id: number] }>()
 
 const el = ref<HTMLElement | null>(null)
@@ -20,6 +22,10 @@ function text(label: string) {
     const span = document.createElement('span')
     span.textContent = label
     return span
+}
+
+function look() {
+    if (map && props.focus) map.setView([props.focus.lat, props.focus.lng], 16)
 }
 
 function draw() {
@@ -50,6 +56,7 @@ onMounted(async () => {
         map = L.map(el.value).setView([3.0, 101.6], 9)
         L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors' }).addTo(map)
         draw()
+        look()
     } catch (e) {
         failed.value = e instanceof Error ? e.message : 'The map could not be loaded.'
     }
@@ -57,6 +64,7 @@ onMounted(async () => {
 onBeforeUnmount(() => map?.remove())
 watch(() => props.markers, draw)
 watch(() => props.path, () => { fitted = false; draw() })
+watch(() => props.focus, look)
 </script>
 
 <template>
