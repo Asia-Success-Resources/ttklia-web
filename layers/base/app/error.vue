@@ -2,7 +2,9 @@
 import type { NuxtError } from '#app'
 
 const props = defineProps<{ error: NuxtError }>()
-const title = computed(() => (props.error.statusCode === 404 ? 'Not found' : 'Something went wrong'))
+// 403: no access, or a page or link whose time limit has passed (the message says which).
+const TITLES: Record<number, string> = { 403: 'Access closed', 404: 'Not found' }
+const title = computed(() => TITLES[props.error.statusCode ?? 0] ?? 'Something went wrong')
 </script>
 
 <template>
