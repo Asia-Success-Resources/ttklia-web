@@ -1,12 +1,13 @@
 <script setup lang="ts">
 // Tracking, laid out as TrackExtreme's own screen (user, 23 Dec 2026, Research/Pasted image (2).png): a side panel with
 // tabs, search, a count per state and the vehicles, the picked vehicle's details under them, and the map edge to edge
-// in the rest of the page. The tabs are v2's methods: Live, History and Distance (From, To, Fetch). TrackExtreme's
-// alerts, commands and POI are left out: we do not read or send those.
+// in the rest of the page. Tabs: Live, History, Alerts (Pasted image (3).png: alert cards on the map, the vehicle's popup)
+// and, under the arrow, v2's Distance report. TrackExtreme's Send Command is left out: it can act on a moving vehicle,
+// and our token is read-only.
 // The API reads the TrackExtreme trackers every minute (fleet:poll-trackers), so the page reloads every minute too.
 // The distance is worked out from the saved positions (utils/trackDistance.ts).
 // Fit and remove a tracker: PUT / DELETE /fleet/tracking/{id}/device.
-// GET /fleet/tracking, /fleet/tracking/{id}. Permission: fleet.vehicles_tracking.read, fleet.vehicles.write (doc 27).
+// GET /fleet/tracking, /fleet/tracking/alerts, /fleet/tracking/{id}, /places. Permission: fleet.vehicles_tracking.read, fleet.vehicles.write (doc 27).
 useHead({ title: 'Tracking' })
 definePageMeta({ fullBleed: true })
 
@@ -23,6 +24,7 @@ interface Row extends Record<string, unknown> {
     lng: number | null
     speed_kmh: number | null
     odometer_km: number | null
+    vin: string | null
     /** What the tracker said at the last poll (API TrackExtreme::details); null when it was not polled lately. */
     live?: {
         heading: number | null
@@ -35,6 +37,9 @@ interface Row extends Record<string, unknown> {
         output: boolean
         io: string | null
         ad1_percent: number | null
+        engine_hours?: number | null
+        state?: string
+        since?: string | null
         tracker_km: number | null
     } | null
 }
@@ -57,6 +62,8 @@ async function load() {
     }
     now.value = Date.now()
     loaded.value = true
+    if (following.value) look()
+    await loadAlerts()
 }
 let timer: ReturnType<typeof setInterval> | undefined
 onMounted(() => {
@@ -87,14 +94,36 @@ const isLive = (r: Row) => !['offline', 'none'].includes(stateOf(r))
 const search = ref('')
 const type = ref<'all' | 'mpv' | 'van' | 'car'>('all')
 const TYPES = [{ label: 'All types', value: 'all' }, { label: 'MPV', value: 'mpv' }, { label: 'Van', value: 'van' }, { label: 'Car', value: 'car' }]
-const state = ref<State | null>(null)
+/** A state of the icon row, or the vehicles with an alert in the last hour. */
+const state = ref<State | 'alert' | null>(null)
+const vehicleClass = ref<string | null>(null)
+const classItems = computed(() => [...new Set(vehicles.value.map((r) => r.vehicle_class))].sort().map((c) => ({
+    label: statusLabel(c), type: 'checkbox' as const, checked: vehicleClass.value === c, onUpdateChecked: (on: boolean) => { vehicleClass.value = on ? c : null },
+})))
+// Several vehicles ticked in the list: the map shows only those.
+const choosing = ref(false)
+const chosen = ref<Set<number>>(new Set())
+function toggleChoosing() {
+    choosing.value = !choosing.value
+    chosen.value = new Set()
+}
+function choose(id: number) {
+    const next = new Set(chosen.value)
+    if (!next.delete(id)) next.add(id)
+    chosen.value = next
+}
 const plain = (v: string) => v.toLowerCase().replace(/\s+/g, '')
 const found = computed(() => {
     const q = plain(search.value)
-    return vehicles.value.filter((r) => (type.value === 'all' || r.type === type.value) && (!q || plain(r.plate_no).includes(q) || !!r.tracker_id?.includes(q)))
+    return vehicles.value.filter((r) => (type.value === 'all' || r.type === type.value) && (!vehicleClass.value || r.vehicle_class === vehicleClass.value) && (!q || plain(r.plate_no).includes(q) || !!r.tracker_id?.includes(q)))
 })
 const counts = computed(() => Object.fromEntries(STATES.map((s) => [s.value, found.value.filter((r) => stateOf(r) === s.value).length])) as Record<State, number>)
-const listed = computed(() => (state.value ? found.value.filter((r) => stateOf(r) === state.value) : found.value))
+const alerting = computed(() => found.value.filter((r) => alertedNow.value.has(r.id)))
+const listed = computed(() => (state.value === 'alert' ? alerting.value : state.value ? found.value.filter((r) => stateOf(r) === state.value) : found.value))
+
+const countOf = (value: State | 'alert' | null) => (value === null ? found.value.length : value === 'alert' ? alerting.value.length : counts.value[value])
+/** How long it has been in its state; empty while that is not known (the API saw no change yet). */
+const sinceOf = (r: Row) => (r.live?.since && r.live.state === stateOf(r) ? ago(r.live.since) : null)
 
 /** "45s", "12m", "3h 13m", "2d 4h": how long ago it was heard from. */
 function ago(iso: string | null): string {
@@ -113,16 +142,99 @@ const panelOpen = ref(true)
 const detailsOpen = ref(true)
 const labels = ref(true)
 const mapBox = useTemplateRef<{ fitAll: () => void }>('mapBox')
-const markers = computed(() => listed.value.filter((r) => r.lat !== null && r.lng !== null).map((r) => ({
-    id: r.id, lat: r.lat!, lng: r.lng!, heading: r.live?.heading ?? null, muted: !isLive(r), label: r.plate_no, selected: r.id === picked.value,
+const markers = computed(() => listed.value.filter((r) => r.lat !== null && r.lng !== null && (!chosen.value.size || chosen.value.has(r.id))).map((r) => ({
+    id: r.id, lat: r.lat!, lng: r.lng!, heading: r.live?.heading ?? null, muted: !isLive(r), label: r.plate_no, selected: r.id === picked.value, alert: alertMarks.value && alertedNow.value.has(r.id),
 })))
 
+// ---------------------------------------------------------------- alerts
+/** The last 24 hours' alerts, newest first. */
+const alerts = ref<TrackAlert[]>([])
+const alertError = ref('')
+const HOUR = 3_600_000
+/** At first, cards show only what just happened; after that, every alert that comes in while the page is open. */
+const CARD_AGE = 10 * 60_000
+const closed = ref<Set<string>>(new Set())
+let seen: Set<string> | null = null
+/** What this person chose, kept in this browser. */
+const kept = useCookie<{ cards: boolean; sound: boolean; off: string[] }>('fleet_track_alerts', { default: () => ({ cards: true, sound: false, off: [] }), maxAge: 31_536_000 })
+const alertMarks = ref(true)
+const alertedNow = computed(() => new Set(alerts.value.filter((a) => now.value - new Date(a.at).getTime() < HOUR).map((a) => a.vehicle_id)))
+const kinds = computed(() => [...new Set([...alerts.value.map((a) => alertKind(a.type)), ...kept.value.off])].sort())
+const cards = computed(() => (kept.value.cards ? alerts.value.filter((a) => !closed.value.has(a.id) && !kept.value.off.includes(alertKind(a.type))) : []))
+async function loadAlerts() {
+    try {
+        const list = (await api.get<{ data: TrackAlert[] }>('/fleet/tracking/alerts')).data
+        const before = seen
+        const fresh = list.filter((a) => (before ? !before.has(a.id) : Date.now() - new Date(a.at).getTime() < CARD_AGE))
+        const isFresh = new Set(fresh.map((a) => a.id))
+        closed.value = new Set([...closed.value, ...list.filter((a) => !before?.has(a.id) && !isFresh.has(a.id)).map((a) => a.id)])
+        seen = new Set(list.map((a) => a.id))
+        alerts.value = list
+        alertError.value = ''
+        if (before && kept.value.sound && fresh.some((a) => cards.value.includes(a))) alertSound()
+    } catch (e) {
+        alertError.value = fleetError(e, 'Unable to load the alerts.')
+    }
+}
+function closeCards(ids: string[]) {
+    closed.value = new Set([...closed.value, ...ids])
+}
+function setSound(sound: boolean) {
+    kept.value = { ...kept.value, sound }
+    if (sound) alertSound()
+}
+const alertItems = computed(() => [
+    [
+        { label: 'Alert cards on the map', type: 'checkbox' as const, checked: kept.value.cards, onUpdateChecked: (cards: boolean) => { kept.value = { ...kept.value, cards } } },
+        { label: 'Sound', type: 'checkbox' as const, checked: kept.value.sound, onUpdateChecked: setSound },
+    ],
+    [
+        { label: 'Cards for', type: 'label' as const },
+        ...kinds.value.map((kind) => ({
+            label: kind, type: 'checkbox' as const, checked: !kept.value.off.includes(kind),
+            onUpdateChecked: (on: boolean) => { kept.value = { ...kept.value, off: on ? kept.value.off.filter((k) => k !== kind) : [...kept.value.off, kind] } },
+        })),
+    ],
+])
+const typeItems = computed(() => TYPES.map((t) => ({ label: t.label, type: 'checkbox' as const, checked: type.value === t.value, onUpdateChecked: () => { type.value = t.value as typeof type.value } })))
+const viewItems = computed(() => [
+    { label: 'Plates', type: 'checkbox' as const, checked: labels.value, onUpdateChecked: (on: boolean) => { labels.value = on } },
+    { label: 'Red frame: alert in the last hour', type: 'checkbox' as const, checked: alertMarks.value, onUpdateChecked: (on: boolean) => { alertMarks.value = on } },
+])
+
+// The Alerts tab: of the picked vehicle, or of all.
+const alertKindPicked = ref('all')
+const ALERT_PAGE = 50
+const alertPage = ref(1)
+const alertRows = computed(() => alerts.value.filter((a) => (picked.value ? a.vehicle_id === picked.value : true) && (alertKindPicked.value === 'all' || alertKind(a.type) === alertKindPicked.value)))
+watch([picked, alertKindPicked], () => { alertPage.value = 1 })
+const pin = ref<{ lat: number; lng: number; label: string } | null>(null)
+function locate(a: TrackAlert) {
+    if (a.lat === null || a.lng === null) {
+        toast.add({ title: 'This alert came without a position', color: 'warning' })
+        return
+    }
+    following.value = false
+    pin.value = { lat: a.lat, lng: a.lng, label: `${a.plate_no}: ${alertKind(a.type)}, ${formatDateTime(a.at)}` }
+    focus.value = { lat: a.lat, lng: a.lng, zoom: 15 }
+}
+
+// ---------------------------------------------------------------- places (POI)
+interface Place { id: number; name: string; lat: number | string | null; lng: number | string | null }
+const placeList = useApiAll<Place>({ path: '/places', workspaceScoped: true })
+const placesOn = ref(false)
+const places = computed(() => (placesOn.value ? placeList.rows.value.map((p) => ({ id: p.id, name: p.name, lat: Number(p.lat), lng: Number(p.lng) })).filter((p) => p.lat && p.lng) : []))
+async function togglePlaces() {
+    placesOn.value = !placesOn.value
+    if (placesOn.value && !placeList.rows.value.length) await placeList.load()
+}
+
 // ---------------------------------------------------------------- History and Distance: v2's form, Malaysia time
-type Method = 'live' | 'history' | 'distance'
+type Method = 'live' | 'history' | 'alerts' | 'distance'
 const METHODS: { label: string; value: Method; icon: string }[] = [
     { label: 'Live', value: 'live', icon: 'i-bx-location' },
     { label: 'History', value: 'history', icon: 'i-bx-history' },
-    { label: 'Distance', value: 'distance', icon: 'i-bx-route' },
+    { label: 'Alerts', value: 'alerts', icon: 'i-bx-bell' },
 ]
 const MAX_DAYS = 31
 /** The API's most positions in one answer; a longer track is read in parts. */
@@ -137,7 +249,10 @@ const fetchError = ref('')
 /** What was fetched for the picked vehicle; null = nothing yet. */
 const result = ref<{ from: string; to: string } | null>(null)
 const points = ref<TrackPoint[]>([])
-const focus = ref<{ lat: number; lng: number } | null>(null)
+const focus = ref<{ lat: number; lng: number; zoom?: number } | null>(null)
+/** The map stays on the picked vehicle at every refresh. */
+const following = ref(false)
+const isTrack = computed(() => method.value === 'history' || method.value === 'distance')
 const historyPage = ref(1)
 const historyRows = computed(() => points.value.slice((historyPage.value - 1) * HISTORY_PAGE, historyPage.value * HISTORY_PAGE))
 
@@ -184,30 +299,38 @@ async function fetchTrack() {
         if (turn === asked) fetching.value = false
     }
 }
-function look() {
+function look(zoom?: number) {
     const r = shown.value
-    focus.value = r && r.lat !== null && r.lng !== null ? { lat: r.lat, lng: r.lng } : null
+    focus.value = r && r.lat !== null && r.lng !== null ? { lat: r.lat, lng: r.lng, zoom } : null
 }
 /** A vehicle picked in the list or on the map; History and Distance read its track at once. */
 function pick(id: number) {
+    if (picked.value !== id) following.value = false
     picked.value = id
+    pin.value = null
     panelOpen.value = true
     detailsOpen.value = true
     clearTrack()
-    if (method.value === 'live') look()
-    else fetchTrack()
+    if (isTrack.value) fetchTrack()
+    else look()
 }
 function unpick() {
     picked.value = null
+    following.value = false
     focus.value = null
     clearTrack()
+}
+function follow() {
+    following.value = !following.value
+    if (following.value) look()
 }
 function setMethod(value: Method) {
     if (method.value === value) return
     method.value = value
+    pin.value = null
     clearTrack()
     if (value === 'live') look()
-    else {
+    else if (value !== 'alerts') {
         ask.to = mytNow()
         if (picked.value) fetchTrack()
     }
@@ -226,10 +349,15 @@ const tiles = computed<[string, string][]>(() => {
     const r = shown.value
     if (!r) return []
     const ad1 = r.live?.ad1_percent
+    const hours = r.live?.engine_hours
     return [
-        ['Ignition', yesNo(r.live?.ignition)], ['Class', statusLabel(r.vehicle_class)], ['Odometer', km(r)],
+        ['Ignition', yesNo(r.live?.ignition)], ['Engine Hours', hours === null || hours === undefined ? '—' : `${hours.toLocaleString('en-MY')} h`], ['Odometer', km(r)],
         ['IO', r.live?.io ?? '—'], ['AD1 Percent', ad1 === null || ad1 === undefined ? '—' : `${ad1}%`],
     ]
+})
+const about = computed<[string, string][]>(() => {
+    const r = shown.value
+    return r ? [['License Plate', r.plate_no], ['VIN', r.vin || '—'], ['Class', statusLabel(r.vehicle_class)]] : []
 })
 async function copyId(id: string) {
     try {
@@ -271,6 +399,7 @@ function askRemove(r: Row) {
     })
 }
 
+const askTracker = (r: Row) => show({ id: r.id, plate: r.plate_no, tracker_id: '', odometer_baseline_km: r.odometer_km ? String(r.odometer_km) : '' })
 const mapUrl = (r: { lat: number | null; lng: number | null }) => `https://www.google.com/maps?q=${r.lat},${r.lng}`
 </script>
 
@@ -288,27 +417,35 @@ const mapUrl = (r: { lat: number | null; lng: number | null }) => `https://www.g
                 >
                     <UIcon :name="m.icon" class="size-4" />{{ m.label }}
                 </button>
+                <UDropdownMenu :items="[{ label: 'Distance report', icon: 'i-bx-route', onSelect: () => setMethod('distance') }]" :content="{ align: 'end' }">
+                    <button type="button" aria-label="More" class="border-t-2 px-1.5" :class="method === 'distance' ? 'border-primary text-primary' : 'border-transparent text-gray-500 hover:text-primary'"><UIcon name="i-bx-chevron-down" class="block size-4" /></button>
+                </UDropdownMenu>
             </div>
             <div class="shrink-0 space-y-1 p-2 pb-1">
                 <USelect v-model="type" :items="TYPES" icon="i-bx-truck" aria-label="Type" size="sm" class="w-full" />
-                <UInput v-model="search" icon="i-bx-search" placeholder="Search" aria-label="Search plate or tracker" size="sm" class="w-full" />
+                <div class="flex gap-1">
+                    <UInput v-model="search" icon="i-bx-search" placeholder="Search" aria-label="Search plate or tracker" size="sm" class="min-w-0 flex-1" />
+                    <UDropdownMenu :items="classItems" :content="{ align: 'end' }"><UButton size="sm" color="neutral" :variant="vehicleClass ? 'soft' : 'outline'" icon="i-bx-filter" aria-label="Filter by class" title="Filter by class" /></UDropdownMenu>
+                    <UButton size="sm" color="neutral" :variant="choosing ? 'soft' : 'outline'" icon="i-bx-check-square" aria-label="Choose vehicles to show on the map" title="Choose vehicles to show on the map" :aria-pressed="choosing" @click="toggleChoosing" />
+                </div>
             </div>
             <div class="flex shrink-0 border-b border-(--ops-border) px-2">
                 <button
-                    v-for="s in [{ value: null, label: 'All vehicles', icon: 'i-bx-list-ul', color: 'text-primary' }, ...STATES]" :key="s.label" type="button"
-                    :title="s.label" :aria-label="`${s.label}: ${s.value ? counts[s.value] : found.length}`" :aria-pressed="state === s.value"
+                    v-for="s in [{ value: null, label: 'All vehicles', icon: 'i-bx-list-ul', color: 'text-primary' }, ...STATES, { value: 'alert' as const, label: 'Alert in the last hour', icon: 'i-bx-bell', color: 'text-red-600 dark:text-red-400' }]" :key="s.label" type="button"
+                    :title="s.label" :aria-label="`${s.label}: ${countOf(s.value)}`" :aria-pressed="state === s.value"
                     class="flex flex-1 items-start justify-center gap-0.5 rounded-t border border-b-0 py-1.5"
                     :class="state === s.value ? 'border-(--ops-border) bg-primary/10' : 'border-transparent hover:bg-primary/5'" @click="state = s.value"
                 >
-                    <UIcon :name="s.icon" class="size-4" :class="s.color" /><span class="-mt-1 text-[10px]">{{ s.value ? counts[s.value] : found.length }}</span>
+                    <UIcon :name="s.icon" class="size-4" :class="s.color" /><span class="-mt-1 text-[10px]">{{ countOf(s.value) }}</span>
                 </button>
             </div>
             <UAlert v-if="loadError" class="m-2 w-auto shrink-0" color="error" variant="soft" :title="loadError" />
 
             <ul class="max-h-72 min-h-28 flex-1 overflow-y-auto md:max-h-none">
-                <li v-for="r in listed" :key="r.id">
+                <li v-for="r in listed" :key="r.id" class="flex items-stretch border-b border-(--ops-border)">
+                    <label v-if="choosing" class="grid w-8 shrink-0 place-items-center"><input type="checkbox" class="size-4" :checked="chosen.has(r.id)" :aria-label="`Show ${r.plate_no} on the map`" @change="choose(r.id)"></label>
                     <button
-                        type="button" class="flex w-full items-center gap-2 border-b border-(--ops-border) px-2 py-1 text-left hover:bg-primary/5"
+                        type="button" class="flex min-w-0 flex-1 items-center gap-2 px-2 py-1 text-left hover:bg-primary/5"
                         :class="{ 'bg-primary/10': r.id === picked }" :aria-current="r.id === picked" @click="pick(r.id)"
                     >
                         <span class="grid size-6 shrink-0 place-items-center rounded-full border border-(--ops-border)">
@@ -318,6 +455,7 @@ const mapUrl = (r: { lat: number | null; lng: number | null }) => `https://www.g
                             <span class="block truncate font-medium" :class="isLive(r) ? 'text-green-700 dark:text-green-400' : 'text-gray-700 dark:text-gray-300'">{{ r.plate_no }}<template v-if="r.tracker_id"> - {{ r.tracker_id }}</template></span>
                             <span class="block text-xs text-gray-500">{{ r.has_tracker ? ago(r.recorded_at) : 'No tracker fitted' }}</span>
                         </span>
+                        <UIcon v-if="alertedNow.has(r.id)" name="i-bx-bell" class="size-3.5 shrink-0 text-red-600 dark:text-red-400" title="Alert in the last hour" />
                         <UIcon :name="stateInfo(r).icon" class="size-4 shrink-0" :class="stateInfo(r).color" :title="stateInfo(r).label" />
                     </button>
                 </li>
@@ -340,6 +478,7 @@ const mapUrl = (r: { lat: number | null; lng: number | null }) => `https://www.g
                         <p class="flex items-center gap-1 text-[11px] text-gray-500">
                             {{ shown.tracker_id ?? 'No tracker fitted' }}
                             <button v-if="shown.tracker_id" type="button" aria-label="Copy the tracker ID" class="hover:text-primary" @click="copyId(shown.tracker_id)"><UIcon name="i-bx-copy" class="block size-3.5" /></button>
+                            <button v-if="shown.lat !== null" type="button" aria-label="Zoom to the vehicle" title="Zoom to the vehicle" class="hover:text-primary" @click="look(16)"><UIcon name="i-bx-crosshair" class="block size-3.5" /></button>
                         </p>
                     </div>
                     <UButton size="xs" color="neutral" variant="ghost" icon="i-bx-minus" aria-label="Close" @click="unpick" />
@@ -359,7 +498,7 @@ const mapUrl = (r: { lat: number | null; lng: number | null }) => `https://www.g
                         <p class="flex items-center justify-between text-xs">
                             <span class="flex items-center gap-1"><UIcon name="i-bx-tachometer" class="size-4" />{{ shown.speed_kmh ?? '—' }} km/h</span>
                             <span class="flex items-center gap-1"><UIcon name="i-bx-truck" class="size-4" />{{ km(shown) }}</span>
-                            <span>{{ stateInfo(shown).label }}</span>
+                            <span class="flex items-center gap-1" :title="stateInfo(shown).label"><UIcon :name="stateInfo(shown).icon" class="size-4" :class="stateInfo(shown).color" />{{ sinceOf(shown) ?? stateInfo(shown).label }}</span>
                         </p>
                         <p class="border-t border-(--ops-border) pt-2 font-semibold">Data</p>
                         <p v-if="shown.live" class="flex justify-between text-xs">
@@ -371,14 +510,32 @@ const mapUrl = (r: { lat: number | null; lng: number | null }) => `https://www.g
                                 <dt class="bg-gray-100 px-1 py-1 text-[11px] font-medium dark:bg-white/5">{{ name }}</dt><dd class="break-words px-1 py-1.5 text-xs">{{ value }}</dd>
                             </div>
                         </dl>
+                        <table class="w-full text-xs">
+                            <tbody><tr v-for="[name, value] in about" :key="name" class="border border-(--ops-border)"><th class="w-1/2 bg-gray-100 px-1.5 py-1 text-left font-medium dark:bg-white/5">{{ name }}</th><td class="break-all px-1.5 py-1">{{ value }}</td></tr></tbody>
+                        </table>
                         <div v-if="canWrite" class="flex flex-wrap gap-2">
-                            <UButton size="xs" variant="outline" icon="i-bx-plus" :label="shown.has_tracker ? 'Change tracker' : 'Fit tracker'" @click="show({ id: shown.id, plate: shown.plate_no, tracker_id: '', odometer_baseline_km: shown.odometer_km ? String(shown.odometer_km) : '' })" />
+                            <UButton size="xs" variant="outline" icon="i-bx-plus" :label="shown.has_tracker ? 'Change tracker' : 'Fit tracker'" @click="askTracker(shown)" />
                             <UButton v-if="shown.has_tracker" size="xs" color="error" variant="outline" icon="i-bx-trash" label="Remove tracker" @click="askRemove(shown)" />
                         </div>
                     </div>
                 </template>
 
-                <template v-else-if="method !== 'live'">
+                <template v-else-if="method === 'alerts'">
+                    <USelect v-model="alertKindPicked" :items="[{ label: 'All alerts', value: 'all' }, ...kinds.map((k) => ({ label: k, value: k }))]" aria-label="Kind of alert" size="sm" class="w-full" />
+                    <UAlert v-if="alertError" class="mt-2" color="error" variant="soft" :title="alertError" />
+                    <p class="my-2 text-xs text-gray-500">{{ alertRows.length }} in the last 24 hours{{ shown ? '' : ', all vehicles' }}</p>
+                    <ul>
+                        <li v-for="a in alertRows.slice((alertPage - 1) * ALERT_PAGE, alertPage * ALERT_PAGE)" :key="a.id">
+                            <button type="button" class="w-full border-b border-(--ops-border) py-1.5 text-left text-xs hover:bg-primary/5" @click="locate(a)">
+                                <span class="block truncate font-medium text-red-700 dark:text-red-400" :title="a.type">{{ a.type }}</span>
+                                <span class="flex justify-between gap-2 text-gray-500"><span>{{ a.plate_no }}, {{ formatDateTime(a.at) }}</span><span class="shrink-0">{{ a.speed_kmh ?? '—' }} km/h</span></span>
+                            </button>
+                        </li>
+                    </ul>
+                    <UPagination v-if="alertRows.length > ALERT_PAGE" v-model:page="alertPage" size="xs" :sibling-count="0" class="mt-3" :total="alertRows.length" :items-per-page="ALERT_PAGE" />
+                </template>
+
+                <template v-else-if="isTrack">
                     <form class="space-y-2" @submit.prevent="fetchTrack">
                         <label class="flex items-center gap-2 text-sm"><span class="w-10">From</span><UInput v-model="ask.from" type="datetime-local" class="flex-1" /></label>
                         <label class="flex items-center gap-2 text-sm"><span class="w-10">To</span><UInput v-model="ask.to" type="datetime-local" class="flex-1" /></label>
@@ -411,11 +568,25 @@ const mapUrl = (r: { lat: number | null; lng: number | null }) => `https://www.g
 
         <!-- Map -->
         <div class="relative order-1 h-[60dvh] w-full shrink-0 md:order-2 md:h-full md:w-auto md:min-w-0 md:flex-1">
-            <FleetTrackMap ref="mapBox" :markers="points.length ? [] : markers" :path="points" :focus="focus" :labels="labels" class="size-full !rounded-none" @pick="pick" />
+            <FleetTrackMap
+                ref="mapBox" :markers="points.length ? [] : markers" :path="points" :focus="focus" :labels="labels" :places="places" :pin="pin"
+                :popup="!!shown && !isTrack && !pin" class="size-full !rounded-none" @pick="pick"
+            >
+                <template #popup>
+                    <FleetTrackPopup
+                        v-if="shown" :vehicle="shown" :live="isLive(shown)" :state-label="stateInfo(shown).label" :since="sinceOf(shown)" :following="following" :can-write="canWrite"
+                        @close="unpick" @copy="copyId(shown.tracker_id ?? '')" @history="setMethod('history')" @alerts="setMethod('alerts')" @follow="follow" @locate="look(16)" @tracker="askTracker(shown)"
+                    />
+                </template>
+            </FleetTrackMap>
             <div class="absolute left-14 top-2.5 z-10 flex items-center rounded bg-(--ops-card) shadow-md">
-                <UButton color="neutral" variant="ghost" :icon="labels ? 'i-bx-eye' : 'i-bx-eye-slash'" label="Plates" :aria-pressed="labels" @click="labels = !labels" />
-                <UButton color="neutral" variant="ghost" icon="i-bx-map" label="Show all" @click="mapBox?.fitAll()" />
+                <UDropdownMenu :items="alertItems"><UButton color="neutral" variant="ghost" icon="i-bx-bell" label="Alert" trailing-icon="i-bx-chevron-down" /></UDropdownMenu>
+                <UDropdownMenu :items="typeItems"><UButton color="neutral" :variant="type === 'all' ? 'ghost' : 'soft'" icon="i-bx-truck" trailing-icon="i-bx-chevron-down" aria-label="Vehicle type" title="Vehicle type" /></UDropdownMenu>
+                <UDropdownMenu :items="viewItems"><UButton color="neutral" variant="ghost" icon="i-bx-eye" trailing-icon="i-bx-chevron-down" aria-label="Show on the map" title="Show on the map" /></UDropdownMenu>
+                <UButton color="neutral" :variant="placesOn ? 'soft' : 'ghost'" icon="i-bx-location" label="POI" title="Places" :aria-pressed="placesOn" :loading="placesOn && placeList.pending.value" @click="togglePlaces" />
+                <UButton color="neutral" variant="ghost" icon="i-bx-map" aria-label="Show all vehicles" title="Show all vehicles" @click="mapBox?.fitAll()" />
             </div>
+            <FleetAlertCards :alerts="cards" :sound="kept.sound" class="absolute right-2 top-14 z-10 md:top-2.5" :class="{ 'max-md:hidden': shown && !isTrack && !pin }" @locate="locate" @close="closeCards" @hide="kept = { ...kept, cards: false }" @update:sound="setSound" />
             <button
                 type="button" class="absolute left-0 top-1/2 z-10 hidden h-11 w-4 -translate-y-1/2 place-items-center rounded-r bg-(--ops-card) shadow md:grid"
                 :aria-label="panelOpen ? 'Hide the vehicle panel' : 'Show the vehicle panel'" @click="panelOpen = !panelOpen"
