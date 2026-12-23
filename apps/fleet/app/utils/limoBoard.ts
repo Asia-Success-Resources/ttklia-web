@@ -128,19 +128,20 @@ export function statusTextColor(bg: string): string {
 
 export type LimoColumnType = 'status' | 'time' | 'picker' | 'readonly' | 'text'
 export type LimoColumnKey =
-    | 'status' | 'time' | 'pickupZone' | 'dropoffZone' | 'passengerName' | 'passengerPhone'
+    | 'status' | 'time' | 'pickupZone' | 'dropoffZone'
     | 'driverName' | 'vehicleNumber' | 'flightNo' | 'remarks'
 
-/** fleet-management's columns and widths, in the same order. */
+/**
+ * fleet-management's columns and widths, in the same order, without the passenger's name and phone: staff work by driver
+ * and plate (user, 23 Dec 2026). The passenger stays on the booking page.
+ */
 export const LIMO_COLUMNS: { key: LimoColumnKey; label: string; width: number; type: LimoColumnType; info?: boolean }[] = [
     { key: 'status', label: 'Status', width: 220, type: 'status', info: true },
     { key: 'time', label: 'Time', width: 150, type: 'time' },
     { key: 'pickupZone', label: 'Pickup Zone', width: 200, type: 'picker' },
     { key: 'dropoffZone', label: 'Dropoff Zone', width: 200, type: 'picker' },
-    { key: 'passengerName', label: 'Passenger Name', width: 200, type: 'text' },
-    { key: 'passengerPhone', label: 'Passenger Phone No', width: 200, type: 'readonly' },
     { key: 'driverName', label: 'Driver Name', width: 180, type: 'picker' },
-    { key: 'vehicleNumber', label: 'Vehicle Number', width: 160, type: 'readonly' },
+    { key: 'vehicleNumber', label: 'Plate Number', width: 160, type: 'readonly' },
     { key: 'flightNo', label: 'Flight No', width: 130, type: 'text' },
     { key: 'remarks', label: 'Remarks', width: 240, type: 'text' },
 ]
@@ -153,8 +154,6 @@ export function cellValue(row: LimoRow, key: LimoColumnKey): string {
         case 'time': return pickupTime(row.pickup_at)
         case 'pickupZone': return row.from_zone_name ?? row.from_text ?? ''
         case 'dropoffZone': return row.to_zone_name ?? row.to_text ?? ''
-        case 'passengerName': return row.guest_name ?? ''
-        case 'passengerPhone': return row.guest_phone ?? ''
         case 'driverName': return row.driver_name ?? ''
         case 'vehicleNumber': return row.vehicle_plate ?? ''
         case 'flightNo': return row.flight_no ?? ''

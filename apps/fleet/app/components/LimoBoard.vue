@@ -10,7 +10,7 @@ import type { LimoColumnKey, LimoRow, LimoStatus, LimoStatusOption } from '~/uti
 // edits save at once: Enter in a cell (PATCH), the time picker, the status chip (cancel, cannot provide and transfer
 // ask first), the zone pickers (from_zone_id, to_zone_id) and the driver picker (assigns the driver with the vehicle
 // they last drove: POST /fleet/assignments; the old car comes off). "+ Add trip" opens a short popup for that date
-// (RSVN, zones, passenger, flight, remarks; user, 9 Dec 2026), saved Confirmed at 09:00; the RSVN is required.
+// (RSVN, time, zones, driver, plate, flight, remarks; user, 9 and 23 Dec 2026), saved Confirmed; the RSVN is required.
 // The booking number opens the booking (/limo/{uuid}) for everything else.
 
 const props = withDefaults(
@@ -190,27 +190,42 @@ function cancelAddGroup() {
 
 // ---------------------------------------------------------------- rows
 // "+ Add trip": a popup with only what is keyed from the RSVN (user, 9 Dec 2026): RSVN, Pickup and Dropoff Zone,
-// Passenger Name and Phone, Flight No, Remarks with the requests (chinese speaking driver, …). The booking is
-// Confirmed, 09:00 on that date, client Genting (the client named "Genting", else the first with it in its name);
-// time, status and driver are then set on the row. Saved with POST /fleet/bookings (From/To text = the zone names).
+// Driver and Plate Number (in place of the passenger's name and phone; user, 23 Dec 2026), Flight No, Remarks with the
+// requests (chinese speaking driver, …). The booking is Confirmed, client Genting (the client named "Genting", else the
+// first with it in its name). A driver picked here is assigned with that vehicle, which sends them the job on WhatsApp:
+// so the popup asks the time too (09:00 unless changed). Saved with POST /fleet/bookings (From/To text = the zone names).
 // Everything else (return, vehicle class, money) is on the booking page (/limo/{uuid}).
 type TripDraft = {
     client_reference: string
+    time: string
     from_zone_id: number | undefined
     to_zone_id: number | undefined
-    guest_name: string
-    guest_phone: string
+    driver_id: number | undefined
+    vehicle_id: number | undefined
     flight_no: string
     remarks: string
     requirements: string[]
+    /** Waiting Charge ticked in Remarks, with the hours waited (user, 23 Dec 2026). */
+    waiting: boolean
+    waiting_hours: string
 }
 const emptyTrip = (): TripDraft => ({
-    client_reference: '', from_zone_id: undefined, to_zone_id: undefined, guest_name: '', guest_phone: '',
-    flight_no: '', remarks: '', requirements: [],
+    client_reference: '', time: '09:00', from_zone_id: undefined, to_zone_id: undefined, driver_id: undefined, vehicle_id: undefined,
+    flight_no: '', remarks: '', requirements: [], waiting: false, waiting_hours: '1',
 })
 const { form: addForm, fieldError: addError, show: showAdd, submit: submitAdd } = useFormModal(emptyTrip)
 const addTripDate = ref('')
 const addZoneItems = computed(() => [{ label: '—', value: undefined }, ...zones.rows.value.map((z) => ({ label: z.name, value: z.id }))])
+const { vehicles, items: optionItems } = useFleetOptions()
+const addDriverItems = computed(() => [{ label: '—', value: undefined }, ...drivers.rows.value.map((d) => ({ label: d.name, value: d.id }))])
+const addVehicleItems = computed(() => [{ label: '—', value: undefined }, ...optionItems.vehicles.value])
+/** The driver's usual vehicle comes with them; another can be chosen. */
+function pickAddDriver(id: number | undefined) {
+    addForm.data.driver_id = id
+    addForm.data.vehicle_id = drivers.rows.value.find((d) => d.id === id)?.usual_vehicle_id ?? undefined
+}
+const addWaitingWrong = computed(() => addForm.data.waiting && !(Number(addForm.data.waiting_hours) > 0 && Number(addForm.data.waiting_hours) <= 24))
+const addCarMissing = computed(() => !addForm.data.driver_id !== !addForm.data.vehicle_id)
 const clients = useApiAll<{ id: number; name: string }>({ path: '/clients', workspaceScoped: true })
 /** Opened from the header's "New booking" (user, 15 Dec 2026, in place of "New Date"): the same popup, with a Date field. */
 const addPickDate = ref(false)
@@ -218,30 +233,42 @@ async function addTrip(date: string, pickDate = false) {
     addTripDate.value = date
     addPickDate.value = pickDate
     if (!clients.rows.value.length) clients.load().catch(() => {})
+    if (!vehicles.rows.value.length) vehicles.load()
     showAdd()
 }
 async function saveTrip() {
+    if (addCarMissing.value || addWaitingWrong.value) return
     let rsvn = ''
+    let notAssigned = ''
     const saved = await submitAdd(async (d) => {
         rsvn = d.client_reference.trim()
         if (!clients.rows.value.length) await clients.load().catch(() => {})
         const zoneName = (id: number | undefined) => zones.rows.value.find((z) => z.id === id)?.name ?? ''
         const s = (v: string) => v.trim() || null
-        await api.post('/fleet/bookings', {
+        const { uuid } = (await api.post<{ data: { uuid: string } }>('/fleet/bookings', {
             service: 'limo',
             status: 'confirmed',
             client_organisation_id: gentingClientId(clients.rows.value) ?? null,
             client_reference: s(d.client_reference),
-            pickup_at: `${addTripDate.value} 09:00`,
+            pickup_at: `${addTripDate.value} ${d.time || '09:00'}`,
             from_zone_id: d.from_zone_id ?? null, from_text: zoneName(d.from_zone_id),
             to_zone_id: d.to_zone_id ?? null, to_text: s(zoneName(d.to_zone_id)),
-            guest_name: s(d.guest_name), guest_phone: s(d.guest_phone),
             flight_no: s(d.flight_no)?.toUpperCase() ?? null, remarks: s(d.remarks), requirements: d.requirements,
+            // The API works out the amount from the Settings rate per hour.
+            ...(d.waiting ? { waiting_minutes: Math.round(Number(d.waiting_hours) * 60) } : {}),
             vehicle_class: 'alphard', vehicles_needed: 1, pax_count: 1,
-        })
+        })).data
+        if (!d.driver_id || !d.vehicle_id) return
+        // The booking is saved by now: a refused driver is reported, not a reason to save the booking twice.
+        try {
+            await api.post('/fleet/assignments', { fleet_booking_uuid: uuid, driver_id: d.driver_id, vehicle_id: d.vehicle_id })
+        } catch (e) {
+            notAssigned = fleetError(e, 'Pick the driver on the row.')
+        }
     })
     if (saved) {
         toast.add({ title: `Booking ${rsvn} added`, color: 'success' })
+        if (notAssigned) toast.add({ title: 'Driver not assigned', description: notAssigned, color: 'warning', icon: 'i-bx-alert-circle' })
         if (!addTripDate.value.startsWith(activeMonth.value)) activeMonth.value = addTripDate.value.slice(0, 7)
         await reload()
     }
@@ -249,7 +276,7 @@ async function saveTrip() {
 
 /** The booking field each editable column saves to. */
 const FIELD: Partial<Record<LimoColumnKey | 'rsvn', string>> = {
-    rsvn: 'client_reference', passengerName: 'guest_name', flightNo: 'flight_no', remarks: 'remarks',
+    rsvn: 'client_reference', flightNo: 'flight_no', remarks: 'remarks',
 }
 /** Inline edits save only on Enter; any other way out restores the saved value (as fleet-management). */
 function commitEdit(event: Event, row: LimoRow, key: LimoColumnKey | 'rsvn', label: string) {
@@ -744,12 +771,24 @@ function deletePicked() {
             <OpsFormField label="Dropoff Zone" :error="addError('to_zone_id')">
                 <USelectMenu v-model="addForm.data.to_zone_id" :items="addZoneItems" value-key="value" class="w-full" />
             </OpsFormField>
-            <OpsFormField label="Passenger Name" :error="addError('guest_name')"><UInput v-model="addForm.data.guest_name" class="w-full" /></OpsFormField>
-            <OpsFormField label="Passenger Phone No" :error="addError('guest_phone')"><UInput v-model="addForm.data.guest_phone" type="tel" class="w-full" /></OpsFormField>
-            <OpsFormField label="Flight No" full :error="addError('flight_no')"><UInput v-model="addForm.data.flight_no" class="w-full uppercase" /></OpsFormField>
-            <OpsFormField label="Remarks" full :error="addError('remarks') ?? addError('requirements')">
+            <OpsFormField label="Driver Name" :error="addCarMissing && !addForm.data.driver_id ? 'Choose the driver' : undefined">
+                <USelectMenu :model-value="addForm.data.driver_id" :items="addDriverItems" value-key="value" :loading="drivers.pending.value" class="w-full" @update:model-value="pickAddDriver" />
+            </OpsFormField>
+            <OpsFormField label="Plate Number" :error="addCarMissing && !addForm.data.vehicle_id ? 'Choose the vehicle' : undefined">
+                <USelectMenu v-model="addForm.data.vehicle_id" :items="addVehicleItems" value-key="value" :loading="vehicles.pending.value" class="w-full" />
+            </OpsFormField>
+            <OpsFormField label="Time" :error="addPickDate ? undefined : addError('pickup_at')"><UInput v-model="addForm.data.time" type="time" class="w-full" /></OpsFormField>
+            <OpsFormField label="Flight No" :error="addError('flight_no')"><UInput v-model="addForm.data.flight_no" class="w-full uppercase" /></OpsFormField>
+            <OpsFormField label="Remarks" full :error="addError('remarks') ?? addError('requirements') ?? addError('waiting_minutes') ?? (addWaitingWrong ? 'Waiting: more than 0 and up to 24 hours' : undefined)">
                 <div class="space-y-2">
-                    <UCheckboxGroup v-model="addForm.data.requirements" :items="REQUIREMENTS" orientation="horizontal" />
+                    <div class="flex min-h-8 flex-wrap items-center gap-x-4 gap-y-2">
+                        <UCheckboxGroup v-model="addForm.data.requirements" :items="REQUIREMENTS" orientation="horizontal" />
+                        <UCheckbox v-model="addForm.data.waiting" label="Waiting charge" />
+                        <span v-if="addForm.data.waiting" class="flex items-center gap-2">
+                            <UInput v-model="addForm.data.waiting_hours" type="number" min="0.25" max="24" step="any" aria-label="Hours waited" class="w-20" />
+                            hours
+                        </span>
+                    </div>
                     <UTextarea v-model="addForm.data.remarks" :rows="2" class="w-full" />
                 </div>
             </OpsFormField>
