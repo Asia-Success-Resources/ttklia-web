@@ -1,13 +1,14 @@
 <script setup lang="ts">
 // Tracking, laid out as TrackExtreme's own screen (user, 23 Dec 2026, Research/Pasted image (2).png): a side panel with
-// tabs, search, a count per state and the vehicles, the picked vehicle's details under them, and the map in the rest of
-// the page. The tabs are v2's methods: Live, History and Distance (From, To, Fetch). TrackExtreme's Alerts tab, its
-// commands and its GPS / GSM / power levels are left out: we do not read those, nor the direction (dots, not arrows).
+// tabs, search, a count per state and the vehicles, the picked vehicle's details under them, and the map edge to edge
+// in the rest of the page. The tabs are v2's methods: Live, History and Distance (From, To, Fetch). TrackExtreme's
+// alerts, commands and POI are left out: we do not read or send those.
 // The API reads the TrackExtreme trackers every minute (fleet:poll-trackers), so the page reloads every minute too.
 // The distance is worked out from the saved positions (utils/trackDistance.ts).
 // Fit and remove a tracker: PUT / DELETE /fleet/tracking/{id}/device.
 // GET /fleet/tracking, /fleet/tracking/{id}. Permission: fleet.vehicles_tracking.read, fleet.vehicles.write (doc 27).
 useHead({ title: 'Tracking' })
+definePageMeta({ fullBleed: true })
 
 interface Row extends Record<string, unknown> {
     id: number
@@ -22,6 +23,20 @@ interface Row extends Record<string, unknown> {
     lng: number | null
     speed_kmh: number | null
     odometer_km: number | null
+    /** What the tracker said at the last poll (API TrackExtreme::details); null when it was not polled lately. */
+    live?: {
+        heading: number | null
+        ignition: boolean | null
+        offline: boolean
+        power: number | null
+        gsm: number | null
+        gps: number | null
+        inputs: boolean[]
+        output: boolean
+        io: string | null
+        ad1_percent: number | null
+        tracker_km: number | null
+    } | null
 }
 
 const api = useFleetApi()
@@ -51,20 +66,23 @@ onMounted(() => {
 onBeforeUnmount(() => clearInterval(timer))
 
 // ---------------------------------------------------------------- the list
-type State = 'moving' | 'stopped' | 'offline' | 'none'
-const STATES: { value: State; label: string; color: string }[] = [
-    { value: 'moving', label: 'Moving', color: '#00a35c' },
-    { value: 'stopped', label: 'Stopped', color: '#f59e0b' },
-    // Not heard from for 10 minutes: parked with the tracker asleep, out of coverage, or the tracker is off.
-    { value: 'offline', label: 'Offline', color: '#797e93' },
-    { value: 'none', label: 'No tracker', color: '#d1d5db' },
+type State = 'moving' | 'idle' | 'stopped' | 'offline' | 'none'
+const STATES: { value: State; label: string; icon: string; color: string }[] = [
+    { value: 'moving', label: 'Moving', icon: 'i-bx-arrow-right-circle', color: 'text-green-600 dark:text-green-400' },
+    { value: 'idle', label: 'Idle (engine on)', icon: 'i-bx-pause-circle', color: 'text-amber-500' },
+    { value: 'stopped', label: 'Stopped', icon: 'i-bx-hand', color: 'text-gray-500' },
+    { value: 'offline', label: 'No signal', icon: 'i-bx-signal-slash', color: 'text-gray-400' },
+    { value: 'none', label: 'No tracker', icon: 'i-bx-minus-circle', color: 'text-gray-400' },
 ]
 function stateOf(r: Row): State {
     if (!r.has_tracker) return 'none'
-    if (!r.recorded_at || now.value - new Date(r.recorded_at).getTime() > 600_000) return 'offline'
-    return (r.speed_kmh ?? 0) > 0 ? 'moving' : 'stopped'
+    // TrackExtreme says itself which trackers are offline; without its word, one not heard from for 10 minutes is.
+    if (!r.recorded_at || (r.live ? r.live.offline : now.value - new Date(r.recorded_at).getTime() > 600_000)) return 'offline'
+    if ((r.speed_kmh ?? 0) > 0) return 'moving'
+    return r.live?.ignition ? 'idle' : 'stopped'
 }
-const colorOf = (r: Row) => STATES.find((s) => s.value === stateOf(r))!.color
+const stateInfo = (r: Row) => STATES.find((s) => s.value === stateOf(r))!
+const isLive = (r: Row) => !['offline', 'none'].includes(stateOf(r))
 
 const search = ref('')
 const type = ref<'all' | 'mpv' | 'van' | 'car'>('all')
@@ -92,16 +110,19 @@ function ago(iso: string | null): string {
 const picked = ref<number | null>(null)
 const shown = computed(() => vehicles.value.find((r) => r.id === picked.value))
 const panelOpen = ref(true)
+const detailsOpen = ref(true)
+const labels = ref(true)
+const mapBox = useTemplateRef<{ fitAll: () => void }>('mapBox')
 const markers = computed(() => listed.value.filter((r) => r.lat !== null && r.lng !== null).map((r) => ({
-    id: r.id, lat: r.lat!, lng: r.lng!, color: colorOf(r), label: r.plate_no, selected: r.id === picked.value,
+    id: r.id, lat: r.lat!, lng: r.lng!, heading: r.live?.heading ?? null, muted: !isLive(r), label: r.plate_no, selected: r.id === picked.value,
 })))
 
 // ---------------------------------------------------------------- History and Distance: v2's form, Malaysia time
 type Method = 'live' | 'history' | 'distance'
-const METHODS: { label: string; value: Method }[] = [
-    { label: 'Live', value: 'live' },
-    { label: 'History', value: 'history' },
-    { label: 'Distance', value: 'distance' },
+const METHODS: { label: string; value: Method; icon: string }[] = [
+    { label: 'Live', value: 'live', icon: 'i-bx-location' },
+    { label: 'History', value: 'history', icon: 'i-bx-history' },
+    { label: 'Distance', value: 'distance', icon: 'i-bx-route' },
 ]
 const MAX_DAYS = 31
 /** The API's most positions in one answer; a longer track is read in parts. */
@@ -171,6 +192,7 @@ function look() {
 function pick(id: number) {
     picked.value = id
     panelOpen.value = true
+    detailsOpen.value = true
     clearTrack()
     if (method.value === 'live') look()
     else fetchTrack()
@@ -191,19 +213,32 @@ function setMethod(value: Method) {
     }
 }
 
-const TRACKERS: Record<string, string> = { trackextreme: 'TrackExtreme' }
-const liveFacts = computed<[string, string][]>(() => {
+const km = (r: Row) => {
+    const value = r.odometer_km ?? r.live?.tracker_km
+    return value ? `${value.toLocaleString('en-MY')} km` : '—'
+}
+const yesNo = (v: boolean | null | undefined) => (v === null || v === undefined ? '—' : v ? 'On' : 'Off')
+const levels = computed(() => (['gps', 'gsm', 'power'] as const).map((key) => ({
+    name: key === 'power' ? 'Power' : key.toUpperCase(), value: shown.value?.live?.[key] ?? null,
+    color: { gps: '#3b82f6', gsm: '#16a34a', power: '#f97316' }[key],
+})))
+const tiles = computed<[string, string][]>(() => {
     const r = shown.value
     if (!r) return []
+    const ad1 = r.live?.ad1_percent
     return [
-        ['Seen', r.recorded_at ? formatDateTime(r.recorded_at) : 'Not in the last 7 days'],
-        ['Speed', r.speed_kmh === null ? '—' : `${r.speed_kmh} km/h`],
-        ['Odometer', r.odometer_km ? `${r.odometer_km.toLocaleString('en-MY')} km` : '—'],
-        ['Class', statusLabel(r.vehicle_class)],
-        ['Tracker', r.has_tracker ? (TRACKERS[r.provider ?? ''] ?? statusLabel(r.provider)) : 'None fitted'],
-        ['State', STATES.find((s) => s.value === stateOf(r))!.label],
+        ['Ignition', yesNo(r.live?.ignition)], ['Class', statusLabel(r.vehicle_class)], ['Odometer', km(r)],
+        ['IO', r.live?.io ?? '—'], ['AD1 Percent', ad1 === null || ad1 === undefined ? '—' : `${ad1}%`],
     ]
 })
+async function copyId(id: string) {
+    try {
+        await navigator.clipboard.writeText(id)
+        toast.add({ title: 'Tracker ID copied', color: 'success' })
+    } catch {
+        toast.add({ title: 'Unable to copy', color: 'warning' })
+    }
+}
 const distanceFacts = computed<[string, string][]>(() => {
     const p = points.value
     return [
@@ -240,78 +275,106 @@ const mapUrl = (r: { lat: number | null; lng: number | null }) => `https://www.g
 </script>
 
 <template>
-    <div class="isolate flex flex-col overflow-hidden rounded-2xl border border-(--ops-border) bg-(--ops-card) md:h-[calc(100dvh-7rem)] md:flex-row">
+    <div class="isolate flex flex-col bg-(--ops-card) md:h-[calc(100dvh-4rem)] md:flex-row md:overflow-hidden">
         <!-- Side panel -->
-        <aside v-show="panelOpen" class="order-2 flex min-h-0 w-full shrink-0 flex-col md:order-1 md:w-80 md:border-r md:border-(--ops-border)">
+        <aside v-show="panelOpen" aria-label="Vehicles" class="order-2 flex min-h-0 w-full shrink-0 flex-col text-[13px] md:order-1 md:w-[284px] md:border-r md:border-(--ops-border)">
             <h1 class="sr-only">Vehicle GPS Tracking</h1>
             <div role="tablist" class="flex shrink-0 border-b border-(--ops-border)">
                 <button
                     v-for="m in METHODS" :key="m.value" type="button" role="tab" :aria-selected="method === m.value"
-                    class="flex-1 border-t-2 py-2.5 text-sm font-medium"
+                    class="flex flex-1 items-center justify-center gap-1 border-t-2 py-2 font-medium"
                     :class="method === m.value ? 'border-primary text-primary' : 'border-transparent text-gray-500 hover:text-primary'"
                     @click="setMethod(m.value)"
                 >
-                    {{ m.label }}
+                    <UIcon :name="m.icon" class="size-4" />{{ m.label }}
                 </button>
             </div>
-
-            <div class="shrink-0 space-y-2 p-2">
-                <div class="flex gap-2">
-                    <UInput v-model="search" icon="i-bx-search" placeholder="Search plate or tracker" aria-label="Search" class="min-w-0 flex-1" />
-                    <USelect v-model="type" :items="TYPES" aria-label="Type" class="w-28" />
-                </div>
-                <div class="grid grid-cols-5 gap-1 text-center text-[11px]">
-                    <button type="button" :aria-pressed="!state" class="rounded border px-0.5 py-1" :class="!state ? 'border-primary' : 'border-(--ops-border)'" @click="state = null">
-                        <span class="block text-sm font-semibold">{{ found.length }}</span>All
-                    </button>
-                    <button
-                        v-for="s in STATES" :key="s.value" type="button" :aria-pressed="state === s.value" class="rounded border px-0.5 py-1"
-                        :class="state === s.value ? 'border-primary' : 'border-(--ops-border)'" @click="state = state === s.value ? null : s.value"
-                    >
-                        <span class="flex items-center justify-center gap-1 text-sm font-semibold"><span class="size-2 rounded-full" :style="{ backgroundColor: s.color }" />{{ counts[s.value] }}</span>
-                        <span class="whitespace-nowrap">{{ s.value === 'none' ? 'None' : s.label }}</span>
-                    </button>
-                </div>
+            <div class="shrink-0 space-y-1 p-2 pb-1">
+                <USelect v-model="type" :items="TYPES" icon="i-bx-truck" aria-label="Type" size="sm" class="w-full" />
+                <UInput v-model="search" icon="i-bx-search" placeholder="Search" aria-label="Search plate or tracker" size="sm" class="w-full" />
             </div>
-            <UAlert v-if="loadError" class="mx-2 mb-2 w-auto shrink-0" color="error" variant="soft" :title="loadError" />
+            <div class="flex shrink-0 border-b border-(--ops-border) px-2">
+                <button
+                    v-for="s in [{ value: null, label: 'All vehicles', icon: 'i-bx-list-ul', color: 'text-primary' }, ...STATES]" :key="s.label" type="button"
+                    :title="s.label" :aria-label="`${s.label}: ${s.value ? counts[s.value] : found.length}`" :aria-pressed="state === s.value"
+                    class="flex flex-1 items-start justify-center gap-0.5 rounded-t border border-b-0 py-1.5"
+                    :class="state === s.value ? 'border-(--ops-border) bg-primary/10' : 'border-transparent hover:bg-primary/5'" @click="state = s.value"
+                >
+                    <UIcon :name="s.icon" class="size-4" :class="s.color" /><span class="-mt-1 text-[10px]">{{ s.value ? counts[s.value] : found.length }}</span>
+                </button>
+            </div>
+            <UAlert v-if="loadError" class="m-2 w-auto shrink-0" color="error" variant="soft" :title="loadError" />
 
-            <ul class="max-h-72 min-h-32 flex-1 overflow-y-auto border-y border-(--ops-border) md:max-h-none">
+            <ul class="max-h-72 min-h-28 flex-1 overflow-y-auto md:max-h-none">
                 <li v-for="r in listed" :key="r.id">
                     <button
-                        type="button" class="flex w-full items-center gap-3 border-b border-(--ops-border) px-3 py-2 text-left hover:bg-primary/5"
+                        type="button" class="flex w-full items-center gap-2 border-b border-(--ops-border) px-2 py-1 text-left hover:bg-primary/5"
                         :class="{ 'bg-primary/10': r.id === picked }" :aria-current="r.id === picked" @click="pick(r.id)"
                     >
-                        <span class="grid size-7 shrink-0 place-items-center rounded-full border border-(--ops-border)"><span class="size-3 rounded-full" :style="{ backgroundColor: colorOf(r) }" /></span>
-                        <span class="min-w-0 flex-1">
-                            <span class="block truncate text-sm font-medium">{{ r.plate_no }}<template v-if="r.tracker_id"> - {{ r.tracker_id }}</template></span>
+                        <span class="grid size-6 shrink-0 place-items-center rounded-full border border-(--ops-border)">
+                            <svg viewBox="0 0 24 24" class="size-4" :fill="isLive(r) ? '#22a315' : '#c4c8cf'" aria-hidden="true"><path d="M12 2 21 12.5h-4.8V21H7.8v-8.5H3Z" /></svg>
+                        </span>
+                        <span class="min-w-0 flex-1 leading-tight">
+                            <span class="block truncate font-medium" :class="isLive(r) ? 'text-green-700 dark:text-green-400' : 'text-gray-700 dark:text-gray-300'">{{ r.plate_no }}<template v-if="r.tracker_id"> - {{ r.tracker_id }}</template></span>
                             <span class="block text-xs text-gray-500">{{ r.has_tracker ? ago(r.recorded_at) : 'No tracker fitted' }}</span>
                         </span>
-                        <span v-if="stateOf(r) === 'moving'" class="shrink-0 text-xs font-medium text-gray-500">{{ r.speed_kmh }} km/h</span>
+                        <UIcon :name="stateInfo(r).icon" class="size-4 shrink-0" :class="stateInfo(r).color" :title="stateInfo(r).label" />
                     </button>
                 </li>
-                <li v-if="!listed.length" class="p-4 text-center text-sm text-gray-500">{{ loaded ? 'No vehicles.' : 'Loading…' }}</li>
+                <li v-if="!listed.length" class="p-4 text-center text-gray-500">{{ loaded ? 'No vehicles.' : 'Loading…' }}</li>
             </ul>
 
+            <button
+                v-if="shown || method !== 'live'" type="button" class="flex h-4 w-full shrink-0 items-center justify-center border-y border-(--ops-border) bg-gray-100 text-gray-500 dark:bg-white/5"
+                :aria-label="detailsOpen ? 'Hide the details' : 'Show the details'" @click="detailsOpen = !detailsOpen"
+            >
+                <UIcon :name="detailsOpen ? 'i-bx-chevron-down' : 'i-bx-chevron-up'" class="size-4" />
+            </button>
+
             <!-- The picked vehicle, or History and Distance's dates -->
-            <div v-if="shown || method !== 'live'" class="shrink-0 overflow-y-auto p-3 md:max-h-[55%]">
-                <div v-if="shown" class="mb-3 flex items-start justify-between gap-2">
-                    <div class="min-w-0">
-                        <NuxtLink :to="`/vehicles/${shown.id}`" class="font-semibold hover:underline">{{ shown.plate_no }}</NuxtLink>
-                        <p class="text-xs text-gray-500">{{ shown.tracker_id ?? 'No tracker fitted' }}</p>
+            <div v-if="detailsOpen && (shown || method !== 'live')" class="shrink-0 overflow-y-auto p-2 md:max-h-[60%]">
+                <div v-if="shown" class="mb-2 flex items-center gap-2 rounded bg-gray-100 p-2 dark:bg-white/5">
+                    <UIcon name="i-bx-truck" class="size-7 shrink-0 text-gray-400" />
+                    <div class="min-w-0 flex-1 leading-tight">
+                        <NuxtLink :to="`/vehicles/${shown.id}`" class="text-sm font-medium hover:underline">{{ shown.plate_no }}</NuxtLink>
+                        <p class="flex items-center gap-1 text-[11px] text-gray-500">
+                            {{ shown.tracker_id ?? 'No tracker fitted' }}
+                            <button v-if="shown.tracker_id" type="button" aria-label="Copy the tracker ID" class="hover:text-primary" @click="copyId(shown.tracker_id)"><UIcon name="i-bx-copy" class="block size-3.5" /></button>
+                        </p>
                     </div>
-                    <UButton size="xs" color="neutral" variant="outline" label="Close" @click="unpick" />
+                    <UButton size="xs" color="neutral" variant="ghost" icon="i-bx-minus" aria-label="Close" @click="unpick" />
                 </div>
 
                 <template v-if="method === 'live' && shown">
-                    <dl class="grid grid-cols-2 gap-2">
-                        <div v-for="[name, value] in liveFacts" :key="name" class="rounded border border-(--ops-border) px-2 py-1.5">
-                            <dt class="text-xs text-gray-500">{{ name }}</dt><dd class="text-sm font-medium">{{ value }}</dd>
+                    <div class="space-y-2">
+                        <p class="flex flex-wrap items-center justify-between gap-x-2 text-xs">
+                            <span class="flex items-center gap-1"><UIcon name="i-bx-calendar" class="size-4" />{{ shown.recorded_at ? formatDateTime(shown.recorded_at) : 'Not seen in 7 days' }}</span>
+                            <a v-if="shown.lat !== null" :href="mapUrl(shown)" target="_blank" rel="noopener" title="View on Google Maps" class="flex items-center gap-1 text-blue-700 hover:underline dark:text-blue-400"><UIcon name="i-bx-location" class="size-4" />{{ shown.lat.toFixed(4) }} {{ shown.lng?.toFixed(4) }}</a>
+                        </p>
+                        <p v-if="shown.has_tracker" class="flex justify-between text-xs">
+                            <span v-for="l in levels" :key="l.name" class="flex items-center gap-1" :title="l.value === null ? 'Not known' : `${l.value}%`">
+                                {{ l.name }}<span class="block h-1.5 w-7 border border-gray-300"><span class="block h-full" :style="{ width: `${l.value ?? 0}%`, backgroundColor: l.color }" /></span>
+                            </span>
+                        </p>
+                        <p class="flex items-center justify-between text-xs">
+                            <span class="flex items-center gap-1"><UIcon name="i-bx-tachometer" class="size-4" />{{ shown.speed_kmh ?? '—' }} km/h</span>
+                            <span class="flex items-center gap-1"><UIcon name="i-bx-truck" class="size-4" />{{ km(shown) }}</span>
+                            <span>{{ stateInfo(shown).label }}</span>
+                        </p>
+                        <p class="border-t border-(--ops-border) pt-2 font-semibold">Data</p>
+                        <p v-if="shown.live" class="flex justify-between text-xs">
+                            <span>In <span v-for="(on, i) in shown.live.inputs" :key="i" class="ml-1" :class="on ? 'font-bold text-green-600' : 'text-gray-400'" :title="on ? 'On' : 'Off'">{{ i + 1 }}</span></span>
+                            <span>Out <span class="ml-1" :class="shown.live.output ? 'font-bold text-green-600' : 'text-gray-400'" :title="shown.live.output ? 'On' : 'Off'">1</span></span>
+                        </p>
+                        <dl class="grid grid-cols-3 gap-1">
+                            <div v-for="[name, value] in tiles" :key="name" class="border border-(--ops-border)">
+                                <dt class="bg-gray-100 px-1 py-1 text-[11px] font-medium dark:bg-white/5">{{ name }}</dt><dd class="break-words px-1 py-1.5 text-xs">{{ value }}</dd>
+                            </div>
+                        </dl>
+                        <div v-if="canWrite" class="flex flex-wrap gap-2">
+                            <UButton size="xs" variant="outline" icon="i-bx-plus" :label="shown.has_tracker ? 'Change tracker' : 'Fit tracker'" @click="show({ id: shown.id, plate: shown.plate_no, tracker_id: '', odometer_baseline_km: shown.odometer_km ? String(shown.odometer_km) : '' })" />
+                            <UButton v-if="shown.has_tracker" size="xs" color="error" variant="outline" icon="i-bx-trash" label="Remove tracker" @click="askRemove(shown)" />
                         </div>
-                    </dl>
-                    <a v-if="shown.lat !== null" :href="mapUrl(shown)" target="_blank" rel="noopener" class="mt-2 block text-sm text-primary hover:underline">{{ shown.lat.toFixed(5) }}, {{ shown.lng?.toFixed(5) }} · View on Google Maps</a>
-                    <div v-if="canWrite" class="mt-3 flex flex-wrap gap-2">
-                        <UButton size="sm" variant="outline" icon="i-bx-plus" :label="shown.has_tracker ? 'Change tracker' : 'Fit tracker'" @click="show({ id: shown.id, plate: shown.plate_no, tracker_id: '', odometer_baseline_km: shown.odometer_km ? String(shown.odometer_km) : '' })" />
-                        <UButton v-if="shown.has_tracker" size="sm" color="error" variant="outline" icon="i-bx-trash" label="Remove tracker" @click="askRemove(shown)" />
                     </div>
                 </template>
 
@@ -347,10 +410,14 @@ const mapUrl = (r: { lat: number | null; lng: number | null }) => `https://www.g
         </aside>
 
         <!-- Map -->
-        <div class="relative order-1 h-[60dvh] min-w-0 md:order-2 md:h-auto md:flex-1">
-            <FleetTrackMap :markers="points.length ? [] : markers" :path="points" :focus="focus" class="size-full !rounded-none" @pick="pick" />
+        <div class="relative order-1 h-[60dvh] w-full shrink-0 md:order-2 md:h-full md:w-auto md:min-w-0 md:flex-1">
+            <FleetTrackMap ref="mapBox" :markers="points.length ? [] : markers" :path="points" :focus="focus" :labels="labels" class="size-full !rounded-none" @pick="pick" />
+            <div class="absolute left-14 top-2.5 z-10 flex items-center rounded bg-(--ops-card) shadow-md">
+                <UButton color="neutral" variant="ghost" :icon="labels ? 'i-bx-eye' : 'i-bx-eye-slash'" label="Plates" :aria-pressed="labels" @click="labels = !labels" />
+                <UButton color="neutral" variant="ghost" icon="i-bx-map" label="Show all" @click="mapBox?.fitAll()" />
+            </div>
             <button
-                type="button" class="absolute left-0 top-1/2 z-10 hidden h-11 w-5 -translate-y-1/2 place-items-center rounded-r bg-(--ops-card) shadow md:grid"
+                type="button" class="absolute left-0 top-1/2 z-10 hidden h-11 w-4 -translate-y-1/2 place-items-center rounded-r bg-(--ops-card) shadow md:grid"
                 :aria-label="panelOpen ? 'Hide the vehicle panel' : 'Show the vehicle panel'" @click="panelOpen = !panelOpen"
             >
                 <UIcon :name="panelOpen ? 'i-bx-chevron-left' : 'i-bx-chevron-right'" class="size-4" />

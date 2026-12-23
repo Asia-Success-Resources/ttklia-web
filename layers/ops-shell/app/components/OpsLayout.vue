@@ -1,6 +1,8 @@
 <script setup lang="ts">
 // The staff skeleton: fixed sidebar (290 px, 90 px collapsed), header, page body (doc 09).
 const { collapsed, mobileOpen } = useOpsShell()
+// definePageMeta({ fullBleed: true }): the page takes the whole space under the header, edge to edge (a map).
+const route = useRoute()
 </script>
 
 <template>
@@ -14,7 +16,7 @@ const { collapsed, mobileOpen } = useOpsShell()
             />
             <div class="flex min-h-screen flex-col transition-all duration-300" :class="collapsed ? 'lg:ml-[90px]' : 'lg:ml-[290px]'">
                 <OpsHeader />
-                <main class="mx-auto w-full max-w-(--breakpoint-2xl) flex-1 p-4 md:p-6">
+                <main class="w-full flex-1" :class="route.meta.fullBleed ? '' : 'mx-auto max-w-(--breakpoint-2xl) p-4 md:p-6'">
                     <slot />
                 </main>
             </div>

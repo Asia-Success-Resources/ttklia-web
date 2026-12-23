@@ -37,7 +37,7 @@ export default defineAppConfig({
                         "title": "Limo",
                         "items": [
                                 {
-                                "label": "Limo",
+                                "label": "Bookings",
                                 "to": "/limo",
                                 "icon": "i-bx-car",
                                 "permission": "fleet.limo.read"
