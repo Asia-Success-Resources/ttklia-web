@@ -301,10 +301,25 @@ export interface EntryPaymentRow {
     entry_at: string | null
 }
 
+/** One card tried at the terminal, paid or refused, with the last plate scanned before it. */
+export interface EntryCardAttemptRow {
+    attempted_at: string
+    card_no: string
+    method: string | null
+    result: 'Paid' | 'Refused'
+    message: string | null
+    operator: string | null
+    plate_number: string | null
+    amount: number | null
+    reference: string
+    entry_at: string | null
+}
+
 export interface EntryPaymentReport {
     from: string
     to: string
     payments: EntryPaymentRow[]
+    attempts: EntryCardAttemptRow[]
     totals: { count: number; amount: number; by_method: { method: string; count: number; amount: number }[] }
 }
 

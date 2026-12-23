@@ -5,7 +5,8 @@ import type { XlsxRow } from '../../../../../layers/bus-common/app/utils/xlsx'
 // Bus Entry Payments (user, 15/12/2026: "in the bus entry log for payment, add a report with the card no and transaction
 // date with which operator and bus plate number and amount paying"): buses refused at the entry gate that then paid at
 // the terminal (TNG or bank card at the car park's Exit-201, or the gate's payment terminal). A car park payment that
-// matched no refused bus is not listed. GET /bus/reports/entry-payments?from&to&q.
+// matched no refused bus is not in the payments. Under them, every card tried there, refused ones too, with the last
+// plate scanned before it (user, 23/12/2026). GET /bus/reports/entry-payments?from&to&q.
 // Permission: bus.logs_entries.read or bus.reports.read.
 useHead({ title: 'Bus Entry Payments' })
 
@@ -53,7 +54,12 @@ function saveExcel() {
         [{ v: 'Total', s: 'total' }, { v: `${d.totals.count} payments`, s: 'total' }, { v: '', s: 'total' }, { v: '', s: 'total' },
             { v: '', s: 'total' }, { v: d.totals.amount, s: 'totalMoney' as const }, { v: '', s: 'total' }, { v: '', s: 'total' }, { v: '', s: 'total' }],
     ]
-    downloadXlsx(`Bus Entry Payments ${d.from} to ${d.to}.xlsx`, [{ name: 'Payments', widths: [20, 20, 10, 28, 14, 12, 10, 16, 20], rows }])
+    downloadXlsx(`Bus Entry Payments ${d.from} to ${d.to}.xlsx`, [{ name: 'Payments', widths: [20, 20, 10, 28, 14, 12, 10, 16, 20], rows },
+        { name: 'Cards tried', widths: [20, 20, 10, 10, 34, 14, 28, 12, 16, 20], rows: [
+            ['Tried at', 'Card no', 'Method', 'Result', 'Terminal message', 'Plate number', 'Bus operator', 'Amount (RM)', 'Reference', 'Plate scanned at'].map(H),
+            ...d.attempts.map((a): XlsxRow => [dmyTime(a.attempted_at), a.card_no, a.method ?? '', a.result, a.message ?? '', a.plate_number ?? '', a.operator ?? '',
+                a.amount === null ? '' : { v: a.amount, s: 'money' as const }, a.reference, a.entry_at ? dmyTime(a.entry_at) : '']),
+        ] }])
 }
 const printReport = () => window.print()
 
@@ -87,7 +93,7 @@ const footRow = 'border-t border-default bg-elevated font-semibold'
             </div>
             <p class="px-4 pb-4 text-xs text-muted">
                 Buses refused at the entry gate that then paid at the terminal. Card no: the TNG card number, or the bank card's
-                first 6 and last 4 digits. A car park payment that matched no refused bus is not listed.
+                first 6 and last 4 digits. A car park payment that matched no refused bus is only under Cards tried.
             </p>
             <UAlert v-if="error" class="mx-4 mb-4 w-auto" color="error" variant="soft" :title="error" />
         </div>
@@ -143,6 +149,44 @@ const footRow = 'border-t border-default bg-elevated font-semibold'
                             <td colspan="2" />
                         </tr>
                     </tfoot>
+                </table>
+            </div>
+        </div>
+
+        <div v-if="data" :class="card">
+            <h3 :class="cardTitle">
+                Cards tried — {{ data.attempts.length }}
+                <span class="ml-3 font-normal text-muted">Every card tapped at the terminal, with the last bus plate scanned in the 15 minutes before it.</span>
+            </h3>
+            <div class="overflow-x-auto">
+                <table class="min-w-full text-sm">
+                    <thead>
+                        <tr>
+                            <th v-for="h in ['Tried at', 'Card no', 'Method', 'Result', 'Plate number', 'Bus operator']" :key="h" :class="thLeft">{{ h }}</th>
+                            <th :class="th">Amount</th>
+                            <th :class="thLeft">Reference</th>
+                            <th :class="thLeft">Plate scanned at</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr v-for="a in data.attempts" :key="a.reference" class="border-b border-default">
+                            <td :class="tdLeft" class="tabular-nums">{{ dmyTime(a.attempted_at) }}</td>
+                            <td :class="tdLeft" class="font-mono">{{ a.card_no }}</td>
+                            <td :class="tdLeft">{{ dash(a.method) }}</td>
+                            <td :class="tdLeft">
+                                <UBadge :label="a.result" :color="a.result === 'Paid' ? 'success' : 'error'" variant="soft" />
+                                <span v-if="a.result === 'Refused' && a.message" class="ml-2 text-xs text-muted">{{ a.message }}</span>
+                            </td>
+                            <td :class="tdLeft" class="font-medium">{{ dash(a.plate_number) }}</td>
+                            <td :class="tdLeft">{{ dash(a.operator) }}</td>
+                            <td :class="td">{{ a.amount === null ? '—' : rm(a.amount) }}</td>
+                            <td :class="tdLeft" class="text-muted">{{ a.reference }}</td>
+                            <td :class="tdLeft" class="tabular-nums text-muted">{{ dmyTime(a.entry_at) }}</td>
+                        </tr>
+                        <tr v-if="!data.attempts.length">
+                            <td colspan="9" class="px-4 py-6 text-center text-dimmed">No cards tried in this period.</td>
+                        </tr>
+                    </tbody>
                 </table>
             </div>
         </div>
