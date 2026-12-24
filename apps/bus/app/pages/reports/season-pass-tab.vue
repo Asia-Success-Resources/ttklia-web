@@ -5,11 +5,12 @@ import type { XlsxRow } from '../../../../../layers/bus-common/app/utils/xlsx'
 // tab on how much they owe. Don't deduct yet"): every entry a season pass let in free since v3's gate went live
 // (01/12/2026), at RM10 each (or the company's own amount), per operator. Nothing is deducted from the credit. From
 // 17/12/2026 season pass entries are charged like every other entry, so the tab stops growing.
+// From 23/12/2026 (Lalaport's gate controller fault) it also holds entries let in by hand that the credit did not cover.
 // GET /bus/reports/season-pass-tab?from&to. Permission: bus.reports.read or bus.logs_entries.read.
 useHead({ title: 'Season Pass Tab' })
 
 interface Operator { company_id: number | null; operator: string; entries: number; owed: number; first_at: string | null; last_at: string | null }
-interface Entry { at: string | null; plate_number: string | null; company_id: number | null; operator: string | null; trip_time: string | null; gate: string | null; owed: number }
+interface Entry { at: string | null; plate_number: string | null; company_id: number | null; operator: string | null; trip_time: string | null; gate: string | null; why: 'season_pass' | 'controller_fault'; owed: number }
 interface Report { from: string; to: string; operators: Operator[]; entries: Entry[]; totals: { entries: number; owed: number } }
 
 const api = useApi()
@@ -39,6 +40,7 @@ onMounted(run)
 const rm = (v: number) => `RM ${v.toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const dmy = (ymd: string) => ymd.split('-').reverse().join('/')
 const dmyTime = (v: string | null) => (v ? `${dmy(v.slice(0, 10))} ${v.slice(11, 16)}` : '—')
+const whyText = (e: Entry) => (e.why === 'controller_fault' ? 'Not deducted (gate controller down)' : 'Season pass')
 const shown = computed(() => (data.value?.entries ?? []).filter((e) => picked.value === undefined || e.company_id === picked.value))
 
 function saveExcel() {
@@ -54,12 +56,12 @@ function saveExcel() {
     ]
     const entries: XlsxRow[] = [
         [{ v: title, s: 'title' }],
-        ['Entry time', 'Plate number', 'Bus operator', 'Trip time', 'Gate', 'Owed (RM)'].map(H),
-        ...d.entries.map((e): XlsxRow => [dmyTime(e.at), e.plate_number ?? '', e.operator ?? '', e.trip_time ?? '', e.gate ?? '', { v: e.owed, s: 'money' }]),
+        ['Entry time', 'Plate number', 'Bus operator', 'Trip time', 'Gate', 'Reason', 'Owed (RM)'].map(H),
+        ...d.entries.map((e): XlsxRow => [dmyTime(e.at), e.plate_number ?? '', e.operator ?? '', e.trip_time ?? '', e.gate ?? '', whyText(e), { v: e.owed, s: 'money' }]),
     ]
     downloadXlsx(`Season Pass Tab ${d.from} to ${d.to}.xlsx`, [
         { name: 'By operator', widths: [32, 10, 12, 18, 18], rows: ops },
-        { name: 'Entries', widths: [18, 14, 32, 10, 20, 12], rows: entries },
+        { name: 'Entries', widths: [18, 14, 32, 10, 20, 34, 12], rows: entries },
     ])
 }
 
@@ -90,6 +92,9 @@ const footRow = 'border-t border-default bg-elevated font-semibold'
             <p class="px-4 pb-4 text-xs text-muted">
                 Entries a season pass let in free, at RM10 each (or the operator's own amount). This is a tab only: nothing is
                 taken from the operators' credit. From 17/12/2026 season pass buses pay per entry like every other bus.
+                Lalaport entries since the gate controller failed on 23/12/2026 that the credit did not cover, with no card
+                payment, are added at the entry charge until the controller is replaced. Cash taken at the counter is not
+                known here.
             </p>
             <UAlert v-if="error" class="mx-4 mb-4 w-auto" color="error" variant="soft" :title="error" />
         </div>
@@ -125,7 +130,7 @@ const footRow = 'border-t border-default bg-elevated font-semibold'
                                 <td :class="tdLeft" class="tabular-nums">{{ dmyTime(o.last_at) }}</td>
                             </tr>
                             <tr v-if="!data.operators.length">
-                                <td colspan="5" class="px-4 py-6 text-center text-dimmed">No season pass entries in this period.</td>
+                                <td colspan="5" class="px-4 py-6 text-center text-dimmed">No entries on the tab in this period.</td>
                             </tr>
                         </tbody>
                         <tfoot v-if="data.operators.length">
@@ -154,6 +159,7 @@ const footRow = 'border-t border-default bg-elevated font-semibold'
                                 <th :class="thLeft">Bus operator</th>
                                 <th :class="thLeft">Trip time</th>
                                 <th :class="thLeft">Gate</th>
+                                <th :class="thLeft">Reason</th>
                                 <th :class="th">Owed</th>
                             </tr>
                         </thead>
@@ -164,6 +170,7 @@ const footRow = 'border-t border-default bg-elevated font-semibold'
                                 <td :class="tdLeft">{{ e.operator ?? '—' }}</td>
                                 <td :class="tdLeft">{{ e.trip_time ?? '—' }}</td>
                                 <td :class="tdLeft">{{ e.gate ?? '—' }}</td>
+                                <td :class="tdLeft">{{ whyText(e) }}</td>
                                 <td :class="td">{{ rm(e.owed) }}</td>
                             </tr>
                         </tbody>
