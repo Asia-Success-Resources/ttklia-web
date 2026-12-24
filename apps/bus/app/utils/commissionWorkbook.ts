@@ -55,6 +55,10 @@ export function commissionSheets(d: CommissionReport): XlsxSheet[] {
     const channels: XlsxRow[] = [title, [], [H('Channel'), H('Type'), H('Orders'), H('Pax'), H('Amount (RM)'), ...moneyHead],
         ...d.channels.map((c) => [CHAN[c.channel], c.kind === 'purchase' ? 'Purchase' : 'Collection', I(c.orders), I(c.pax), M(c.amount_sen), ...moneyCells(c)] as XlsxRow),
         [T('Total'), T(''), I(sum(d.channels, 'orders'), true), I(sum(d.channels, 'pax'), true), M(sum(d.channels, 'amount_sen'), true), ...moneyCells(moneyTotal(d.channels), true)]]
+    const transactions: XlsxRow[] = [title, [], [H('Channel'), H('Counter / Kiosk'), H('Sessions'), H('Transactions'), H('Ticket Sales'), H('Collections'), H('Tours / Codes'), H('Amount (RM)')],
+        ...d.transactions.map((x) => [CHAN[x.channel], x.place, x.sessions === null ? '' : I(x.sessions), I(x.transactions), I(x.sales), I(x.collections), I(x.others), M(x.amount_sen)] as XlsxRow),
+        [T('Total'), T(''), I(sum(d.transactions, 'sessions'), true), I(sum(d.transactions, 'transactions'), true), I(sum(d.transactions, 'sales'), true),
+            I(sum(d.transactions, 'collections'), true), I(sum(d.transactions, 'others'), true), M(sum(d.transactions, 'amount_sen'), true)]]
     const kind = (k: string) => (k === 'purchase' ? 'Purchase' : 'Collection')
     const kiosks: XlsxRow[] = [title, [], [H('Kiosk'), H('Type'), H('Orders'), H('Pax'), H('Amount (RM)'), ...moneyHead],
         ...d.kiosks.map((c) => [c.kiosk, kind(c.kind), I(c.orders), I(c.pax), M(c.amount_sen), ...moneyCells(c)] as XlsxRow),
@@ -119,6 +123,7 @@ export function commissionSheets(d: CommissionReport): XlsxSheet[] {
 
     const sheets: XlsxSheet[] = [
         { name: 'Summary', rows: summary, widths: [36, 40] },
+        { name: 'Transactions', rows: transactions, widths: [16, 32, 10, 14, 14, 14, 14, 14] },
         { name: 'By Channel', rows: channels, widths: [16, 12, 10, 10, 14, 12, 12, 12, 14, 12, 12] },
         { name: 'By Kiosk', rows: kiosks, widths: [32, 12, 10, 10, 14, 12, 12, 12, 14, 12, 12] },
         { name: 'By Counter', rows: counters, widths: [18, 24, 12, 10, 10, 14, 12, 12, 12, 14, 12, 12] },

@@ -212,6 +212,8 @@ export interface CommissionReport {
     trips: CommissionTrip[]
     passengers: CommissionPassengers
     channels: CommissionChannel[]
+    /** Every successful transaction where it was made (24 Dec 2026). */
+    transactions: CommissionTransactions[]
     /** Kiosk sales per kiosk machine and counter sales per counter and staff (19 Dec 2026). */
     kiosks: CommissionKiosk[]
     counters: CommissionCounter[]
@@ -229,6 +231,17 @@ export interface CommissionPassengers {
     by_channel: { purchase: PaxByChannel; collection: PaxByChannel }
 }
 export interface CommissionMoneySplit { cash_sen: number; card_sen: number; ewallet_sen: number; wallet_sen: number; online_sen: number; other_sen: number }
+export interface CommissionTransactions {
+    channel: 'counter' | 'kiosk' | 'online' | 'ota'
+    place: string
+    /** Counter sessions; null for every other channel. */
+    sessions: number | null
+    transactions: number
+    sales: number
+    collections: number
+    others: number
+    amount_sen: number
+}
 export interface CommissionKiosk extends CommissionMoneySplit {
     kiosk: string
     kind: 'purchase' | 'collection'

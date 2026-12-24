@@ -222,6 +222,39 @@ const tdTotal = 'border border-default px-3 py-2 text-right tabular-nums font-se
                 </div>
             </div>
 
+            <!-- Every successful transaction where it was made (user, 24/12/2026: "Session count only on counters. Kiosk counts in kiosk and so on") -->
+            <div :class="card" class="p-4">
+                <h3 :class="h3">Successful Transactions</h3>
+                <p class="mb-3 text-sm text-muted">One transaction is one paid order, counted where it was made. Cancelled and refunded orders are left out.</p>
+                <p v-if="!data.transactions.length" class="text-sm text-muted">No successful transactions in this period.</p>
+                <div v-else class="overflow-x-auto">
+                    <table class="min-w-full text-sm">
+                        <thead>
+                            <tr>
+                                <th v-for="h in ['Channel', 'Counter / Kiosk', 'Sessions', 'Transactions', 'Ticket Sales', 'Collections', 'Tours / Codes', 'Amount (RM)']" :key="h" :class="th">{{ h }}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="x in data.transactions" :key="x.channel + x.place">
+                                <td :class="tdL">{{ CHANNEL_LABEL[x.channel] }}</td>
+                                <td :class="tdL">{{ x.place }}</td>
+                                <td :class="td">{{ x.sessions === null ? '—' : n(x.sessions) }}</td>
+                                <td :class="td">{{ n(x.transactions) }}</td>
+                                <td :class="td">{{ n(x.sales) }}</td>
+                                <td :class="td">{{ n(x.collections) }}</td>
+                                <td :class="td">{{ n(x.others) }}</td>
+                                <td :class="td">{{ rm(x.amount_sen) }}</td>
+                            </tr>
+                            <tr>
+                                <td :class="tdTotal" class="text-left" colspan="2">Total</td>
+                                <td v-for="k in (['sessions', 'transactions', 'sales', 'collections', 'others'] as const)" :key="k" :class="tdTotal">{{ n(sumOf(data.transactions, k)) }}</td>
+                                <td :class="tdTotal">{{ rm(sumOf(data.transactions, 'amount_sen')) }}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
             <!-- Breakdown by channel (Full Complete Report, 17/12/2026) -->
             <div :class="card" class="p-4">
                 <h3 :class="h3">Breakdown by Channel</h3>
