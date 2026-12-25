@@ -71,6 +71,7 @@ const today = todayYmd()
     <OpsDetailPage :title="driver?.name ?? 'Driver'" :fields="fields">
         <template #actions>
             <UAlert v-if="error" class="w-full" color="error" variant="soft" :title="error" />
+            <UButton v-if="can('fleet.vehicles_tracking.read')" label="Footprint" icon="i-bx-location" color="neutral" variant="soft" :to="`/drivers/footprint?driver=${id}`" />
             <UButton label="Back" icon="i-bx-arrow-left-stroke" color="neutral" variant="ghost" to="/drivers" />
         </template>
         <template #body>

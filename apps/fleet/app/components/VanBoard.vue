@@ -61,10 +61,19 @@ const waitingList = useApiAll<VanBookingRow>({
 const reloadAll = () => Promise.all([list.load(), waitingList.load()])
 const routes = useApiAll<{ id: number; name: string; code: string; status: string }>({ path: '/fleet/van-routes', workspaceScoped: true })
 const cars = useApiAll<FleetCar>({ path: '/vehicles', workspaceScoped: true })
+/** The day the driver list is for: a driver's status and car are per day. */
+const driverDate = ref(todayYmd())
 const drivers = useApiAll<PoolDriver>({
     path: '/fleet/drivers/today',
     workspaceScoped: true,
+    query: () => ({ date: driverDate.value }),
 })
+function loadDrivers(date: string) {
+    // Another day's cars must not show while this day's load.
+    if (driverDate.value !== date) drivers.rows.value = []
+    driverDate.value = date
+    return drivers.load()
+}
 const monthCounts = ref<{ month: string; days: number; trips: number }[]>([])
 async function loadMonths() {
     try {
@@ -436,7 +445,10 @@ function openPickerMenu(row: VanRow, key: VanColumnKey, event: MouseEvent) {
     limoLeg.value = 'both'
     carDriver.value = null
     if (pickerMenu.row === row && pickerMenu.key === key) pickerMenu.row = null
-    else place(pickerMenu, row, key, event)
+    else {
+        place(pickerMenu, row, key, event)
+        if (key === 'driverName') loadDrivers(pickupDate(row.pickup_at))
+    }
 }
 function setStatus(status: VanStatus) {
     const row = statusMenu.row
@@ -458,13 +470,13 @@ const pickerOptions = computed(() => {
     const options: { id: number; name: string; sub: string; own?: boolean; disabled?: boolean }[] = pickerMenu.key === 'driverName' && carDriver.value
         ? carOptions(cars.rows.value, carDriver.value).map((c) => ({
             id: c.value, name: c.plate, own: c.own, disabled: c.disabled,
-            sub: [c.isVan ? 'Van' : 'Limo', c.disabled ? 'off the road' : c.own ? 'assigned car' : ''].filter(Boolean).join(' · '),
+            sub: [c.isVan ? 'Van' : 'Limo', c.disabled ? 'off the road' : c.own ? 'their car that day' : ''].filter(Boolean).join(' · '),
         }))
         : pickerMenu.key === 'driverName'
         ? drivers.rows.value.map((d) => ({
             id: d.id,
             name: d.name,
-            sub: d.day_status === 'available' ? [d.usual_vehicle, d.usual_vehicle_type ? (d.usual_vehicle_type === 'van' ? 'Van' : 'Limo') : ''].filter(Boolean).join(' · ') : d.day_status.replace(/_/g, ' '),
+            sub: d.day_status === 'available' ? [d.car, d.car_type ? (d.car_type === 'van' ? 'Van' : 'Limo') : ''].filter(Boolean).join(' · ') : d.day_status.replace(/_/g, ' '),
         }))
         : routes.rows.value.map((r) => ({ id: r.id, name: r.name, sub: r.code.toUpperCase() }))
     return q ? options.filter((o) => o.name.toLowerCase().includes(q)) : options

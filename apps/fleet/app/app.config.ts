@@ -138,6 +138,12 @@ export default defineAppConfig({
                             "permission": "fleet.drivers.read"
                         },
                         {
+                            "label": "Footprint",
+                            "to": "/drivers/footprint",
+                            "icon": "i-bx-location",
+                            "permission": "fleet.vehicles_tracking.read"
+                        },
+                        {
                             "label": "Drivers expiry",
                             "to": "/drivers/expiry",
                             "icon": "i-bx-alarm-exclamation",
@@ -159,6 +165,12 @@ export default defineAppConfig({
                             "to": "/vehicles",
                             "icon": "i-bx-truck",
                             "permission": "fleet.vehicles.read"
+                        },
+                        {
+                            "label": "Who has which car",
+                            "to": "/vehicles/taken",
+                            "icon": "i-bx-car-key",
+                            "permission": "fleet.drivers_today.read"
                         },
                         {
                             "label": "Issues",

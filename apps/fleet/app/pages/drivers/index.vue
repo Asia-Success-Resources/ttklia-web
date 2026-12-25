@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { TableColumn } from '@nuxt/ui'
 
-// Drivers (doc 19): fleet-tier drivers and anyone who drove a fleet job in the last year, with their code, phone,
+// Drivers (doc 19): GM Drivers only (set in the ride app, doc 36; one added here is GM), with their code, phone,
 // languages (for "Chinese-speaking driver" requests), status and licence and PSV expiry (red when past, amber within
 // 60 days). Add, edit, suspend, approve. GET/POST /drivers, PATCH /drivers/{id}, DELETE (suspend), POST …/approve.
 // Permission: fleet.drivers.read / write (doc 27).

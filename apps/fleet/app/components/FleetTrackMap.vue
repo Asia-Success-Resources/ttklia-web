@@ -2,13 +2,14 @@
 import type { Leaflet } from '../utils/leaflet'
 
 // Vehicles seen from above, turned to their direction and coloured by `state` (vehicleIcon.ts), with their label beside
-// them, grey when `muted` (`markers`; click emits `pick`), or one vehicle's way as a line (`path`). `labels` false hides the plates.
+// them, grey when `muted` (`markers`; click emits `pick`), or one vehicle's way as a line (`path`; a point's `color` colours
+// the road that leads to it). `labels` false hides the plates.
 // `focus` moves the view to one place (`zoom` left out: not closer than it is). An `alert` marker has a red dashed frame.
 // The selected marker opens the `popup` slot. `places` are pickup points and the like; `pin` marks where an alert was.
 // The view fits everything the first time there is something to show; a later refresh leaves the user's view alone.
 const props = withDefaults(defineProps<{
     markers?: { id: number; lat: number; lng: number; label: string; shape: ReturnType<typeof vehicleShape>; state: string; heading: number | null; muted?: boolean; selected?: boolean; alert?: boolean }[]
-    path?: { lat: number; lng: number }[]
+    path?: { lat: number; lng: number; color?: string }[]
     focus?: { lat: number; lng: number; zoom?: number } | null
     places?: { id: number; lat: number; lng: number; name: string }[]
     pin?: { lat: number; lng: number; label: string } | null
@@ -82,7 +83,14 @@ function draw() {
     }
     const path = props.path.map((p) => [p.lat, p.lng])
     if (path.length) {
-        L.polyline(path, { color: '#0073ea', weight: 4 }).addTo(layer)
+        // One line per stretch of the same colour; each starts where the last one ended.
+        const colorAt = (i: number) => props.path[i]?.color ?? '#0073ea'
+        for (let start = 0; start < path.length - 1;) {
+            let end = start + 1
+            while (end < path.length - 1 && colorAt(end + 1) === colorAt(start + 1)) end++
+            L.polyline(path.slice(start, end + 1), { color: colorAt(start + 1), weight: 4 }).addTo(layer)
+            start = end
+        }
         L.circleMarker(path[0], { radius: 7, color: '#fff', weight: 2, fillColor: '#00c875', fillOpacity: 1 }).bindTooltip(text('Start')).addTo(layer)
         L.circleMarker(path.at(-1), { radius: 7, color: '#fff', weight: 2, fillColor: '#e2445c', fillOpacity: 1 }).bindTooltip(text('Last')).addTo(layer)
     }

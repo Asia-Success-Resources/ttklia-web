@@ -4,7 +4,7 @@ import type { FleetCar, PoolDriver } from '~/utils/vanCars'
 
 // Exchange the driver of an assigned van trip, with a reason (user, 11 Dec 2026: "Once assigned, allow to exchange
 // driver with reason needed"). Pick the driver coming off (when the trip has several), the new driver with
-// their car (the one assigned to them first, or another: user, 23 Dec 2026; a van takes everyone off) and the reason. POST /fleet/assignments/{id}/exchange; the reason is
+// their car (the one they took that day first, or another: user, 23 and 25 Dec 2026; a van takes everyone off) and the reason. POST /fleet/assignments/{id}/exchange; the reason is
 // kept in the audit log. Used by Van > Trips (assigned bands and the driver picker) and Van > Bookings (driver cell).
 
 const props = defineProps<{
@@ -44,7 +44,7 @@ const driverItems = computed(() => pool.rows.value.filter((d) => !onTrip.value.h
     label: d.name,
     value: d.id,
     description: d.day_status === 'available'
-        ? [d.usual_vehicle, d.usual_vehicle_type ? (d.usual_vehicle_type === 'van' ? 'Van' : 'Limo') : ''].filter(Boolean).join(' · ') || 'No usual vehicle'
+        ? [d.car, d.car_type ? (d.car_type === 'van' ? 'Van' : 'Limo') : ''].filter(Boolean).join(' · ') || 'No car yet'
         : d.day_status.replace(/_/g, ' '),
 })))
 const shownDrivers = computed(() => {
@@ -55,7 +55,7 @@ const newDriver = computed(() => pool.rows.value.find((d) => d.id === form.drive
 const stayingPlates = computed(() => props.drivers.filter((d) => d.assignment_id !== form.replace).map((d) => d.vehicle_plate))
 const carItems = computed(() => carOptions(cars.rows.value, newDriver.value))
 const newCar = computed(() => carItems.value.find((c) => c.value === form.vehicleId) ?? null)
-// The driver's own car is chosen with them; not when it is off the road or stays on the trip with someone else.
+// The car they took that day is chosen with them; not when it is off the road or stays on the trip with someone else.
 watch(newDriver, (d) => {
     if (!d || form.vehicleId) return
     form.vehicleId = carItems.value.find((c) => c.own && !c.disabled && !stayingPlates.value.includes(c.plate))?.value

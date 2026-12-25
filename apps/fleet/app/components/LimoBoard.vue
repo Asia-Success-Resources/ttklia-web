@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { LimoColumnKey, LimoRow, LimoStatus, LimoStatusOption } from '~/utils/limoBoard'
+import type { PoolDriver } from '~/utils/vanCars'
 
 // The limo board: the same table layout as fleet-management's limousine board, on `fleet_bookings` (doc 19).
 // A month list, then one coloured date group per pickup date, each a table with a frozen checkbox and RSVN column,
@@ -8,8 +9,8 @@ import type { LimoColumnKey, LimoRow, LimoStatus, LimoStatusOption } from '~/uti
 //
 // GET /ops/w/{workspace}/fleet/bookings?service=limo&from&to (one month at a time) and …/months for the month list;
 // edits save at once: Enter in a cell (PATCH), the time picker, the status chip (cancel, cannot provide and transfer
-// ask first), the zone pickers (from_zone_id, to_zone_id) and the driver picker (assigns the driver with the vehicle
-// they last drove: POST /fleet/assignments; the old car comes off). "+ Add trip" opens a short popup for that date
+// ask first), the zone pickers (from_zone_id, to_zone_id) and the driver picker (the driver, then the car they take: no
+// car belongs to a driver; user, 25 Dec 2026; POST /fleet/assignments; the old car comes off). "+ Add trip" opens a short popup for that date
 // (RSVN, time, zones, driver, plate, flight, remarks; user, 9 and 23 Dec 2026), saved Confirmed; the RSVN is required.
 // The booking number opens the booking (/limo/{uuid}) for everything else.
 
@@ -45,10 +46,19 @@ const list = useApiAll<LimoRow>({
     max: 3000,
 })
 const zones = useApiAll<{ id: number; name: string; code: string }>({ path: '/zones', workspaceScoped: true })
-const drivers = useApiAll<{ id: number; name: string; usual_vehicle: string | null; usual_vehicle_id: number | null; day_status: string }>({
+/** The day the driver list is for: a driver's status and car are per day. */
+const driverDate = ref(todayYmd())
+const drivers = useApiAll<PoolDriver>({
     path: '/fleet/drivers/today',
     workspaceScoped: true,
+    query: () => ({ date: driverDate.value }),
 })
+function loadDrivers(date: string) {
+    // Another day's cars must not show while this day's load.
+    if (driverDate.value !== date) drivers.rows.value = []
+    driverDate.value = date
+    return drivers.load()
+}
 const monthCounts = ref<{ month: string; days: number }[]>([])
 async function loadMonths() {
     try {
@@ -219,10 +229,10 @@ const addZoneItems = computed(() => [{ label: '—', value: undefined }, ...zone
 const { vehicles, items: optionItems } = useFleetOptions()
 const addDriverItems = computed(() => [{ label: '—', value: undefined }, ...drivers.rows.value.map((d) => ({ label: d.name, value: d.id }))])
 const addVehicleItems = computed(() => [{ label: '—', value: undefined }, ...optionItems.vehicles.value])
-/** The driver's usual vehicle comes with them; another can be chosen. */
+/** The car the driver took that day comes with them, if any; else the plate is chosen on its own. */
 function pickAddDriver(id: number | undefined) {
     addForm.data.driver_id = id
-    addForm.data.vehicle_id = drivers.rows.value.find((d) => d.id === id)?.usual_vehicle_id ?? undefined
+    addForm.data.vehicle_id = drivers.rows.value.find((d) => d.id === id)?.car_id ?? undefined
 }
 const addWaitingWrong = computed(() => addForm.data.waiting && !(Number(addForm.data.waiting_hours) > 0 && Number(addForm.data.waiting_hours) <= 24))
 const addCarMissing = computed(() => !addForm.data.driver_id !== !addForm.data.vehicle_id)
@@ -234,8 +244,15 @@ async function addTrip(date: string, pickDate = false) {
     addPickDate.value = pickDate
     if (!clients.rows.value.length) clients.load().catch(() => {})
     if (!vehicles.rows.value.length) vehicles.load()
+    if (date) loadDrivers(date)
     showAdd()
 }
+// Another date in the popup: another day's cars, so the driver is picked again.
+watch(addTripDate, (date, old) => {
+    if (!addForm.open || !date || !old) return
+    pickAddDriver(undefined)
+    loadDrivers(date)
+})
 async function saveTrip() {
     if (addCarMissing.value || addWaitingWrong.value) return
     let rsvn = ''
@@ -338,8 +355,15 @@ function openStatusMenu(row: LimoRow, event: MouseEvent) {
 }
 function openPickerMenu(row: LimoRow, key: LimoColumnKey, event: MouseEvent) {
     statusMenu.row = null
+    carDriver.value = null
     if (pickerMenu.row === row && pickerMenu.key === key) pickerMenu.row = null
-    else place(pickerMenu, row, key, event)
+    else {
+        place(pickerMenu, row, key, event)
+        if (key === 'driverName') {
+            loadDrivers(pickupDate(row.pickup_at))
+            if (!vehicles.rows.value.length) vehicles.load()
+        }
+    }
 }
 
 const reasonAction = useReasonAction()
@@ -408,30 +432,40 @@ function saveWaiting(clear = false) {
     patch(row, { waiting_minutes: hours ? Math.round(hours * 60) : null }, 'Waiting charge')
 }
 
-const pickerNoun = computed(() => (pickerMenu.key === 'driverName' ? 'driver' : 'zone'))
+/** The driver picked in the menu, whose car is asked next. */
+const carDriver = ref<PoolDriver | null>(null)
+const pickerNoun = computed(() => (pickerMenu.key !== 'driverName' ? 'zone' : carDriver.value ? 'car' : 'driver'))
 const pickerOptions = computed(() => {
     const q = pickerMenu.query.trim().toLowerCase()
-    const options = pickerMenu.key === 'driverName'
-        ? drivers.rows.value.map((d) => ({ id: d.id, name: d.name, sub: d.day_status === 'available' ? (d.usual_vehicle ?? '') : d.day_status.replace(/_/g, ' ') }))
+    const options: { id: number; name: string; sub: string; own?: boolean; disabled?: boolean }[] = pickerMenu.key === 'driverName' && carDriver.value
+        ? carOptions(vehicles.rows.value, carDriver.value).map((c) => ({
+            id: c.value, name: c.plate, own: c.own, disabled: c.disabled,
+            sub: [c.isVan ? 'Van' : 'Limo', c.disabled ? 'off the road' : c.own ? 'their car that day' : ''].filter(Boolean).join(' · '),
+        }))
+        : pickerMenu.key === 'driverName'
+        ? drivers.rows.value.map((d) => ({ id: d.id, name: d.name, sub: d.day_status === 'available' ? (d.car ?? '') : d.day_status.replace(/_/g, ' ') }))
         : zones.rows.value.map((z) => ({ id: z.id, name: z.name, sub: z.code.toUpperCase() }))
     return q ? options.filter((o) => o.name.toLowerCase().includes(q)) : options
 })
 async function setPicker(id: number) {
     const row = pickerMenu.row
     const key = pickerMenu.key
-    pickerMenu.row = null
     if (!row) return
-    if (key === 'pickupZone') return patch(row, { from_zone_id: id }, 'Pickup zone')
-    if (key === 'dropoffZone') return patch(row, { to_zone_id: id }, 'Dropoff zone')
-    // Driver: their usual vehicle goes with them; the car on the job now comes off first.
-    const driver = drivers.rows.value.find((d) => d.id === id)
-    if (!driver?.usual_vehicle_id) {
-        toast.add({ title: 'No usual vehicle for this driver', description: 'Open the booking to choose the vehicle.', color: 'warning', icon: 'i-bx-alert-circle' })
+    if (key === 'driverName' && !carDriver.value) {
+        carDriver.value = drivers.rows.value.find((d) => d.id === id) ?? null
+        pickerMenu.query = ''
         return
     }
+    pickerMenu.row = null
+    if (key === 'pickupZone') return patch(row, { from_zone_id: id }, 'Pickup zone')
+    if (key === 'dropoffZone') return patch(row, { to_zone_id: id }, 'Dropoff zone')
+    // Driver and car; the ones on the job now come off first.
+    const driver = carDriver.value
+    carDriver.value = null
+    if (!driver) return
     try {
         if (row.assignment_id) await api.post(`/fleet/assignments/${row.assignment_id}/release`)
-        await api.post('/fleet/assignments', { fleet_booking_uuid: row.uuid, driver_id: driver.id, vehicle_id: driver.usual_vehicle_id })
+        await api.post('/fleet/assignments', { fleet_booking_uuid: row.uuid, driver_id: driver.id, vehicle_id: id })
         toast.add({ title: `${driver.name} assigned`, color: 'success' })
     } catch (e) {
         failed('Driver', e)
@@ -857,6 +891,11 @@ function deletePicked() {
                 <div class="fixed inset-0 z-[100]" @click="pickerMenu.row = null" />
                 <div class="group fixed z-[101] flex w-[280px] -translate-x-1/2 flex-col gap-2 rounded-lg bg-(--gm-board-popover) p-3 shadow-[0_8px_24px_var(--gm-board-shadow)]" v-popover-fit="{ top: pickerMenu.y, anchor: pickerMenu.anchor }" :style="{ left: `${pickerMenu.x}px`, top: `${pickerMenu.y}px` }">
                     <div class="absolute -top-1.5 left-1/2 size-3 -translate-x-1/2 rotate-45 bg-(--gm-board-popover) group-data-[above]:top-auto group-data-[above]:-bottom-1.5" />
+                    <!-- Second step: the car the picked driver takes -->
+                    <button v-if="carDriver" type="button" class="flex items-center gap-1 text-left text-[13px] font-medium text-(--gm-board-text)" @click="carDriver = null; pickerMenu.query = ''">
+                        <UIcon name="i-bx-chevron-left" class="size-4 shrink-0" aria-label="Back to drivers" />
+                        <span class="truncate">Car for {{ carDriver.name }}</span>
+                    </button>
                     <div class="relative">
                         <UIcon name="i-bx-search" class="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-(--gm-board-placeholder)" />
                         <input
@@ -871,7 +910,9 @@ function deletePicked() {
                             v-for="option in pickerOptions"
                             :key="option.id"
                             type="button"
-                            class="flex min-h-8 items-center justify-between gap-2 rounded-sm bg-(--gm-board-chip) px-3 py-1 text-[14px] font-medium text-white transition hover:bg-(--gm-board-chip-hover)"
+                            class="flex min-h-8 items-center justify-between gap-2 rounded-sm px-3 py-1 text-[14px] font-medium text-white transition disabled:cursor-not-allowed disabled:opacity-50"
+                            :class="option.own ? 'bg-(--gm-action)' : 'bg-(--gm-board-chip) hover:bg-(--gm-board-chip-hover)'"
+                            :disabled="option.disabled"
                             @click="setPicker(option.id)"
                         >
                             <span class="truncate">{{ option.name }}</span>

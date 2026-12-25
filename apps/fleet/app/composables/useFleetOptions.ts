@@ -1,6 +1,6 @@
 /**
  * Picker lists the fleet screens share, loaded once per page: clients (corporate clients), zones, places (pois),
- * the fleet's vehicles, van routes, and the driver board for a day (who is free, with their usual vehicle).
+ * the fleet's vehicles, van routes, and the driver board for a day (who is free, with the car they took that day).
  */
 export function useFleetOptions() {
     const clients = useApiAll<{ id: number; name: string }>({ path: '/clients', workspaceScoped: true })
@@ -15,7 +15,7 @@ export function useFleetOptions() {
     })
     const routes = useApiAll<{ id: number; code: string; name: string; status: string }>({ path: '/fleet/van-routes', workspaceScoped: true })
     const driverDate = ref(todayYmd())
-    const drivers = useApiAll<{ id: number; name: string; driver_no: string | null; day_status: string; usual_vehicle: string | null; usual_vehicle_id: number | null; jobs_count: number }>({
+    const drivers = useApiAll<{ id: number; name: string; driver_no: string | null; day_status: string; car: string | null; car_id: number | null; jobs_count: number }>({
         path: '/fleet/drivers/today',
         workspaceScoped: true,
         query: () => ({ date: driverDate.value }),

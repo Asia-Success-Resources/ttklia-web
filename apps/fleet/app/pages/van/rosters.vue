@@ -41,6 +41,12 @@ watch([current, routeId], () => list.load())
 const reload = () => list.load(list.pagination.value?.current_page ?? 1)
 
 const editing = ref<Row | null>(null)
+// The picker offers GM Drivers only; a line whose driver is not GM keeps showing their name.
+const driverItems = computed(() => {
+    const items = options.items.drivers.value
+    const row = editing.value
+    return row && !items.some((d) => d.value === row.driver_id) ? [{ label: row.driver_name ?? '—', value: row.driver_id }, ...items] : items
+})
 const { form, fieldError, show, submit } = useFormModal(() => ({
     van_route_id: undefined as number | undefined, driver_id: undefined as number | undefined, vehicle_id: undefined as number | undefined,
     pickup_time: '06:00', return_time: '12:00', days: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as string[], valid_from: todayYmd(), valid_to: '',
@@ -113,7 +119,7 @@ const columns: TableColumn<Row>[] = [
 
     <OpsFormModal v-model:open="form.open" :title="editing ? 'Edit Roster Line' : 'Add to Roster'" :saving="form.saving" :error="form.error" submit-label="Save" @submit="save">
         <OpsFormField label="Route" required full :error="fieldError('van_route_id')"><USelectMenu v-model="form.data.van_route_id" :items="options.items.routes.value" value-key="value" class="w-full" /></OpsFormField>
-        <OpsFormField label="Driver" required :error="fieldError('driver_id')"><USelectMenu v-model="form.data.driver_id" :items="options.items.drivers.value" value-key="value" class="w-full" /></OpsFormField>
+        <OpsFormField label="Driver" required :error="fieldError('driver_id')"><USelectMenu v-model="form.data.driver_id" :items="driverItems" value-key="value" class="w-full" /></OpsFormField>
         <OpsFormField label="Usual van" :error="fieldError('vehicle_id')"><USelectMenu v-model="form.data.vehicle_id" :items="[{ label: '—', value: undefined }, ...options.items.vehicles.value]" value-key="value" class="w-full" /></OpsFormField>
         <OpsFormField label="Pick up" required :error="fieldError('pickup_time')"><UInput v-model="form.data.pickup_time" type="time" class="w-full" /></OpsFormField>
         <OpsFormField label="Return" required :error="fieldError('return_time')"><UInput v-model="form.data.return_time" type="time" class="w-full" /></OpsFormField>

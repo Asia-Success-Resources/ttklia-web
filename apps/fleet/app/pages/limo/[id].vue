@@ -258,10 +258,10 @@ function openAssign() {
     options.vehicles.load()
     showAssign()
 }
-// The driver's usual vehicle comes with them unless another is chosen.
+// The car the driver took that day, if any, comes with them unless another is chosen.
 watch(() => assign.data.driver_id, (id) => {
-    const usual = options.drivers.rows.value.find((d) => d.id === id)?.usual_vehicle_id
-    if (usual) assign.data.vehicle_id = usual
+    const taken = options.drivers.rows.value.find((d) => d.id === id)?.car_id
+    if (taken) assign.data.vehicle_id = taken
 })
 const substituted = computed(() => {
     const v = options.vehicles.rows.value.find((x) => x.id === assign.data.vehicle_id)

@@ -4,7 +4,7 @@ import type { FleetCar, PoolDriver } from '~/utils/vanCars'
 
 // Make a trip from the bookings waiting at one pickup point on one day (user, 9 Dec 2026): pick the bookings and the
 // car, and the trip gets its trip ID with its driver. One van takes 14 passengers; when no van is free, limos take 5
-// each. Each driver comes with the car assigned to them; another can be chosen (user, 23 Dec 2026). POST /fleet/van-trips/plan (VanTripPlanController). Used by the trips board (per pickup point, "+ Add trip")
+// each. Each driver comes with the car they took that day, if any; another can be chosen (user, 23 and 25 Dec 2026). POST /fleet/van-trips/plan (VanTripPlanController). Used by the trips board (per pickup point, "+ Add trip")
 // and the bookings board (a waiting booking's driver cell).
 
 const props = defineProps<{
@@ -53,7 +53,7 @@ const pickedBookings = computed(() => atPoint.value.filter((b) => form.picked.ha
 const pax = computed(() => (pickedBookings.value.length ? pickedBookings.value.reduce((n, b) => n + b.pax_count, 0) : Number(form.pax) || 0))
 
 const chosen = computed(() => form.driverIds.map((id) => drivers.rows.value.find((d) => d.id === id)).filter((d): d is NonNullable<typeof d> => !!d))
-const isVan = (d: { usual_vehicle_type: string | null }) => d.usual_vehicle_type === 'van'
+const isVan = (d: { car_type: string | null }) => d.car_type === 'van'
 /** The cars a picked driver can take: not those of the other picked drivers. */
 const carsFor = (d: PoolDriver) => carOptions(cars.rows.value, d, form.driverIds.filter((id) => id !== d.id).map((id) => form.carOf[id]).filter((v): v is number => !!v))
 const takesVan = (d: PoolDriver) => !!carsFor(d).find((c) => c.value === form.carOf[d.id])?.isVan
@@ -91,7 +91,7 @@ function toggleBooking(uuid: string) {
     form.picked = next
 }
 
-/** A van goes alone; limos (up to 4) go together. The driver's own car comes first, unless another driver has it. */
+/** A van goes alone; limos (up to 4) go together. The car they took that day is filled in, unless another picked driver has it. */
 function toggleDriver(d: PoolDriver) {
     if (form.driverIds.includes(d.id)) {
         form.driverIds = form.driverIds.filter((id) => id !== d.id)
@@ -107,7 +107,7 @@ function setCar(d: PoolDriver, vehicleId: number) {
 }
 const driverOptions = computed(() => {
     const q = form.query.trim().toLowerCase()
-    const rows = drivers.rows.value.filter((d) => !q || d.name.toLowerCase().includes(q) || (d.usual_vehicle ?? '').toLowerCase().includes(q))
+    const rows = drivers.rows.value.filter((d) => !q || d.name.toLowerCase().includes(q) || (d.car ?? '').toLowerCase().includes(q))
     // Vans first, then free drivers.
     return [...rows].sort((a, b) => Number(isVan(b)) - Number(isVan(a)) || Number(b.day_status === 'available') - Number(a.day_status === 'available') || a.name.localeCompare(b.name))
 })
@@ -185,7 +185,7 @@ async function save() {
                 </span>
             </div>
             <p class="text-xs text-gray-500">One van takes {{ VAN_PAX }}. When no van is free, pick limos: {{ LIMO_PAX }} each, up to 4.</p>
-            <!-- Each picked driver with their car: the one assigned to them, or another -->
+            <!-- Each picked driver with their car: the one they took that day, or another -->
             <div v-for="d in chosen" :key="d.id" class="flex items-center gap-2 rounded-lg border border-(--ops-border) px-3 py-2">
                 <span class="min-w-0 flex-1 truncate text-sm font-medium">{{ d.name }}</span>
                 <USelectMenu
@@ -213,7 +213,7 @@ async function save() {
                 >
                     <UIcon :name="form.driverIds.includes(d.id) ? 'i-bx-check-square' : 'i-bx-square'" class="size-4 shrink-0" />
                     <span class="min-w-0 flex-1 truncate font-medium">{{ d.name }}</span>
-                    <span class="shrink-0 text-xs text-gray-500">{{ d.day_status === 'available' ? [d.usual_vehicle, d.usual_vehicle_type ? (isVan(d) ? 'Van' : 'Limo') : ''].filter(Boolean).join(' · ') : d.day_status.replace(/_/g, ' ') }}</span>
+                    <span class="shrink-0 text-xs text-gray-500">{{ d.day_status === 'available' ? [d.car, d.car_type ? (isVan(d) ? 'Van' : 'Limo') : ''].filter(Boolean).join(' · ') : d.day_status.replace(/_/g, ' ') }}</span>
                 </button>
                 <p v-if="!driverOptions.length" class="px-3 py-2 text-sm text-gray-500">No drivers found.</p>
             </div>
