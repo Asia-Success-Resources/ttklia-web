@@ -11,8 +11,10 @@ import type { PrintedTicket } from '~/composables/useBoardingPassPrint'
 // bus.customers.pii.read.
 // "Cancel Booking" (v2's button, user 15 Dec 2026: missing for purchased tickets): a reason popup, then
 // POST …/orders/{uuid}/cancel, which releases the seats, reverses the payment and cancels at the operator. Shown
-// for a purchase that is not already cancelled or refunded, with bus.bookings.delete or bus.bookings.write.
-// TODO: v2's phone update and refund decision buttons come with their API.
+// for a purchase that is not already cancelled or refunded, only with bus.bookings.cancel (user, 25 Dec 2026).
+// "Edit Info" (user, 25 Dec 2026): customer name, phone and e-mail, and each ticket's passenger name and ID, with
+// bus.bookings.write; phone, e-mail and ID numbers only with bus.customers.pii.read. PATCH …/orders/{uuid}.
+// TODO: v2's refund decision buttons come with their API.
 useHead({ title: 'Booking' })
 
 interface Ticket {
@@ -24,6 +26,9 @@ interface Ticket {
     destination: string | null
     departs_at: string | null
     trip_no: string | null
+    passenger_name: string | null
+    /** Left out without bus.customers.pii.read. */
+    passenger_id_no?: string | null
 }
 interface Booking {
     uuid: string
@@ -88,8 +93,45 @@ const departs = computed(() => b.value?.tickets[0]?.departs_at ?? b.value?.trave
 const { can } = useMe()
 const toast = useToast()
 const cancelAction = useReasonAction()
-const cancellable = computed(() => !!b.value && !b.value.is_collection && !['cancelled', 'refunded', 'expired'].includes(b.value.status)
-    && (can('bus.bookings.delete') || can('bus.bookings.write')))
+const live = computed(() => !!b.value && !['cancelled', 'refunded', 'expired'].includes(b.value.status))
+// An order without bus tickets (a tour or value code) keeps its own permissions.
+const cancellable = computed(() => live.value && !b.value!.is_collection
+    && (b.value!.tickets.length ? can('bus.bookings.cancel') : can('bus.bookings.delete') || can('bus.bookings.write')))
+const editable = computed(() => live.value && !!b.value!.tickets.length && can('bus.bookings.write'))
+const canPii = computed(() => can('bus.customers.pii.read'))
+interface TicketEdit { uuid: string; label: string; passenger_name: string; passenger_id_no: string }
+const { form: edit, fieldError, show: showEdit, submit: submitEdit } = useFormModal(() => ({ contact_name: '', contact_phone_e164: '', contact_email: '', tickets: [] as TicketEdit[] }))
+function askEdit() {
+    const x = b.value
+    if (!x) return
+    showEdit({
+        contact_name: x.contact_name ?? '',
+        contact_phone_e164: x.contact_phone_e164 ?? '',
+        contact_email: x.contact_email ?? '',
+        tickets: x.tickets.map((t, i) => ({
+            uuid: t.uuid,
+            label: `Passenger ${i + 1}${t.seat_no ? `, seat ${t.seat_no}` : ''}`,
+            passenger_name: t.passenger_name ?? '',
+            passenger_id_no: t.passenger_id_no ?? '',
+        })),
+    })
+}
+async function saveEdit() {
+    const saved = await submitEdit(async (d) => {
+        await api.patch(api.workspacePath(slug.value ?? '', `/orders/${uuid}`), {
+            contact_name: d.contact_name || null,
+            ...(canPii.value ? { contact_phone_e164: d.contact_phone_e164 || null, contact_email: d.contact_email || null } : {}),
+            tickets: d.tickets.map((t) => ({
+                uuid: t.uuid,
+                passenger_name: t.passenger_name || null,
+                ...(canPii.value ? { passenger_id_no: t.passenger_id_no || null } : {}),
+            })),
+        })
+    })
+    if (!saved) return
+    toast.add({ title: 'Ticket information saved', color: 'success', icon: 'i-bx-check-circle' })
+    await load()
+}
 function askCancel() {
     cancelAction.ask({
         title: `Cancel booking #${b.value?.code ?? ''}`,
@@ -301,6 +343,7 @@ const h3 = 'mb-4 border-b border-(--ops-border) pb-2 text-lg font-semibold text-
 
                     <div class="flex flex-wrap gap-3">
                         <UButton label="Back to Bookings" icon="i-bx-arrow-left" color="neutral" variant="outline" :to="resolveTo('/bookings')" />
+                        <UButton v-if="editable" label="Edit Info" icon="i-bx-edit" color="neutral" variant="outline" @click="askEdit" />
                         <UButton v-if="cancellable" label="Cancel Booking" icon="i-bx-x-circle" color="error" @click="askCancel" />
                     </div>
                 </div>
@@ -327,5 +370,17 @@ const h3 = 'mb-4 border-b border-(--ops-border) pb-2 text-lg font-semibold text-
 
         <BoardingPassPrint />
         <OpsReasonModal :action="cancelAction" />
+        <OpsFormModal v-model:open="edit.open" title="Edit Ticket Information" :saving="edit.saving" :error="edit.error" submit-label="Save" @submit="saveEdit">
+            <OpsFormField label="Customer name" full :error="fieldError('contact_name')"><UInput v-model="edit.data.contact_name" maxlength="160" class="w-full" /></OpsFormField>
+            <template v-if="canPii">
+                <OpsFormField label="Customer phone" :error="fieldError('contact_phone_e164')"><UInput v-model="edit.data.contact_phone_e164" maxlength="30" class="w-full" /></OpsFormField>
+                <OpsFormField label="Customer email" :error="fieldError('contact_email')"><UInput v-model="edit.data.contact_email" type="email" maxlength="190" class="w-full" /></OpsFormField>
+            </template>
+            <template v-for="(t, i) in edit.data.tickets" :key="t.uuid">
+                <OpsFormField :label="`${t.label}: name`" :full="!canPii" :error="fieldError(`tickets.${i}.passenger_name`)"><UInput v-model="t.passenger_name" maxlength="160" class="w-full" /></OpsFormField>
+                <OpsFormField v-if="canPii" :label="`${t.label}: ID / passport`" :error="fieldError(`tickets.${i}.passenger_id_no`)"><UInput v-model="t.passenger_id_no" maxlength="20" class="w-full" /></OpsFormField>
+            </template>
+            <p class="col-span-full text-sm text-gray-500">Reprint the boarding pass after a change. The bus operator's own system is not updated.</p>
+        </OpsFormModal>
     </div>
 </template>

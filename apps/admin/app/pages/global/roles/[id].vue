@@ -360,7 +360,7 @@ async function remove() {
                                             has(e.name) ? 'font-semibold' : 'font-normal opacity-60',
                                             e.sensitive ? 'text-warning' : has(e.name) ? 'text-gray-800 dark:text-white/90' : 'text-gray-500 dark:text-gray-400',
                                         ]"
-                                    >{{ titleCase(e.action) }}</span>
+                                    >{{ titleCase(e.name.split('.').pop() ?? e.action) }}</span>
                                 </label>
                             </div>
                         </div>

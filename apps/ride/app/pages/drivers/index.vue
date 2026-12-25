@@ -6,7 +6,8 @@ import type { DriverRow } from '~/utils/rideDrivers'
 // and PSV expiry, rating and status. Applications are approved or rejected (with a reason) here.
 // Each driver has a driver source (doc 36): GM Driver, Public Driver or both; a GM Driver's accept beats a Public
 // Driver's on the same booking. A driver with the GM title shows GM only, never Public beside it.
-// A driver is not tied to one car: ops set today's car (it ends at the end of the day) until the driver app picks it.
+// A driver is not tied to one car: ops set today's car (it ends at the end of the day). Without one, the car they have
+// in old Teeko shows. "Old Teeko" lists only the drivers who came from there (badge Teeko).
 // GET /ops/w/{workspace}/drivers, POST …/{id}/approve, …/{id}/reject, PATCH …/{id}/source, GET/PUT/DELETE …/{id}/car.
 // Permission: ride.drivers.read / write (doc 27).
 useHead({ title: 'Drivers' })
@@ -20,9 +21,10 @@ const search = ref('')
 const status = ref<string | undefined>(undefined)
 const tier = ref<string | undefined>(undefined)
 const source = ref<string | undefined>(undefined)
-const list = useApiList<DriverRow>({ search, path: '/drivers', workspaceScoped: true, query: () => ({ status: status.value, tier: tier.value, source: source.value }) })
+const origin = ref<string | undefined>(undefined)
+const list = useApiList<DriverRow>({ search, path: '/drivers', workspaceScoped: true, query: () => ({ status: status.value, tier: tier.value, source: source.value, origin: origin.value }) })
 onMounted(() => list.load())
-watch([status, tier, source], () => list.load())
+watch([status, tier, source, origin], () => list.load())
 const reload = () => list.load(list.pagination.value?.current_page ?? 1)
 
 async function approve(row: DriverRow) {
@@ -89,6 +91,7 @@ const sourceBadges = (r: DriverRow) =>
     h('div', { class: 'flex gap-1' }, [
         r.is_gm_driver ? h(resolveComponent('UBadge'), { color: 'primary', variant: 'soft', size: 'sm' }, () => 'GM') : null,
         r.is_public_driver && !r.is_gm_driver ? h(resolveComponent('UBadge'), { color: 'neutral', variant: 'soft', size: 'sm' }, () => 'Public') : null,
+        r.from_teeko ? h(resolveComponent('UBadge'), { color: 'info', variant: 'soft', size: 'sm' }, () => 'Teeko') : null,
     ])
 
 const today = todayYmd()
@@ -101,7 +104,7 @@ const columns: TableColumn<DriverRow>[] = [
     { accessorKey: 'car_today', header: 'Car today', cell: ({ row }) => row.original.car_today ?? h('span', { class: 'text-gray-400' }, 'Not set') },
     { accessorKey: 'languages', header: 'Languages', cell: ({ row }) => row.original.languages.map((l) => l.toUpperCase()).join(', ') || '—' },
     { accessorKey: 'licence_expires_on', header: 'Licence expiry', cell: ({ row }) => expiry(row.original.licence_expires_on) },
-    { accessorKey: 'psv_expires_on', header: 'PSV expiry', cell: ({ row }) => expiry(row.original.psv_expires_on) },
+    { accessorKey: 'psv_expires_on', header: 'PSV', cell: ({ row }) => h('div', [h('div', [expiry(row.original.psv_expires_on)]), row.original.psv_no ? h('div', { class: 'text-xs text-gray-500' }, row.original.psv_no) : null]) },
     { accessorKey: 'rating_avg', header: 'Rating', cell: ({ row }) => (row.original.rating_avg ? `${Number(row.original.rating_avg).toFixed(1)} ★` : '—') },
     { accessorKey: 'status', header: 'Status' },
     actionsColumn<DriverRow>((row) => [
@@ -126,6 +129,7 @@ const columns: TableColumn<DriverRow>[] = [
         @page="list.load"
     >
         <template #actions>
+            <USelect v-model="origin" :items="DRIVER_ORIGINS" class="w-32" />
             <USelect v-model="tier" :items="[{ label: 'All tiers', value: undefined }, ...DRIVER_TIERS]" class="w-36" />
             <USelect v-model="source" :items="DRIVER_SOURCES" class="w-36" />
             <USelect v-model="status" :items="DRIVER_STATUSES" class="w-32" />
@@ -145,7 +149,7 @@ const columns: TableColumn<DriverRow>[] = [
             <span class="text-sm text-gray-500">Drove lately:</span>
             <UButton v-for="p in carForm.form.data.recent" :key="p" size="xs" color="neutral" :variant="carForm.form.data.plate_no === p ? 'solid' : 'soft'" @click="carForm.form.data.plate_no = p">{{ p }}</UButton>
         </div>
-        <p class="col-span-full text-sm text-gray-500">The car holds until the end of today. Tomorrow the driver has no car until one is set again. A new plate is added as a car.</p>
+        <p class="col-span-full text-sm text-gray-500">The car holds until the end of today. Tomorrow the driver's car from old Teeko shows again, if they have one. A new plate is added as a car.</p>
         <div v-if="carForm.form.data.current" class="col-span-full">
             <UButton size="sm" color="error" variant="soft" icon="i-bx-x" :disabled="carForm.form.saving" @click="clearCar">Clear {{ carForm.form.data.current }}</UButton>
         </div>

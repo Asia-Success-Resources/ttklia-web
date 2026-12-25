@@ -8,7 +8,6 @@ interface Driver extends Record<string, unknown> {
     phone_e164: string | null
     email: string | null
     driver_no: string | null
-    tier: string
     licence_class: string
     languages: string[]
     status: string
@@ -45,7 +44,7 @@ const fields = computed(() => {
     if (!d) return []
     return [
         { label: 'Name', value: d.name }, { label: 'Code', value: d.driver_no }, { label: 'Phone', value: d.phone_e164 }, { label: 'Email', value: d.email },
-        { label: 'Tier', value: statusLabel(d.tier) }, { label: 'Licence class', value: d.licence_class || null }, { label: 'Languages', value: d.languages.join(', ') || null },
+        { label: 'Licence class', value: d.licence_class || null }, { label: 'Languages', value: d.languages.join(', ') || null },
         { label: 'Base', value: d.base_name }, { label: 'Company', value: d.organisation_name }, { label: 'Status', value: statusLabel(d.status) },
         { label: 'Emergency contact', value: [d.emergency_contact_name, d.emergency_contact_phone].filter(Boolean).join(' · ') || null },
     ]

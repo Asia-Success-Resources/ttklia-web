@@ -14,11 +14,14 @@ export interface DriverRow extends Record<string, unknown> {
     organisation_name: string | null
     licence_expires_on: string | null
     psv_expires_on: string | null
+    psv_no: string | null
+    /** Is a driver in the old Teeko system (legacy:sync-teeko). */
+    from_teeko: boolean
     /** Driver source (doc 36): a driver with both counts as GM when a booking is claimed. */
     is_gm_driver: boolean
     is_public_driver: boolean
     driver_source: 'gm' | 'public'
-    /** Today's car plate, set by ops for the day (a driver is not tied to one car); null = none set today. */
+    /** Today's car plate: set by ops for the day, else the driver's car in old Teeko; null = neither. */
     car_today: string | null
 }
 
@@ -27,6 +30,12 @@ export const DRIVER_SOURCES = [
     { label: 'All sources', value: undefined },
     { label: 'GM Driver', value: 'gm' },
     { label: 'Public Driver', value: 'public' },
+]
+
+/** Filter by where the driver came from. */
+export const DRIVER_ORIGINS = [
+    { label: 'All drivers', value: undefined },
+    { label: 'Old Teeko', value: 'teeko' },
 ]
 
 /** `drivers.tier`: ttklia_taxi drivers get e-hailing offers first (doc 07). */

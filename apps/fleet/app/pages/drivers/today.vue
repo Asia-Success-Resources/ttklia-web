@@ -13,7 +13,6 @@ interface Row extends Record<string, unknown> {
     name: string
     driver_no: string | null
     phone_e164: string | null
-    tier: string
     languages: string[]
     day_status: string
     day_note: string | null
