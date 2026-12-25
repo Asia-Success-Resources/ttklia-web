@@ -22,6 +22,8 @@ export interface BookingRow extends Record<string, unknown> {
     is_collection: boolean
     created_at: string
     status: string
+    /** A failed kiosk payment that a counter can still take. */
+    pending_payment?: boolean
     contact_name?: string | null
     contact_phone_e164?: string | null
     passengers?: { seat_no: string | null; name: string | null; id_no: string | null }[]
@@ -106,7 +108,7 @@ export function bookingSheets(rows: BookingRow[], start: string, end: string): X
         r.is_collection ? '' : { v: r.total_sen / 100, s: 'cellMoney' as const },
         r.is_collection ? { v: r.total_sen / 100, s: 'cellMoney' as const } : '',
         r.is_collection ? 'Collection' : 'Purchase', r.contact_name ?? '', r.contact_phone_e164 ?? '', passengers(r),
-        soldAt(r.created_at), orderStatusLabels[r.status] ?? r.status,
+        soldAt(r.created_at), orderStatusLabel(r),
     ]
     // Each list sheet: Excel's filter dropdowns on every column, the header kept in view, and a total row under the
     // rows (SUBTOTAL 109 sums only the rows a filter shows).

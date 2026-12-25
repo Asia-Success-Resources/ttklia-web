@@ -12,6 +12,7 @@ import type { BookingRow } from '~/utils/bookingWorkbook'
 // Search (user, 16 Dec 2026) looks in everything on the booking: code, references, QR, contact, passengers' names and
 // IC / passport numbers, trip number. Export (user, 16 Dec 2026): the list as filtered and searched, for a travel-date
 // range, to Excel.
+// Pending Payment (user, 25 Dec 2026): kiosk payments that failed and can still be paid at the counter, on the booking page.
 // TODO(api): v2's Payment Status filter comes in a later round.
 useHead({ title: 'Bookings' })
 
@@ -40,7 +41,7 @@ const columns: TableColumn<Row>[] = [
     {
         accessorKey: 'status',
         header: 'Status',
-        cell: ({ row }) => h(resolveComponent('UBadge'), { label: orderStatusLabels[row.original.status] ?? row.original.status, variant: 'soft', color: orderStatusColor(row.original.status) }),
+        cell: ({ row }) => h(resolveComponent('UBadge'), { label: orderStatusLabel(row.original), variant: 'soft', color: orderStatusColor(row.original.status) }),
     },
 ]
 
@@ -65,7 +66,7 @@ const filters = computed<OpsListFilter[]>(() => [
         items: [{ label: 'Adult', value: 'adult' }, { label: 'Child', value: 'child' }, { label: 'Senior', value: 'senior' }, { label: 'OKU', value: 'oku' }],
     },
     { key: 'is_collection', label: 'Ticket Type', items: [{ label: 'Purchase', value: '0' }, { label: 'Collection', value: '1' }] },
-    { key: 'status', label: 'Status', items: Object.entries(orderStatusLabels).map(([value, label]) => ({ label, value })) },
+    { key: 'status', label: 'Status', items: [{ label: 'Pending Payment', value: 'pending_payment' }, ...Object.entries(orderStatusLabels).map(([value, label]) => ({ label, value }))] },
     { key: 'date', label: 'Date', type: 'date' },
     { key: 'time', label: 'Time', type: 'time' },
 ])

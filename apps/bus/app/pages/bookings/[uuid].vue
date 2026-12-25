@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { PaymentMethod } from '~/types/sale'
 import type { PrintedTicket } from '~/composables/useBoardingPassPrint'
 
 // Booking page, laid out as ttklia-v2's admin/bus/bookings/{id} (bookings/show.blade.php), in v3's own styling:
@@ -14,6 +15,8 @@ import type { PrintedTicket } from '~/composables/useBoardingPassPrint'
 // for a purchase that is not already cancelled or refunded, only with bus.bookings.cancel (user, 25 Dec 2026).
 // "Edit Info" (user, 25 Dec 2026): customer name, phone and e-mail, and each ticket's passenger name and ID, with
 // bus.bookings.write; phone, e-mail and ID numbers only with bus.customers.pii.read. PATCH …/orders/{uuid}.
+// "Take Payment" (user, 25 Dec 2026): a kiosk booking whose payment failed is Pending Payment until `hold_expires_at`;
+// a cashier with an open counter session takes card, e-wallet or cash (POST …/orders/{uuid}/pay) and it prints.
 // TODO: v2's refund decision buttons come with their API.
 useHead({ title: 'Booking' })
 
@@ -35,6 +38,8 @@ interface Booking {
     code: string
     reference: string | null
     status: string
+    pending_payment: boolean
+    hold_expires_at: string | null
     channel: string
     kind: string
     title: string | null
@@ -132,6 +137,37 @@ async function saveEdit() {
     toast.add({ title: 'Ticket information saved', color: 'success', icon: 'i-bx-check-circle' })
     await load()
 }
+const payable = computed(() => !!b.value?.pending_payment && (can('bus.bookings.write') || can('bus.sales.write')))
+const pay = reactive({ open: false, saving: false, error: '', method: null as PaymentMethod | null, paid: null as number | null })
+function askPay() {
+    Object.assign(pay, { open: true, saving: false, error: '', method: null, paid: null })
+}
+async function takePayment() {
+    if (!pay.method) {
+        pay.error = 'Choose the payment method.'
+        return
+    }
+    pay.saving = true
+    pay.error = ''
+    try {
+        const res = await api.post<{ data: { change_sen: number | null } }>(api.workspacePath(slug.value ?? '', `/orders/${uuid}/pay`), {
+            method: pay.method,
+            paid_sen: pay.method === 'cash' ? Math.round((pay.paid ?? 0) * 100) : undefined,
+        })
+        pay.open = false
+        const change = res?.data?.change_sen
+        toast.add({ title: 'Payment received', description: change ? `Change: ${formatSen(change)}` : undefined, color: 'success', icon: 'i-bx-check-circle' })
+        await load()
+        await printer.print(uuid)
+    } catch (e) {
+        const problem = toProblem(e)
+        pay.error = problem?.detail ?? problem?.title ?? 'Unable to take the payment.'
+        // Released, or taken by another counter: show where the booking stands now.
+        if (['hold_expired', 'order_closed'].includes(problem?.code ?? '')) await load()
+    } finally {
+        pay.saving = false
+    }
+}
 function askCancel() {
     cancelAction.ask({
         title: `Cancel booking #${b.value?.code ?? ''}`,
@@ -165,9 +201,9 @@ const stats = computed(() => [
     { label: 'Total Price', icon: 'i-bx-dollar-circle', value: b.value ? formatSen(b.value.total_sen) : '-', tone: 'bg-success/10 text-success' },
     {
         label: 'Status',
-        icon: b.value && ['cancelled', 'refunded', 'expired'].includes(b.value.status) ? 'i-bx-x-circle' : 'i-bx-check-circle',
-        value: b.value ? (orderStatusLabels[b.value.status] ?? b.value.status) : '-',
-        tone: b.value && ['cancelled', 'refunded', 'expired'].includes(b.value.status) ? 'bg-error/10 text-error' : 'bg-success/10 text-success',
+        icon: b.value?.status === 'open' ? 'i-bx-time' : b.value && ['cancelled', 'refunded', 'expired'].includes(b.value.status) ? 'i-bx-x-circle' : 'i-bx-check-circle',
+        value: b.value ? orderStatusLabel(b.value) : '-',
+        tone: b.value?.status === 'open' ? 'bg-warning/10 text-warning' : b.value && ['cancelled', 'refunded', 'expired'].includes(b.value.status) ? 'bg-error/10 text-error' : 'bg-success/10 text-success',
     },
 ])
 
@@ -227,6 +263,15 @@ const h3 = 'mb-4 border-b border-(--ops-border) pb-2 text-lg font-semibold text-
         </div>
 
         <template v-else-if="b">
+            <UAlert
+                v-if="b.pending_payment"
+                class="mb-6"
+                color="warning"
+                variant="soft"
+                icon="i-bx-time"
+                title="Pending Payment"
+                :description="`The payment at the kiosk failed. The seats are kept until ${klTime(b.hold_expires_at, { hour: '2-digit', minute: '2-digit' })}.`"
+            />
             <!-- Stat cards -->
             <div class="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <div v-for="s in stats" :key="s.label" :class="card" class="p-5">
@@ -306,7 +351,7 @@ const h3 = 'mb-4 border-b border-(--ops-border) pb-2 text-lg font-semibold text-
                             <div>
                                 <dt :class="dt">Payment Status</dt>
                                 <dd :class="dd">
-                                    <UBadge :label="orderStatusLabels[b.status] ?? b.status" :color="orderStatusColor(b.status)" variant="soft" />
+                                    <UBadge :label="orderStatusLabel(b)" :color="orderStatusColor(b.status)" variant="soft" />
                                 </dd>
                             </div>
                             <div v-if="b.payment">
@@ -343,6 +388,7 @@ const h3 = 'mb-4 border-b border-(--ops-border) pb-2 text-lg font-semibold text-
 
                     <div class="flex flex-wrap gap-3">
                         <UButton label="Back to Bookings" icon="i-bx-arrow-left" color="neutral" variant="outline" :to="resolveTo('/bookings')" />
+                        <UButton v-if="payable" label="Take Payment" icon="i-bx-money" @click="askPay" />
                         <UButton v-if="editable" label="Edit Info" icon="i-bx-edit" color="neutral" variant="outline" @click="askEdit" />
                         <UButton v-if="cancellable" label="Cancel Booking" icon="i-bx-x-circle" color="error" @click="askCancel" />
                     </div>
@@ -370,6 +416,12 @@ const h3 = 'mb-4 border-b border-(--ops-border) pb-2 text-lg font-semibold text-
 
         <BoardingPassPrint />
         <OpsReasonModal :action="cancelAction" />
+        <OpsFormModal v-model:open="pay.open" title="Take Payment" :saving="pay.saving" :error="pay.error" submit-label="Confirm Payment" @submit="takePayment">
+            <div class="col-span-full">
+                <p class="mb-4 text-lg font-semibold text-gray-800 dark:text-white/90">Total: {{ formatSen(b?.total_sen ?? 0) }}</p>
+                <SalePaymentMethod v-model="pay.method" v-model:paid="pay.paid" :total-sen="b?.total_sen ?? 0" />
+            </div>
+        </OpsFormModal>
         <OpsFormModal v-model:open="edit.open" title="Edit Ticket Information" :saving="edit.saving" :error="edit.error" submit-label="Save" @submit="saveEdit">
             <OpsFormField label="Customer name" full :error="fieldError('contact_name')"><UInput v-model="edit.data.contact_name" maxlength="160" class="w-full" /></OpsFormField>
             <template v-if="canPii">
