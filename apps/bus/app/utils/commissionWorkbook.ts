@@ -2,7 +2,7 @@
 // sheet "Summary" (overview figures), "Sales Report" (per route), "BO Payout" (per operator, the management format),
 // "Per Operator" (every figure per operator), "PnL", "Trips" and, when some check-ins had no fare, "Unpriced Check-ins".
 // Without the commercial charge its column and PnL line are left out.
-import type { CommissionMoneySplit, CommissionReport } from '../types/reports'
+import type { CommissionMoneySplit, CommissionReport, CostCells } from '../types/reports'
 import type { XlsxCell, XlsxRow, XlsxSheet } from '../../../../layers/bus-common/app/utils/xlsx'
 
 const H = (v: string): XlsxCell => ({ v, s: 'header' })
@@ -16,6 +16,19 @@ const dmy = (ymd: string) => ymd.split('-').reverse().join('/')
 // Renamed Full Complete Report (user, 17 Dec 2026: "Rename the Commission Report to Full Complete Report due to it has complete report of all").
 export const commissionTitle = (withCommercial: boolean) => withCommercial ? 'Full Complete Report (With Commercial Charge)' : 'Full Complete Report'
 
+/** The cost columns of every cost table, on the page and in Excel. The commercial charge shows only when it is on. */
+export const costColumns = (withCommercial: boolean): { key: keyof CostCells; label: string; icon: string }[] => [
+    { key: 'pax', label: 'Pax', icon: 'i-bx-group' },
+    { key: 'amount_sen', label: 'Amount', icon: 'i-bx-dollar-circle' },
+    { key: 'operator_sen', label: 'Operator Share', icon: 'i-bx-bus' },
+    { key: 'commission_sen', label: 'Commission', icon: 'i-bx-receipt' },
+    ...(withCommercial ? [{ key: 'commercial_sen' as const, label: 'Commercial Charge', icon: 'i-bx-briefcase' }] : []),
+    { key: 'terminal_fee_sen', label: 'Terminal Fee', icon: 'i-bx-chip' },
+    { key: 'qr_fee_sen', label: 'QR Fee', icon: 'i-bx-qr' },
+    { key: 'sst_sen', label: 'SST', icon: 'i-bx-file' },
+    { key: 'ttklia_sen', label: 'TTKLIA Total', icon: 'i-bx-check-circle' },
+]
+
 export function commissionSheets(d: CommissionReport): XlsxSheet[] {
     const cc = d.commercial_charge
     const t = d.totals
@@ -23,6 +36,7 @@ export function commissionSheets(d: CommissionReport): XlsxSheet[] {
 
     const summary: XlsxRow[] = [title, [], [H('Figure'), H('Value')],
         ['Total Sales (RM)', M(t.sales_sen)],
+        ...costColumns(cc).filter((c) => c.key !== 'pax' && c.key !== 'amount_sen').map((c) => [`  ${c.label} (RM)`, M(d.costs.total[c.key])] as XlsxRow),
         ['Bookings', I(t.bookings)], ['Bookings pax', I(t.bookings_pax)],
         ['Collections (incl. OTA)', I(t.collections)], ['Collections pax', I(t.collections_pax)],
         ['Cancelled bookings', I(t.cancelled)],
@@ -121,8 +135,20 @@ export function commissionSheets(d: CommissionReport): XlsxSheet[] {
     const trips: XlsxRow[] = [title, [], [H('Operator'), H('Trip No'), H('Date'), H('Time'), H('Zone'), H('Platform Charges'), H('Payment Status')],
         ...d.trips.map((x) => [x.company, x.trip_no, dmy(x.date), x.time, x.zone, M(x.platform_charge_sen), x.payment_status])]
 
+    // One sheet per cost table: "Cost by Channel", "Cost by Counter Session"…
+    const costCols = costColumns(cc)
+    const costSheets: XlsxSheet[] = d.costs.sections.map((s) => ({
+        name: s.title,
+        widths: [...s.heads.map((_, i) => (i === 0 ? 24 : 20)), ...costCols.map(() => 15), ...s.extra_heads.map(() => 16)],
+        rows: [title, [], [...s.heads.map(H), ...costCols.map((c) => H(c.key === 'pax' ? c.label : `${c.label} (RM)`)), ...s.extra_heads.map((h) => H(`${h} (RM)`))],
+            ...s.rows.map((r) => [...r.labels, ...costCols.map((c) => (c.key === 'pax' ? I(r.pax) : M(r[c.key]))), ...r.extra.map((v) => (v === null ? '' : M(v)))] as XlsxRow),
+            [...s.heads.map((_, i) => T(i === 0 ? 'Total' : '')), ...costCols.map((c) => (c.key === 'pax' ? I(sum(s.rows, 'pax'), true) : M(sum(s.rows, c.key), true))),
+                ...s.extra_heads.map((_, i) => M(s.rows.reduce((a, r) => a + (r.extra[i] ?? 0), 0), true))]],
+    }))
+
     const sheets: XlsxSheet[] = [
         { name: 'Summary', rows: summary, widths: [36, 40] },
+        ...costSheets,
         { name: 'Transactions', rows: transactions, widths: [16, 32, 10, 14, 14, 14, 14, 14] },
         { name: 'By Channel', rows: channels, widths: [16, 12, 10, 10, 14, 12, 12, 12, 14, 12, 12] },
         { name: 'By Kiosk', rows: kiosks, widths: [32, 12, 10, 10, 14, 12, 12, 12, 14, 12, 12] },

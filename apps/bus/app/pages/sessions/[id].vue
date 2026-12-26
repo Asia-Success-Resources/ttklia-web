@@ -62,6 +62,11 @@ const stats = computed<{ label: string; value: string; icon: string; tone: strin
         { label: 'Transactions', value: String(transactions.value), icon: 'i-bx-receipt', tone: 'bg-orange-500/10 text-orange-500' },
     ]
 })
+const difference = computed(() => {
+    const s = session.value
+    return (s?.card_system_sen ?? 0) + (s?.ewallet_system_sen ?? 0) - (s?.card_settled_sen ?? 0) - (s?.ewallet_settled_sen ?? 0)
+})
+const hasClosingForm = computed(() => !!session.value?.closed_at && session.value.card_settled_sen !== null)
 const open = computed(() => !!session.value && !session.value.closed_at)
 const canEnd = computed(() => open.value && (can('bus.sessions.write') || can('bus.counter.write') || can('bus.sales.write')))
 
@@ -70,20 +75,36 @@ function printReceipt() {
     nextTick(() => window.print())
 }
 
-// End Session (v2 end-session modal)
+/** The FORM CLOSING BUS on A4, in place of the 80 mm slip while it prints. */
+const printingForm = ref(false)
+async function printClosingForm() {
+    printingForm.value = true
+    await nextTick()
+    const logo = document.querySelector<HTMLImageElement>('#cf-print img')
+    await logo?.decode().catch(() => undefined)
+    window.print()
+    printingForm.value = false
+}
+
+// End Session (v2 end-session modal), with the closing form for a booking counter
+const closing = useClosingForm(session)
+const needsForm = computed(() => session.value?.kind === 'booking')
 const endOpen = ref(false)
 const closingCash = ref<number | null>(null)
 const ending = ref(false)
-function openEnd() {
+async function openEnd() {
+    await load()
     closingCash.value = session.value ? (session.value.current_cash_sen ?? 0) / 100 : null
     endOpen.value = true
 }
 async function endSession() {
-    if (!session.value || closingCash.value === null || closingCash.value < 0) return
+    const settlement = needsForm.value ? closing.payload() : {}
+    if (!session.value || closingCash.value === null || closingCash.value < 0 || !settlement) return
     ending.value = true
     try {
-        await api.post(api.workspacePath(slug.value ?? '', `/cash-sessions/${session.value.id}/close`), { counted_sen: Math.round(closingCash.value * 100) })
+        await api.post(api.workspacePath(slug.value ?? '', `/cash-sessions/${session.value.id}/close`), { counted_sen: Math.round(closingCash.value * 100), ...settlement })
         endOpen.value = false
+        closing.reset()
         toast.add({ title: 'Session ended', color: 'success' })
         await load()
         printReceipt()
@@ -159,6 +180,26 @@ const dd = 'mt-1 text-base font-semibold text-highlighted'
                             </div>
                         </div>
                     </div>
+
+                    <div v-if="hasClosingForm" :class="card" class="p-6">
+                        <div class="mb-4 flex items-center justify-between border-b border-default pb-2">
+                            <h3 class="text-lg font-semibold text-highlighted">Closing Form</h3>
+                            <UButton label="Print Closing Form" icon="i-bx-printer" color="neutral" variant="outline" @click="printClosingForm" />
+                        </div>
+                        <dl class="grid grid-cols-1 gap-y-4 sm:grid-cols-2">
+                            <div><dt :class="dt">Sales Credit Card System</dt><dd :class="dd">{{ rm(session.card_system_sen) }}</dd></div>
+                            <div><dt :class="dt">Sales Credit Card By Settlement</dt><dd :class="dd">{{ rm(session.card_settled_sen) }}</dd></div>
+                            <div><dt :class="dt">Sales E-Wallet by System</dt><dd :class="dd">{{ rm(session.ewallet_system_sen) }}</dd></div>
+                            <div><dt :class="dt">Sales E-Wallet by Merchant</dt><dd :class="dd">{{ rm(session.ewallet_settled_sen) }}</dd></div>
+                            <div><dt :class="dt">Total A</dt><dd :class="dd">{{ rm((session.card_system_sen ?? 0) + (session.ewallet_system_sen ?? 0)) }}</dd></div>
+                            <div><dt :class="dt">Total B</dt><dd :class="dd">{{ rm((session.card_settled_sen ?? 0) + (session.ewallet_settled_sen ?? 0)) }}</dd></div>
+                        </dl>
+                        <div class="mt-6 flex items-center justify-between rounded-lg bg-elevated p-4">
+                            <span class="text-base font-medium text-toned">Total A - B</span>
+                            <span class="text-xl font-bold" :class="difference === 0 ? 'text-success' : 'text-error'">{{ rm(difference) }}</span>
+                        </div>
+                        <p v-if="session.closing_note" class="mt-3 whitespace-pre-line text-sm text-toned">{{ session.closing_note }}</p>
+                    </div>
                 </div>
 
                 <!-- Session receipt -->
@@ -177,7 +218,8 @@ const dd = 'mt-1 text-base font-semibold text-highlighted'
                 </div>
             </div>
 
-            <SessionSummaryReceipt :session="session" :generated-at="generatedAt" print />
+            <SessionSummaryReceipt v-if="!printingForm" :session="session" :generated-at="generatedAt" print />
+            <ClosingFormPrint v-else :session="session" />
         </template>
         <AppFetching v-else-if="!error" />
 
@@ -201,12 +243,13 @@ const dd = 'mt-1 text-base font-semibold text-highlighted'
                             </UFormField>
                         </div>
                     </div>
+                    <ClosingFormFields v-if="needsForm" :form="closing" />
                 </div>
             </template>
             <template #footer>
                 <div class="flex w-full justify-end gap-3">
                     <UButton label="Cancel" color="neutral" variant="outline" @click="endOpen = false" />
-                    <UButton label="End Session & Close Register" color="error" :loading="ending" :disabled="closingCash === null || closingCash < 0" @click="endSession" />
+                    <UButton label="End Session & Close Register" color="error" :loading="ending" :disabled="closingCash === null || closingCash < 0 || (needsForm && !closing.valid)" @click="endSession" />
                 </div>
             </template>
         </UModal>

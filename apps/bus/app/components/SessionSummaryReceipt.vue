@@ -23,6 +23,13 @@ const rows = computed(() => [
     [['Opening Cash', rm(s.value.opening_float_sen)], ['Cash Sales', rm(cashSales.value)], ['Card Sales', rm(s.value.card_sales_sen)],
         ['e-Wallet Sales', rm(s.value.ewallet_sales_sen)]],
 ])
+// The closing form's figures, once the session is closed with them.
+const settled = computed<[string, string][]>(() => {
+    const x = s.value
+    if (x.card_settled_sen === null || x.card_settled_sen === undefined) return []
+    const difference = (x.card_system_sen ?? 0) + (x.ewallet_system_sen ?? 0) - x.card_settled_sen - (x.ewallet_settled_sen ?? 0)
+    return [['Card Settlement', rm(x.card_settled_sen)], ['e-Wallet Merchant', rm(x.ewallet_settled_sen)], ['System - Settled', rm(difference)]]
+})
 </script>
 
 <template>
@@ -43,6 +50,11 @@ const rows = computed(() => [
             <div class="ss-rule" />
             <div class="ss-row ss-bold"><span>CURRENT CASH</span><span>{{ rm(s.current_cash_sen) }}</span></div>
             <div class="ss-row ss-bold"><span>CLOSING CASH</span><span>{{ rm(s.counted_sen) }}</span></div>
+            <template v-if="settled.length">
+                <div class="ss-rule" />
+                <div v-for="[label, value] in settled" :key="label" class="ss-row"><span>{{ label }}</span><span>{{ value }}</span></div>
+                <p v-if="s.closing_note" class="ss-small">{{ s.closing_note }}</p>
+            </template>
             <div class="ss-rule" />
             <div class="ss-center ss-small ss-end">*** END OF REPORT ***</div>
         </div>

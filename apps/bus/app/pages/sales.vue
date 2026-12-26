@@ -40,6 +40,12 @@ onMounted(() => counter.load())
 const infoOpen = ref(false)
 const endOpen = ref(false)
 const closingCash = ref<number | null>(null)
+const closing = useClosingForm(session)
+/** Fresh takings first: the form compares the slips with them. */
+async function openEnd() {
+    await counter.load()
+    endOpen.value = true
+}
 
 const counts = computed<SaleStat[]>(() => [
     { label: 'Total Bookings', value: session.value?.total_bookings ?? null },
@@ -53,11 +59,13 @@ const money = computed<SaleStat[]>(() => [
 ])
 
 async function endSession() {
-    if (closingCash.value === null) return
-    const closed = await counter.end(Math.round(closingCash.value * 100))
+    const settlement = closing.payload()
+    if (closingCash.value === null || !settlement) return
+    const closed = await counter.end(Math.round(closingCash.value * 100), settlement)
     if (closed) {
         endOpen.value = false
         closingCash.value = null
+        closing.reset()
         // As v2: on to the session's page, where its summary prints.
         await navigateTo(useOpsShell().resolveTo(`/sessions/${closed}?print=1`))
     }
@@ -116,7 +124,7 @@ const printer = useBoardingPassPrint()
             title="Sale Dashboard"
             description="Manage bookings, ticket collections, tours, and prepaid codes."
             @info="infoOpen = true"
-            @end="endOpen = true"
+            @end="openEnd"
         />
 
         <div class="rounded-2xl border border-(--ops-border) bg-(--ops-card) shadow-sm">
@@ -183,6 +191,7 @@ const printer = useBoardingPassPrint()
                         </UFormField>
                     </div>
                 </SaleSessionInfo>
+                <ClosingFormFields :form="closing" class="mt-6" />
             </template>
             <template #footer>
                 <div class="flex w-full flex-wrap items-center justify-end gap-3">
@@ -192,7 +201,7 @@ const printer = useBoardingPassPrint()
                         label="End Session & Close Register"
                         color="error"
                         :loading="counter.busy.value"
-                        :disabled="closingCash === null || !session"
+                        :disabled="closingCash === null || !closing.valid || !session"
                         @click="endSession"
                     />
                 </div>

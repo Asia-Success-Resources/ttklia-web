@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { CommissionCells, CommissionReport } from '~/types/reports'
-import { commissionSheets, commissionTitle } from '~/utils/commissionWorkbook'
+import { commissionSheets, commissionTitle, costColumns } from '~/utils/commissionWorkbook'
 
 // Full Complete Report (renamed from Commission Report, user 17 Dec 2026; user, 14 Dec 2026): ttklia-v2's "Commissions Report" and "Commission Report (With Commercial
 // Charge)" merged into one, with a switch to take the commercial charge in or leave it out. Overview cards and the
@@ -72,6 +72,9 @@ const groups = computed<{ label: string; cards: Card[] }[]>(() => {
             { label: 'QR Fees', value: `RM ${rm(x.qr_fee_sen)}`, icon: 'i-bx-qr' },
             { label: 'Cancelled', value: `${n(x.cancelled)} bookings`, icon: 'i-bx-x-circle', tone: x.cancelled ? 'error' : undefined },
         ] },
+        { label: 'What Total Sales Is Made Of', cards: costColumns(data.value!.commercial_charge)
+            .filter((c) => c.key !== 'pax' && c.key !== 'amount_sen')
+            .map((c) => ({ label: c.label, value: `RM ${rm(data.value!.costs.total[c.key])}`, icon: c.icon, tone: c.key === 'ttklia_sen' ? 'success' as const : undefined })) },
         { label: 'Passengers', cards: [
             { label: 'Total Passengers', value: n(p.total), icon: 'i-bx-group' },
             { label: 'Purchase Pax', value: n(p.purchase), icon: 'i-bx-cart' },
@@ -221,6 +224,9 @@ const tdTotal = 'border border-default px-3 py-2 text-right tabular-nums font-se
                     </component>
                 </div>
             </div>
+
+            <!-- Every amount split into its costs (user, 26/12/2026: "separate the cost in the full report") -->
+            <CostBreakdown :sections="data.costs.sections" :commercial="data.commercial_charge" />
 
             <!-- Every successful transaction where it was made (user, 24/12/2026: "Session count only on counters. Kiosk counts in kiosk and so on") -->
             <div :class="card" class="p-4">

@@ -57,4 +57,18 @@ export interface CashSessionDetail extends SaleSession {
     expected_sen: Sen | null
     counted_sen: Sen | null
     variance_sen: Sen | null
+    /** FORM CLOSING BUS: the system's sales at closing (A), the two slips (B); null before 26 Dec 2026 and on product counters. */
+    card_system_sen: Sen | null
+    ewallet_system_sen: Sen | null
+    card_settled_sen: Sen | null
+    ewallet_settled_sen: Sen | null
+    closing_note: string | null
+    supervisor_name: string | null
+}
+
+/** What a booking counter adds to `POST /cash-sessions/{id}/close`. */
+export interface SessionSettlement {
+    card_settled_sen: Sen
+    ewallet_settled_sen: Sen
+    reason?: string
 }

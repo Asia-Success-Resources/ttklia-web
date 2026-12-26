@@ -218,7 +218,30 @@ export interface CommissionReport {
     kiosks: CommissionKiosk[]
     counters: CommissionCounter[]
     daily: CommissionDay[]
+    /** Every amount split into what it is made of (26 Dec 2026). */
+    costs: { total: CostCells; sections: CostSection[] }
     entries: { deduction_count: number; deduction_sen: number; terminal_count: number; terminal_sen: number; total_sen: number }
+}
+
+/** amount = operator + commission + commercial + terminal fee + QR fee + SST; ttklia = what TTKLIA keeps of it (no SST). */
+export interface CostCells {
+    pax: number
+    amount_sen: number
+    operator_sen: number
+    commission_sen: number
+    commercial_sen: number
+    terminal_fee_sen: number
+    qr_fee_sen: number
+    sst_sen: number
+    ttklia_sen: number
+}
+export interface CostSection {
+    key: string
+    title: string
+    heads: string[]
+    /** Money columns after the costs (a counter session's closing form); null where there is none. */
+    extra_heads: string[]
+    rows: (CostCells & { labels: string[]; extra: (number | null)[] })[]
 }
 
 export type PaxByType = { adult: number; child: number; senior: number; oku: number }

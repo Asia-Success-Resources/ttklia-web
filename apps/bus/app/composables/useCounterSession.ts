@@ -1,4 +1,4 @@
-import type { CounterKind, SaleCounter, SaleSession } from '~/types/sale'
+import type { CounterKind, SaleCounter, SaleSession, SessionSettlement } from '~/types/sale'
 
 /**
  * The signed-in user's open cash session and the counters they can open one on
@@ -72,13 +72,13 @@ export function useCounterSession(kind: CounterKind) {
     }
 
     /** Close the open session; the closed session's id, or null when it failed. */
-    async function end(countedSen: number, reason?: string): Promise<number | null> {
+    async function end(countedSen: number, settlement?: SessionSettlement): Promise<number | null> {
         const current = session.value
         if (!current) return null
         busy.value = true
         error.value = null
         try {
-            await api.post(path(`/cash-sessions/${current.id}/close`), { counted_sen: countedSen, reason })
+            await api.post(path(`/cash-sessions/${current.id}/close`), { counted_sen: countedSen, ...settlement })
             session.value = null
             await load()
             return current.id

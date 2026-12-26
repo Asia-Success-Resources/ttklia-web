@@ -13,6 +13,10 @@ interface Row extends Record<string, unknown> {
     expected_sen: number | null
     counted_sen: number | null
     variance_sen: number | null
+    card_system_sen: number | null
+    ewallet_system_sen: number | null
+    card_settled_sen: number | null
+    ewallet_settled_sen: number | null
     /** Who ran the session and at which counter (GET /cash-sessions adds both). */
     user_name: string | null
     counter_name: string | null
@@ -34,6 +38,14 @@ const columns: TableColumn<Row>[] = [
     { accessorKey: 'expected_sen', header: 'Expected (RM)', cell: ({ row }) => formatSen(row.original.expected_sen as number | null) },
     { accessorKey: 'counted_sen', header: 'Counted (RM)', cell: ({ row }) => formatSen(row.original.counted_sen as number | null) },
     { accessorKey: 'variance_sen', header: 'Variance (RM)', cell: ({ row }) => formatSen(row.original.variance_sen as number | null) },
+    { accessorKey: 'card_settled_sen', header: 'Card settled (RM)', cell: ({ row }) => formatSen(row.original.card_settled_sen) },
+    { accessorKey: 'ewallet_settled_sen', header: 'E-wallet settled (RM)', cell: ({ row }) => formatSen(row.original.ewallet_settled_sen) },
+    {
+        id: 'settlement_difference',
+        header: 'System - settled (RM)',
+        cell: ({ row: { original: r } }) => formatSen(r.card_settled_sen === null ? null
+            : (r.card_system_sen ?? 0) + (r.ewallet_system_sen ?? 0) - r.card_settled_sen - (r.ewallet_settled_sen ?? 0)),
+    },
 ]
 
 const { resolveTo } = useOpsShell()
