@@ -187,13 +187,13 @@ const printer = useBoardingPassPrint()
         <UModal v-model:open="endOpen" title="End Session" :ui="{ overlay: 'bg-black/50', content: 'sm:max-w-2xl' }">
             <template #body>
                 <SaleSessionInfo :session="session" :counts="counts" :money="money">
-                    <div class="border-t border-(--ops-border) pt-4">
+                    <div class="space-y-4 border-t border-(--ops-border) pt-4">
                         <UFormField label="Closing Cash (RM)" required>
                             <UInput v-model="closingCash" type="number" step="0.01" min="0" size="lg" class="w-full" />
                         </UFormField>
+                        <ClosingFormFields :form="closing" />
                     </div>
                 </SaleSessionInfo>
-                <ClosingFormFields :form="closing" class="mt-6" />
             </template>
             <template #footer>
                 <div class="flex w-full flex-wrap items-center justify-end gap-3">

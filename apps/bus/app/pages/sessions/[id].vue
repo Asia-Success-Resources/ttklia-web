@@ -244,9 +244,9 @@ const dd = 'mt-1 text-base font-semibold text-highlighted'
                             <UFormField label="Closing Cash (RM)" required class="border-t border-default pt-4">
                                 <UInput v-model.number="closingCash" type="number" step="0.01" min="0" size="lg" class="w-full" />
                             </UFormField>
+                            <ClosingFormFields v-if="needsForm" :form="closing" />
                         </div>
                     </div>
-                    <ClosingFormFields v-if="needsForm" :form="closing" />
                 </div>
             </template>
             <template #footer>
