@@ -14,6 +14,8 @@ export function useCounterSession(kind: CounterKind) {
     const loaded = ref(false)
     const counters = ref<SaleCounter[]>([])
     const error = ref<string | null>(null)
+    /** The API's code for the last refused close (`reason_required`). */
+    const endCode = ref<string | null>(null)
     const busy = ref(false)
 
     /** The open session belongs to this screen; one of the other kind blocks starting a new one. */
@@ -77,6 +79,7 @@ export function useCounterSession(kind: CounterKind) {
         if (!current) return null
         busy.value = true
         error.value = null
+        endCode.value = null
         try {
             await api.post(path(`/cash-sessions/${current.id}/close`), { counted_sen: countedSen, ...settlement })
             session.value = null
@@ -84,11 +87,12 @@ export function useCounterSession(kind: CounterKind) {
             return current.id
         } catch (e) {
             error.value = message(e, 'Unable to end the session.')
+            endCode.value = toProblem(e)?.code ?? null
             return null
         } finally {
             busy.value = false
         }
     }
 
-    return { session, mine, other, counters, loaded, error, busy, preview, load, start, end }
+    return { session, mine, other, counters, loaded, error, endCode, busy, preview, load, start, end }
 }

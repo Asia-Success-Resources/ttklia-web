@@ -6,6 +6,8 @@ import type { CashSessionDetail } from '~/types/sale'
 const props = defineProps<{ session: CashSessionDetail; generatedAt: string; print?: boolean }>()
 
 const rm = (sen: number | null | undefined) => `RM ${((sen ?? 0) / 100).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+/** Hidden by the API while a booking session is open. */
+const sales = (sen: number | null | undefined) => (sen === null || sen === undefined ? 'After closing' : rm(sen))
 const dmyHm = (iso: string | null) => {
     if (!iso) return '-'
     const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
@@ -20,8 +22,8 @@ const rows = computed(() => [
     [['Session ID', String(s.value.id)], ['Counter', s.value.counter_name ?? '-'], ['Staff', s.value.user_name ?? '-']],
     [['Started', dmyHm(s.value.opened_at)], ['Ended', dmyHm(s.value.closed_at)]],
     [['Bookings', String(s.value.total_bookings ?? 0)], ['Collections', String(s.value.total_collections ?? 0)], ['Codes Sold', String(s.value.total_codes ?? 0)]],
-    [['Opening Cash', rm(s.value.opening_float_sen)], ['Cash Sales', rm(cashSales.value)], ['Card Sales', rm(s.value.card_sales_sen)],
-        ['e-Wallet Sales', rm(s.value.ewallet_sales_sen)]],
+    [['Opening Cash', rm(s.value.opening_float_sen)], ['Cash Sales', rm(cashSales.value)], ['Card Sales', sales(s.value.card_sales_sen)],
+        ['e-Wallet Sales', sales(s.value.ewallet_sales_sen)]],
 ])
 // The closing form's figures, once the session is closed with them.
 const settled = computed<[string, string][]>(() => {
@@ -46,7 +48,7 @@ const settled = computed<[string, string][]>(() => {
                 <div v-for="[label, value] in group" :key="label" class="ss-row"><span>{{ label }}</span><span>{{ value }}</span></div>
             </template>
             <div class="ss-rule" />
-            <div class="ss-row ss-total"><span>TOTAL SALES</span><span>{{ rm(s.total_sales_sen) }}</span></div>
+            <div class="ss-row ss-total"><span>TOTAL SALES</span><span>{{ sales(s.total_sales_sen) }}</span></div>
             <div class="ss-rule" />
             <div class="ss-row ss-bold"><span>CURRENT CASH</span><span>{{ rm(s.current_cash_sen) }}</span></div>
             <div class="ss-row ss-bold"><span>CLOSING CASH</span><span>{{ rm(s.counted_sen) }}</span></div>

@@ -1,13 +1,15 @@
-import type { SaleSession, SessionSettlement } from '~/types/sale'
+import type { SessionSettlement } from '~/types/sale'
 
 /**
- * The FORM CLOSING BUS a cashier fills in to end a booking session (user, 26 Dec 2026): the system's card and e-wallet
- * sales (A) against the card settlement slip and the e-wallet merchant slip (B). A difference needs a note.
+ * The FORM CLOSING BUS a cashier fills in to end a booking session (user, 26 Dec 2026): the card settlement slip and the
+ * e-wallet merchant slip only. The system's sales (A) are not shown, so nobody copies them; the API compares the two and
+ * asks for a reason when they differ (`reason_required`).
  */
-export function useClosingForm(session: Ref<SaleSession | null>) {
+export function useClosingForm() {
     const card = ref<number | null>(null)
     const ewallet = ref<number | null>(null)
     const note = ref('')
+    const needsReason = ref(false)
 
     /** RM typed in an input, in sen; null while empty or not an amount. */
     const sen = (v: number | null) => {
@@ -15,26 +17,23 @@ export function useClosingForm(session: Ref<SaleSession | null>) {
         const n = Math.round(v * 100)
         return Number.isFinite(n) && n >= 0 ? n : null
     }
-    const cardSystem = computed(() => session.value?.card_sales_sen ?? 0)
-    const ewalletSystem = computed(() => session.value?.ewallet_sales_sen ?? 0)
-    const totalA = computed(() => cardSystem.value + ewalletSystem.value)
-    const totalB = computed(() => {
-        const [c, e] = [sen(card.value), sen(ewallet.value)]
-        return c === null || e === null ? null : c + e
-    })
-    const difference = computed(() => (totalB.value === null ? null : totalA.value - totalB.value))
-    const valid = computed(() => difference.value !== null && (difference.value === 0 || !!note.value.trim()))
+    const valid = computed(() => sen(card.value) !== null && sen(ewallet.value) !== null)
 
     function payload(): SessionSettlement | null {
         if (!valid.value) return null
         return { card_settled_sen: sen(card.value) ?? 0, ewallet_settled_sen: sen(ewallet.value) ?? 0, reason: note.value.trim() || undefined }
     }
+    /** After a refused close: shows the reason box when the API asks for one. */
+    function refused(code: string | null | undefined) {
+        if (code === 'reason_required') needsReason.value = true
+    }
     function reset() {
         card.value = null
         ewallet.value = null
         note.value = ''
+        needsReason.value = false
     }
 
-    return reactive({ card, ewallet, note, cardSystem, ewalletSystem, totalA, totalB, difference, valid, payload, reset })
+    return reactive({ card, ewallet, note, needsReason, valid, payload, refused, reset })
 }
 export type ClosingForm = ReturnType<typeof useClosingForm>

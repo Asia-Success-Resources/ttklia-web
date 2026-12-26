@@ -40,8 +40,8 @@ onMounted(() => counter.load())
 const infoOpen = ref(false)
 const endOpen = ref(false)
 const closingCash = ref<number | null>(null)
-const closing = useClosingForm(session)
-/** Fresh takings first: the form compares the slips with them. */
+const closing = useClosingForm()
+/** Fresh counts and cash first. */
 async function openEnd() {
     await counter.load()
     endOpen.value = true
@@ -67,7 +67,9 @@ async function endSession() {
         closingCash.value = null
         closing.reset()
         // As v2: on to the session's page, where its summary prints.
-        await navigateTo(useOpsShell().resolveTo(`/sessions/${closed}?print=1`))
+        await navigateTo(resolveTo(`/sessions/${closed}?print=1`))
+    } else {
+        closing.refused(counter.endCode.value)
     }
 }
 

@@ -49,6 +49,8 @@ onMounted(async () => {
     if (route.query.print === '1' && session.value) setTimeout(printReceipt, 300)
 })
 
+/** The API leaves the system's sales out of an open booking session, so the closing form is not copied from them. */
+const sales = (sen: number | null | undefined) => (sen === null || sen === undefined ? 'After closing' : rm(sen))
 const rm = (sen: number | null | undefined) => `RM ${((sen ?? 0) / 100).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const transactions = computed(() => (session.value?.total_bookings ?? 0) + (session.value?.total_collections ?? 0) + (session.value?.total_codes ?? 0))
 const cashSales = computed(() => (session.value?.current_cash_sen ?? 0) - (session.value?.opening_float_sen ?? 0))
@@ -58,7 +60,7 @@ const stats = computed<{ label: string; value: string; icon: string; tone: strin
     return [
         { label: 'Counter', value: s.counter_name ?? '-', icon: 'i-bx-store', tone: 'bg-blue-500/10 text-blue-500' },
         { label: 'Staff', value: s.user_name ?? '-', icon: 'i-bx-user', tone: 'bg-indigo-500/10 text-indigo-500' },
-        { label: 'Total Revenue', value: rm(s.total_sales_sen), icon: 'i-bx-dollar-circle', tone: 'bg-success/10 text-success', money: true },
+        { label: 'Total Revenue', value: sales(s.total_sales_sen), icon: 'i-bx-dollar-circle', tone: 'bg-success/10 text-success', money: true },
         { label: 'Transactions', value: String(transactions.value), icon: 'i-bx-receipt', tone: 'bg-orange-500/10 text-orange-500' },
     ]
 })
@@ -87,7 +89,7 @@ async function printClosingForm() {
 }
 
 // End Session (v2 end-session modal), with the closing form for a booking counter
-const closing = useClosingForm(session)
+const closing = useClosingForm()
 const needsForm = computed(() => session.value?.kind === 'booking')
 const endOpen = ref(false)
 const closingCash = ref<number | null>(null)
@@ -109,6 +111,7 @@ async function endSession() {
         await load()
         printReceipt()
     } catch (e) {
+        closing.refused(toProblem(e)?.code)
         toast.add({ title: toProblem(e)?.detail ?? 'Unable to end the session.', color: 'error' })
     } finally {
         ending.value = false
@@ -163,8 +166,8 @@ const dd = 'mt-1 text-base font-semibold text-highlighted'
                         <dl class="grid grid-cols-1 gap-y-4 sm:grid-cols-2">
                             <div><dt :class="dt">Opening Cash</dt><dd :class="dd">{{ rm(session.opening_float_sen) }}</dd></div>
                             <div><dt :class="dt">Cash Sales</dt><dd :class="dd">{{ rm(cashSales) }}</dd></div>
-                            <div><dt :class="dt">Card Sales</dt><dd :class="dd">{{ rm(session.card_sales_sen) }}</dd></div>
-                            <div><dt :class="dt">e-Wallet Sales</dt><dd :class="dd">{{ rm(session.ewallet_sales_sen) }}</dd></div>
+                            <div><dt :class="dt">Card Sales</dt><dd :class="dd">{{ sales(session.card_sales_sen) }}</dd></div>
+                            <div><dt :class="dt">e-Wallet Sales</dt><dd :class="dd">{{ sales(session.ewallet_sales_sen) }}</dd></div>
                         </dl>
                         <div class="mt-6 rounded-lg bg-elevated p-4">
                             <div class="flex items-center justify-between">
