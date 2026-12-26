@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { CommissionCells, CommissionReport } from '~/types/reports'
-import { commissionSheets, commissionTitle, costColumns } from '~/utils/commissionWorkbook'
+import { commissionSheets, commissionTitle, costColumns, pnlBridge, ticketSalesSen } from '~/utils/commissionWorkbook'
 
 // Full Complete Report (renamed from Commission Report, user 17 Dec 2026; user, 14 Dec 2026): ttklia-v2's "Commissions Report" and "Commission Report (With Commercial
 // Charge)" merged into one, with a switch to take the commercial charge in or leave it out. Overview cards and the
@@ -65,14 +65,16 @@ const groups = computed<{ label: string; cards: Card[] }[]>(() => {
     const p = data.value!.passengers
     return [
         { label: 'Overview', cards: [
-            { label: 'Total Sales', value: `RM ${rm(x.sales_sen)}`, icon: 'i-bx-dollar-circle' },
+            { label: 'Total Ticket Sales (fare less discount)', value: `RM ${rm(ticketSalesSen(x))}`, icon: 'i-bx-cart' },
+            { label: 'Total Commission', value: `RM ${rm(x.commission_sen)}`, icon: 'i-bx-receipt' },
+            { label: 'Total Collected (incl. fees and collections)', value: `RM ${rm(x.sales_sen)}`, icon: 'i-bx-dollar-circle' },
             { label: 'Total Bookings', value: `${n(x.bookings)} (Pax: ${n(x.bookings_pax)})`, icon: 'i-bx-book' },
             { label: 'Number of Collections (incl OTA)', value: `${n(x.collections)} (Pax: ${n(x.collections_pax)})`, icon: 'i-bx-tickets' },
             { label: 'Terminal Fees', value: `RM ${rm(x.terminal_fee_sen)}`, icon: 'i-bx-chip' },
             { label: 'QR Fees', value: `RM ${rm(x.qr_fee_sen)}`, icon: 'i-bx-qr' },
             { label: 'Cancelled', value: `${n(x.cancelled)} bookings`, icon: 'i-bx-x-circle', tone: x.cancelled ? 'error' : undefined },
         ] },
-        { label: 'What Total Sales Is Made Of', cards: costColumns(data.value!.commercial_charge)
+        { label: 'What Total Collected Is Made Of', cards: costColumns(data.value!.commercial_charge)
             .filter((c) => c.key !== 'pax' && c.key !== 'amount_sen')
             .map((c) => ({ label: c.label, value: `RM ${rm(data.value!.costs.total[c.key])}`, icon: c.icon, tone: c.key === 'ttklia_sen' ? 'success' as const : undefined })) },
         { label: 'Passengers', cards: [
@@ -85,7 +87,7 @@ const groups = computed<{ label: string; cards: Card[] }[]>(() => {
                 .map((k) => ({ label: `${CHANNEL_LABEL[k]} Pax (Purchase ${n(p.by_channel.purchase[k])} · Collection ${n(p.by_channel.collection[k])})`, value: n(p.by_channel.purchase[k] + p.by_channel.collection[k]), icon: CHANNEL_ICON[k] })),
         ] },
         { label: 'Commission & Payout', cards: [
-            { label: 'Commission', value: `RM ${rm(x.commission_sen)}`, icon: 'i-bx-receipt' },
+            { label: 'Total Commission', value: `RM ${rm(x.commission_sen)}`, icon: 'i-bx-receipt' },
             ...(cc.value ? [{ label: `Commercial Charge (Tickets sold: ${n(data.value?.commercial.pax ?? 0)})`, value: `RM ${rm(x.commercial_charge_sen)}`, icon: 'i-bx-briefcase' }] : []),
             { label: 'Payout', value: `RM ${rm(x.payout_sen)}`, icon: 'i-bx-arrow-left-right', tone: 'success' as const },
             { label: 'Debt by BO', value: `RM ${rm(x.debt_sen)}`, icon: 'i-bx-alert-circle', tone: x.debt_sen ? 'error' as const : undefined },
@@ -126,7 +128,8 @@ const opCols = computed<Col[]>(() => {
     const all: Col[] = [
         { label: 'Bookings', get: (o) => `${n(o.bookings)} (Pax: ${n(o.bookings_pax)})`, always: true },
         { label: 'Collections', get: (o) => `${n(o.collections)} (Pax: ${n(o.collections_pax)})`, always: true },
-        { label: 'Sales', get: (o) => rm(o.sales_sen), always: true },
+        { label: 'Total Ticket Sales', get: (o) => rm(ticketSalesSen(o)), always: true },
+        { label: 'Total Collected', get: (o) => rm(o.sales_sen), always: true },
         { label: 'Cash', get: (o) => rm(o.cash_sen), key: 'cash_sen' },
         { label: 'Card', get: (o) => rm(o.card_sen), key: 'card_sen' },
         { label: 'e-Wallet', get: (o) => rm(o.ewallet_sen), key: 'ewallet_sen' },
@@ -134,7 +137,7 @@ const opCols = computed<Col[]>(() => {
         { label: 'Online', get: (o) => rm(o.online_payment_sen), key: 'online_payment_sen' },
         { label: 'Other', get: (o) => rm(o.other_payment_sen), key: 'other_payment_sen' },
         { label: 'Pending Revenue', get: (o) => rm(o.pending_sen), key: 'pending_sen' },
-        { label: 'Commission', get: (o) => rm(o.commission_sen), always: true },
+        { label: 'Total Commission', get: (o) => rm(o.commission_sen), always: true },
         ...(cc.value ? [{ label: 'Commercial Charge', get: (o: CommissionCells) => rm(o.commercial_charge_sen), always: true }] : []),
         { label: 'Collections Rev (Counter)', get: (o) => `${rm(o.counter_collection_sen)} (Pax: ${n(o.counter_collection_pax)})`, key: 'counter_collection_sen' },
         { label: 'Collections Rev (Kiosk)', get: (o) => `${rm(o.kiosk_collection_sen)} (Pax: ${n(o.kiosk_collection_pax)})`, key: 'kiosk_collection_sen' },
@@ -505,8 +508,9 @@ const tdTotal = 'border border-default px-3 py-2 text-right tabular-nums font-se
                                 <th :class="th" colspan="2">Online</th>
                                 <th :class="th" colspan="2">Offline</th>
                                 <th :class="th" colspan="2">Kiosk</th>
+                                <th :class="th" rowspan="2">Total Sales<span :class="sub">I + J + K</span></th>
                                 <th :class="th" rowspan="2">No. Check-in<span :class="sub">E</span></th>
-                                <th :class="th" rowspan="2">Commission<span :class="sub">G</span></th>
+                                <th :class="th" rowspan="2">Total Commission<span :class="sub">G</span></th>
                                 <th v-if="cc" :class="th" rowspan="2">Commercial Charge<span :class="sub">H, on check-ins (E)</span></th>
                                 <th :class="th" rowspan="2">Debt by BO</th>
                             </tr>
@@ -529,12 +533,13 @@ const tdTotal = 'border border-default px-3 py-2 text-right tabular-nums font-se
                                 <td :class="td">{{ rm(o.offline_sales_sen) }}</td>
                                 <td :class="td">{{ n(o.kiosk_pax) }}</td>
                                 <td :class="td">{{ rm(o.kiosk_sales_sen) }}</td>
+                                <td :class="td" class="font-semibold">{{ rm(ticketSalesSen(o)) }}</td>
                                 <td :class="td">{{ n(o.checkin_pax) }}</td>
                                 <td :class="td">{{ rm(o.commission_sen) }}</td>
                                 <td v-if="cc" :class="td">{{ rm(o.commercial_charge_sen) }}</td>
                                 <td :class="td" :style="o.debt_sen ? 'color: var(--ui-error)' : ''">{{ rm(o.debt_sen) }}</td>
                             </tr>
-                            <tr v-if="!data.operators.length"><td :class="tdL" :colspan="cc ? 12 : 11">No operator sales found for this period.</td></tr>
+                            <tr v-if="!data.operators.length"><td :class="tdL" :colspan="cc ? 13 : 12">No operator sales found for this period.</td></tr>
                         </tbody>
                         <tfoot v-if="data.operators.length">
                             <tr class="bg-elevated">
@@ -546,6 +551,7 @@ const tdTotal = 'border border-default px-3 py-2 text-right tabular-nums font-se
                                 <td :class="tdTotal">{{ rm(t.offline_sales_sen) }}</td>
                                 <td :class="tdTotal">{{ n(t.kiosk_pax) }}</td>
                                 <td :class="tdTotal">{{ rm(t.kiosk_sales_sen) }}</td>
+                                <td :class="tdTotal">{{ rm(ticketSalesSen(t)) }}</td>
                                 <td :class="tdTotal">{{ n(t.checkin_pax) }}</td>
                                 <td :class="tdTotal">{{ rm(t.commission_sen) }}</td>
                                 <td v-if="cc" :class="tdTotal">{{ rm(t.commercial_charge_sen) }}</td>
@@ -647,6 +653,17 @@ const tdTotal = 'border border-default px-3 py-2 text-right tabular-nums font-se
                         </tfoot>
                     </table>
                 </div>
+
+                <h4 class="mb-2 mt-6 font-semibold text-highlighted">Why the PnL Differs from the Sales</h4>
+                <p class="mb-3 text-sm text-muted">Sales are everything passengers paid. The PnL is only what TTKLIA keeps, so the operators' share and SST come off, and bus entry fees are added.</p>
+                <table class="text-sm">
+                    <tbody>
+                        <tr v-for="b in pnlBridge(data)" :key="b.label" :class="b.total ? 'bg-elevated' : ''">
+                            <td :class="[tdL, b.total ? 'font-semibold' : '']">{{ b.label }}</td>
+                            <td :class="b.total ? tdTotal : td">{{ rm(b.sen) }}</td>
+                        </tr>
+                    </tbody>
+                </table>
             </div>
 
             <UModal v-model:open="tripsOpen" :title="`All Trips (${n(data.trips.length)})`" :ui="{ content: 'sm:max-w-5xl' }">
