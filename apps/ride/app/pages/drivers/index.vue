@@ -8,6 +8,7 @@ import type { DriverRow } from '~/utils/rideDrivers'
 // Driver's on the same booking. A driver with the GM title shows GM only, never Public beside it.
 // A driver is not tied to one car: ops set today's car (it ends at the end of the day). Without one, the car they have
 // in old Teeko shows. "Old Teeko" lists only the drivers who came from there (badge Teeko).
+// Edit changes a driver's details (DriverEditModal).
 // GET /ops/w/{workspace}/drivers, POST …/{id}/approve, …/{id}/reject, PATCH …/{id}/source, GET/PUT/DELETE …/{id}/car.
 // Permission: ride.drivers.read / write (doc 27).
 useHead({ title: 'Drivers' })
@@ -20,7 +21,8 @@ const canWrite = computed(() => can('ride.drivers.write'))
 const search = ref('')
 const status = ref<string | undefined>(undefined)
 const tier = ref<string | undefined>(undefined)
-const source = ref<string | undefined>(undefined)
+// GM Drivers stay out of the list until the source filter asks for them (GM Driver, or All sources).
+const source = ref<string | undefined>('public')
 const origin = ref<string | undefined>(undefined)
 const list = useApiList<DriverRow>({ search, path: '/drivers', workspaceScoped: true, query: () => ({ status: status.value, tier: tier.value, source: source.value, origin: origin.value }) })
 onMounted(() => list.load())
@@ -48,6 +50,8 @@ function reject(row: DriverRow) {
         },
     })
 }
+
+const editModal = useTemplateRef<{ open: (row: DriverRow) => Promise<void> }>('editModal')
 
 // Driver source: two switches, at least one on.
 const sourceForm = useFormModal(() => ({ id: 0, name: '', is_gm_driver: false, is_public_driver: true }))
@@ -111,6 +115,7 @@ const columns: TableColumn<DriverRow>[] = [
         ...(canWrite.value && ['applied', 'suspended'].includes(row.status) ? [{ label: 'Approve', icon: 'i-bx-check-circle', onSelect: () => approve(row) }] : []),
         ...(canWrite.value && row.status === 'applied' ? [{ label: 'Reject', icon: 'i-bx-x-circle', color: 'error' as const, onSelect: () => reject(row) }] : []),
         ...(canWrite.value && row.status === 'approved' ? [{ label: "Set today's car", icon: 'i-bx-car', onSelect: () => editCar(row) }] : []),
+        ...(canWrite.value ? [{ label: 'Edit', icon: 'i-bx-edit', onSelect: () => editModal.value?.open(row) }] : []),
         ...(canWrite.value ? [{ label: 'Driver source', icon: 'i-bx-user-check', onSelect: () => editSource(row) }] : []),
     ]),
 ]
@@ -136,6 +141,7 @@ const columns: TableColumn<DriverRow>[] = [
         </template>
     </OpsListPage>
     <OpsReasonModal :action="reasonAction" />
+    <DriverEditModal ref="editModal" @saved="reload" />
     <OpsFormModal v-model:open="sourceForm.form.open" :title="`Driver source: ${sourceForm.form.data.name}`" :saving="sourceForm.form.saving" :error="sourceForm.form.error" submit-label="Save" @submit="saveSource">
         <OpsFormField label="GM Driver" :error="sourceForm.fieldError('is_gm_driver')"><OpsStatusToggle v-model="sourceForm.form.data.is_gm_driver" active-label="Yes" inactive-label="No" /></OpsFormField>
         <OpsFormField label="Public Driver" :error="sourceForm.fieldError('is_public_driver')"><OpsStatusToggle v-model="sourceForm.form.data.is_public_driver" active-label="Yes" inactive-label="No" /></OpsFormField>
