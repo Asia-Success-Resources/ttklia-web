@@ -36,7 +36,7 @@ const totalB = computed(() => (s.value.card_settled_sen ?? 0) + (s.value.ewallet
                     <b>Sales Credit Card System</b><span class="cf-box">{{ amount(s.card_system_sen) }}</span><b>Sales Credit Card By Settlement</b><span class="cf-box">{{ amount(s.card_settled_sen) }}</span>
                     <b>Sales E-Wallet by System</b><span class="cf-box">{{ amount(s.ewallet_system_sen) }}</span><b>Sales E-Wallet by Merchant</b><span class="cf-box">{{ amount(s.ewallet_settled_sen) }}</span>
                     <b>Total</b><span class="cf-box">{{ amount(totalA) }}</span><b>Total</b><span class="cf-box">{{ amount(totalB) }}</span>
-                    <b>Total A - B</b><span class="cf-box">{{ amount(totalA - totalB) }}</span><span class="cf-note">{{ s.closing_note }}</span>
+                    <b>Total B - A</b><span class="cf-box">{{ amount(totalB - totalA) }}</span><span class="cf-note">{{ s.closing_note }}</span>
                 </div>
                 <div class="cf-signs">
                     <div>Cashier<div class="cf-sign" />Nama: {{ s.user_name }}</div>

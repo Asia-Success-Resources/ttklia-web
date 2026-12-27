@@ -29,8 +29,8 @@ const rows = computed(() => [
 const settled = computed<[string, string][]>(() => {
     const x = s.value
     if (x.card_settled_sen === null || x.card_settled_sen === undefined) return []
-    const difference = (x.card_system_sen ?? 0) + (x.ewallet_system_sen ?? 0) - x.card_settled_sen - (x.ewallet_settled_sen ?? 0)
-    return [['Card Settlement', rm(x.card_settled_sen)], ['e-Wallet Merchant', rm(x.ewallet_settled_sen)], ['System - Settled', rm(difference)]]
+    const difference = x.card_settled_sen + (x.ewallet_settled_sen ?? 0) - (x.card_system_sen ?? 0) - (x.ewallet_system_sen ?? 0)
+    return [['Card Settlement', rm(x.card_settled_sen)], ['e-Wallet Merchant', rm(x.ewallet_settled_sen)], ['Settled - System', rm(difference)]]
 })
 </script>
 

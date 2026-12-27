@@ -42,9 +42,9 @@ const columns: TableColumn<Row>[] = [
     { accessorKey: 'ewallet_settled_sen', header: 'E-wallet settled (RM)', cell: ({ row }) => formatSen(row.original.ewallet_settled_sen) },
     {
         id: 'settlement_difference',
-        header: 'System - settled (RM)',
+        header: 'Settled - system (RM)',
         cell: ({ row: { original: r } }) => formatSen(r.card_settled_sen === null ? null
-            : (r.card_system_sen ?? 0) + (r.ewallet_system_sen ?? 0) - r.card_settled_sen - (r.ewallet_settled_sen ?? 0)),
+            : r.card_settled_sen + (r.ewallet_settled_sen ?? 0) - (r.card_system_sen ?? 0) - (r.ewallet_system_sen ?? 0)),
     },
 ]
 

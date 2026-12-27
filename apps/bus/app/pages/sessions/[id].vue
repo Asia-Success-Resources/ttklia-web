@@ -64,9 +64,10 @@ const stats = computed<{ label: string; value: string; icon: string; tone: strin
         { label: 'Transactions', value: String(transactions.value), icon: 'i-bx-receipt', tone: 'bg-orange-500/10 text-orange-500' },
     ]
 })
+/** Settled (B) less system (A): positive = over collected, negative = short (user, 27 Dec 2026). */
 const difference = computed(() => {
     const s = session.value
-    return (s?.card_system_sen ?? 0) + (s?.ewallet_system_sen ?? 0) - (s?.card_settled_sen ?? 0) - (s?.ewallet_settled_sen ?? 0)
+    return (s?.card_settled_sen ?? 0) + (s?.ewallet_settled_sen ?? 0) - (s?.card_system_sen ?? 0) - (s?.ewallet_system_sen ?? 0)
 })
 const hasClosingForm = computed(() => !!session.value?.closed_at && session.value.card_settled_sen !== null)
 const open = computed(() => !!session.value && !session.value.closed_at)
@@ -197,7 +198,7 @@ const dd = 'mt-1 text-base font-semibold text-highlighted'
                             <div><dt :class="dt">Total B</dt><dd :class="dd">{{ rm((session.card_settled_sen ?? 0) + (session.ewallet_settled_sen ?? 0)) }}</dd></div>
                         </dl>
                         <div class="mt-6 flex items-center justify-between rounded-lg bg-elevated p-4">
-                            <span class="text-base font-medium text-toned">Total A - B</span>
+                            <span class="text-base font-medium text-toned">Total B - A</span>
                             <span class="text-xl font-bold" :class="difference === 0 ? 'text-success' : 'text-error'">{{ rm(difference) }}</span>
                         </div>
                         <p v-if="session.closing_note" class="mt-3 whitespace-pre-line text-sm text-toned">{{ session.closing_note }}</p>
