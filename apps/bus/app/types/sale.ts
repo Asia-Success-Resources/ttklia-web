@@ -70,5 +70,4 @@ export interface CashSessionDetail extends SaleSession {
 export interface SessionSettlement {
     card_settled_sen: Sen
     ewallet_settled_sen: Sen
-    reason?: string
 }

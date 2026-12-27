@@ -111,7 +111,6 @@ async function endSession() {
         await load()
         printReceipt()
     } catch (e) {
-        closing.refused(toProblem(e)?.code)
         toast.add({ title: toProblem(e)?.detail ?? 'Unable to end the session.', color: 'error' })
     } finally {
         ending.value = false

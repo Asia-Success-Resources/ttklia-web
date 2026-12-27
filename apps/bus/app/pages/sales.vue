@@ -68,8 +68,6 @@ async function endSession() {
         closing.reset()
         // As v2: on to the session's page, where its summary prints.
         await navigateTo(resolveTo(`/sessions/${closed}?print=1`))
-    } else {
-        closing.refused(counter.endCode.value)
     }
 }
 

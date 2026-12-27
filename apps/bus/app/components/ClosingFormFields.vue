@@ -15,8 +15,5 @@ const f = toRef(props, 'form')
         <UFormField label="Sales E-Wallet by Merchant (RM)" required>
             <UInput v-model.number="f.ewallet" type="number" step="0.01" min="0" size="lg" class="w-full" />
         </UFormField>
-        <UFormField v-if="f.needsReason" label="Reason for the difference" required help="For example: operator, trip date and time, seats, and what happened.">
-            <UTextarea v-model="f.note" :rows="3" :maxlength="255" class="w-full" />
-        </UFormField>
     </div>
 </template>
