@@ -96,7 +96,7 @@ const td = 'px-4 py-2.5 text-right tabular-nums text-toned whitespace-nowrap'
                     <AppDateInput v-model="to" :min="from" class="w-40" />
                 </UFormField>
                 <UFormField label="Bus operator">
-                    <USelectMenu v-model="companyId" :items="companyItems" value-key="value" class="w-64" />
+                    <USelectMenu v-model="companyId" :items="companyItems" placeholder="All" value-key="value" class="w-64" />
                 </UFormField>
                 <UFormField label="Group by">
                     <USelect v-model="groupBy" :items="groupItems" class="w-36" />

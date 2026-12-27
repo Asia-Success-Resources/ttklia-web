@@ -3,7 +3,7 @@
 // LibreOffice and Google Sheets all open. Used by the bus reports' "Save as Excel".
 
 export type XlsxStyle = 'title' | 'header' | 'int' | 'money' | 'total' | 'totalInt' | 'totalMoney'
-    | 'cell' | 'cellInt' | 'cellMoney' | 'date' | 'month' | 'headerCenter'
+    | 'cell' | 'cellInt' | 'cellMoney' | 'date' | 'month' | 'headerCenter' | 'middle'
 export type XlsxValue = string | number | null | undefined
 /** `link`: the index of a sheet in the workbook; the cell becomes a link to that sheet's A1. `f`: a formula (no `=`),
  * `v` then is only the cached value. Dates: pass the Excel serial (xlsxDate) with style date or month. */
@@ -24,7 +24,7 @@ export const xlsxDate = (ymd: string) => Date.UTC(+ymd.slice(0, 4), +ymd.slice(5
 
 // cellXfs order in styles.xml below; 0 is the default.
 const STYLE_ID: Record<XlsxStyle, number> = { title: 1, header: 2, int: 3, money: 4, total: 5, totalInt: 6, totalMoney: 7,
-    cell: 9, cellInt: 10, cellMoney: 11, date: 12, month: 13, headerCenter: 14 }
+    cell: 9, cellInt: 10, cellMoney: 11, date: 12, month: 13, headerCenter: 14, middle: 15 }
 const LINK_STYLE = 8
 
 const esc = (s: string) =>
@@ -99,7 +99,7 @@ const STYLES = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     + '<border><left style="thin"><color rgb="FF000000"/></left><right style="thin"><color rgb="FF000000"/></right>'
     + '<top style="thin"><color rgb="FF000000"/></top><bottom style="thin"><color rgb="FF000000"/></bottom><diagonal/></border></borders>'
     + '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-    + '<cellXfs count="15">'
+    + '<cellXfs count="16">'
     + '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' // 0 default
     + '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>' // 1 title
     + '<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1">'
@@ -118,6 +118,7 @@ const STYLES = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     + '<xf numFmtId="166" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>'
     + '<xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1">'
     + '<alignment horizontal="center" vertical="center" wrapText="1"/></xf>' // 14 header, centred, no fill (LTH Revenue)
+    + '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="center"/></xf>' // 15 middle: a cell merged down
     + '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'
 
 // ---- zip (stored) ----------------------------------------------------------------------------------------------

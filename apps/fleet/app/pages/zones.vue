@@ -106,7 +106,7 @@ const columns: TableColumn<Row>[] = [
     >
         <template #actions>
             <UButton v-if="canWrite" label="Add" icon="i-bx-plus" @click="open()" />
-            <USelect v-model="type" :items="[{ label: 'All types', value: undefined }, { label: 'Service area', value: 'service_area' }, { label: 'Taxi fare', value: 'taxi_fare' }, { label: 'Teeko fare', value: 'ride_fare' }]" class="w-40" />
+            <USelect v-model="type" :items="[{ label: 'All types', value: undefined }, { label: 'Service area', value: 'service_area' }, { label: 'Taxi fare', value: 'taxi_fare' }, { label: 'Teeko fare', value: 'ride_fare' }]" placeholder="All types" class="w-40" />
         </template>
     </OpsListPage>
 

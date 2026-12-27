@@ -72,13 +72,13 @@ const td = 'px-4 py-2.5 text-right tabular-nums text-toned whitespace-nowrap'
                     <AppDateInput v-model="to" :min="from" class="w-40" />
                 </UFormField>
                 <UFormField label="Bus operator">
-                    <USelectMenu v-model="companyId" :items="companyItems" value-key="value" class="w-56" />
+                    <USelectMenu v-model="companyId" :items="companyItems" placeholder="All" value-key="value" class="w-56" />
                 </UFormField>
                 <UFormField label="Type">
-                    <USelect v-model="category" :items="categoryItems" value-key="value" class="w-56" />
+                    <USelect v-model="category" :items="categoryItems" placeholder="All" value-key="value" class="w-56" />
                 </UFormField>
                 <UFormField label="Status">
-                    <USelect v-model="status" :items="statusItems" value-key="value" class="w-36" />
+                    <USelect v-model="status" :items="statusItems" placeholder="All" value-key="value" class="w-36" />
                 </UFormField>
                 <UButton label="Generate" icon="i-bx-file-report" :loading="loading" @click="run" />
                 <UButton label="Save as Excel" icon="i-bx-arrow-in-down-square-half" color="neutral" variant="outline" :disabled="!data" @click="saveExcel" />

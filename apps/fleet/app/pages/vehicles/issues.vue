@@ -93,7 +93,7 @@ const columns: TableColumn<Row>[] = [
         @page="list.load"
     >
         <template #actions>
-            <USelect v-model="status" :items="[{ label: 'Open', value: 'open' }, { label: 'Fixed', value: 'fixed' }, { label: 'All', value: undefined }]" class="w-28" />
+            <USelect v-model="status" :items="[{ label: 'Open', value: 'open' }, { label: 'Fixed', value: 'fixed' }, { label: 'All', value: undefined }]" placeholder="All" class="w-28" />
             <UButton v-if="canWrite" label="Report issue" icon="i-bx-plus" @click="open()" />
         </template>
     </OpsListPage>

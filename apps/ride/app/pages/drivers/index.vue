@@ -129,10 +129,10 @@ const columns: TableColumn<DriverRow>[] = [
         @page="list.load"
     >
         <template #actions>
-            <USelect v-model="origin" :items="DRIVER_ORIGINS" class="w-32" />
-            <USelect v-model="tier" :items="[{ label: 'All tiers', value: undefined }, ...DRIVER_TIERS]" class="w-36" />
-            <USelect v-model="source" :items="DRIVER_SOURCES" class="w-36" />
-            <USelect v-model="status" :items="DRIVER_STATUSES" class="w-32" />
+            <USelect v-model="origin" :items="DRIVER_ORIGINS" placeholder="All drivers" class="w-32" />
+            <USelect v-model="tier" :items="[{ label: 'All tiers', value: undefined }, ...DRIVER_TIERS]" placeholder="All tiers" class="w-36" />
+            <USelect v-model="source" :items="DRIVER_SOURCES" placeholder="All sources" class="w-36" />
+            <USelect v-model="status" :items="DRIVER_STATUSES" placeholder="All" class="w-32" />
         </template>
     </OpsListPage>
     <OpsReasonModal :action="reasonAction" />

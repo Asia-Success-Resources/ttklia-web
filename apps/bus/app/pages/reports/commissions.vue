@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { CommissionCells, CommissionReport } from '~/types/reports'
-import { commissionSheets, commissionTitle, costColumns, pnlBridge, ticketSalesSen } from '~/utils/commissionWorkbook'
+import { commissionSheets, commissionTitle, costColumns, counterRows, pnlBridge, ticketSalesSen } from '~/utils/commissionWorkbook'
 
 // Full Complete Report (renamed from Commission Report, user 17 Dec 2026; user, 14 Dec 2026): ttklia-v2's "Commissions Report" and "Commission Report (With Commercial
 // Charge)" merged into one, with a switch to take the commercial charge in or leave it out. Overview cards and the
@@ -338,9 +338,9 @@ const tdTotal = 'border border-default px-3 py-2 text-right tabular-nums font-se
                             </tr>
                         </thead>
                         <tbody>
-                            <tr v-for="c in data.counters" :key="c.counter + c.staff + c.kind">
-                                <td :class="tdL">{{ c.counter }}</td>
-                                <td :class="tdL">{{ c.staff }}</td>
+                            <tr v-for="c in counterRows(data.counters)" :key="c.counter + c.staff + c.kind">
+                                <td v-if="c.counterSpan" :class="tdL" :rowspan="c.counterSpan">{{ c.counter }}</td>
+                                <td v-if="c.staffSpan" :class="tdL" :rowspan="c.staffSpan">{{ c.staff }}</td>
                                 <td :class="tdL">{{ c.kind === 'purchase' ? 'Purchase' : 'Collection' }}</td>
                                 <td :class="td">{{ n(c.orders) }}</td>
                                 <td :class="td">{{ n(c.pax) }}</td>

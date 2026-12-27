@@ -1,4 +1,4 @@
-import { FAMILY, loadAssets } from '~/utils/boardingPass'
+import { FAMILY, loadAssets, toPrinterDots } from '~/utils/boardingPass'
 
 // The tour order's receipt for the counter's 80 mm roll (user, 19 Dec 2026: "after confirm, open print section same
 // as the bus booking"). POST /orders/{uuid}/reprint returns it as `tour_receipt` when the order has no bus tickets.
@@ -124,6 +124,8 @@ export async function tourReceiptImage(r: PrintedTourReceipt): Promise<string> {
     const out = document.createElement('canvas')
     out.width = W
     out.height = Math.ceil(y)
-    out.getContext('2d')!.drawImage(canvas, 0, 0)
+    const octx = out.getContext('2d')!
+    octx.drawImage(canvas, 0, 0)
+    toPrinterDots(octx, out.width, out.height)
     return out.toDataURL('image/png')
 }

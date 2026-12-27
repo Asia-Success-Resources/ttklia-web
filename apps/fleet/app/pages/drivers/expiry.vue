@@ -75,7 +75,7 @@ const columns: TableColumn<Row>[] = [
         @page="list.load"
     >
         <template #actions>
-            <USelect v-model="owner" :items="[{ label: 'Drivers and vehicles', value: undefined }, { label: 'Drivers', value: 'driver' }, { label: 'Vehicles', value: 'vehicle' }]" class="w-48" />
+            <USelect v-model="owner" :items="[{ label: 'Drivers and vehicles', value: undefined }, { label: 'Drivers', value: 'driver' }, { label: 'Vehicles', value: 'vehicle' }]" placeholder="Drivers and vehicles" class="w-48" />
             <USelect v-model="within" :items="[{ label: 'Expired or within 30 days', value: '30' }, { label: 'Within 60 days', value: '60' }, { label: 'Within 90 days', value: '90' }, { label: 'Within a year', value: '365' }]" class="w-52" />
         </template>
     </OpsListPage>

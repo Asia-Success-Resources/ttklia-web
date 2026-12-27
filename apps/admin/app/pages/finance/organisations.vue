@@ -115,7 +115,7 @@ const columns: TableColumn<Row>[] = [
         @page="list.load"
     >
         <template #actions>
-            <USelect v-model="type" :items="[{ label: 'All types', value: undefined }, ...TYPES]" class="w-44" />
+            <USelect v-model="type" :items="[{ label: 'All types', value: undefined }, ...TYPES]" placeholder="All types" class="w-44" />
             <UButton v-if="can('finance.organisations.write')" label="Create" icon="i-bx-plus" @click="openCreate" />
         </template>
     </OpsListPage>

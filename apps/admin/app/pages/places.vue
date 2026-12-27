@@ -162,7 +162,7 @@ const columns: TableColumn<Row>[] = [
         @page="list.load"
     >
         <template #actions>
-            <USelect v-model="status" :items="[{ label: 'All', value: undefined }, { label: 'Draft', value: 'draft' }, { label: 'Active', value: 'active' }, { label: 'Retired', value: 'retired' }]" class="w-32" />
+            <USelect v-model="status" :items="[{ label: 'All', value: undefined }, { label: 'Draft', value: 'draft' }, { label: 'Active', value: 'active' }, { label: 'Retired', value: 'retired' }]" placeholder="All" class="w-32" />
             <UButton v-if="can('global.places.write')" label="Create" icon="i-bx-plus" @click="open()" />
         </template>
     </OpsListPage>

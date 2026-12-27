@@ -6,6 +6,7 @@
 export function useReasonAction() {
     const state = reactive({
         title: '',
+        description: '',
         label: 'Reason',
         submitLabel: 'Confirm',
         required: true,
@@ -13,8 +14,8 @@ export function useReasonAction() {
     })
     const modal = useFormModal(() => ({ reason: '' }))
 
-    function ask(options: { title: string; label?: string; submitLabel?: string; required?: boolean; run: (reason: string) => Promise<unknown> }) {
-        Object.assign(state, { label: 'Reason', submitLabel: 'Confirm', required: true, ...options })
+    function ask(options: { title: string; description?: string; label?: string; submitLabel?: string; required?: boolean; run: (reason: string) => Promise<unknown> }) {
+        Object.assign(state, { description: '', label: 'Reason', submitLabel: 'Confirm', required: true, ...options })
         modal.show()
     }
     async function submit(): Promise<boolean> {

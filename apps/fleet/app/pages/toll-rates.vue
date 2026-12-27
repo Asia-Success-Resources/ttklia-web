@@ -147,7 +147,7 @@ const CLASS_FILTER = computed(() => [{ label: 'All classes', value: undefined },
 <template>
     <OpsListPage v-model:search="search" title="Toll rates" subject="pickup points" :rows="rows" :columns="columns" :loading="all.pending.value" :pagination="null" :can-export="false">
         <template #actions>
-            <USelect v-model="tollClass" :items="CLASS_FILTER" class="w-44" />
+            <USelect v-model="tollClass" :items="CLASS_FILTER" placeholder="All classes" class="w-44" />
             <UButton v-if="canWrite" label="Add pickup point" icon="i-bx-plus" @click="open()" />
         </template>
     </OpsListPage>

@@ -58,7 +58,7 @@ const columns: TableColumn<DriverRow>[] = [
         @page="list.load"
     >
         <template #actions>
-            <USelect v-model="tier" :items="[{ label: 'All tiers', value: undefined }, ...DRIVER_TIERS]" class="w-36" />
+            <USelect v-model="tier" :items="[{ label: 'All tiers', value: undefined }, ...DRIVER_TIERS]" placeholder="All tiers" class="w-36" />
         </template>
     </OpsListPage>
 </template>

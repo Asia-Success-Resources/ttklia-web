@@ -112,7 +112,7 @@ const columns: TableColumn<Row>[] = [
     >
         <template #actions>
             <UInput v-model="date" type="date" class="w-40" />
-            <USelect v-model="status" :items="[{ label: 'Everyone', value: undefined }, ...STATUSES.map((s) => ({ label: statusLabel(s), value: s }))]" class="w-44" />
+            <USelect v-model="status" :items="[{ label: 'Everyone', value: undefined }, ...STATUSES.map((s) => ({ label: statusLabel(s), value: s }))]" placeholder="Everyone" class="w-44" />
         </template>
     </OpsListPage>
     <OpsReasonModal :action="noteAction" />

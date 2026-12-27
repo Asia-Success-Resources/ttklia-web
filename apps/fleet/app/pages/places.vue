@@ -87,7 +87,7 @@ const columns: TableColumn<Row>[] = [
 <template>
     <OpsListPage v-model:search="search" title="Places" subject="places" :rows="list.rows.value" :columns="columns" :loading="list.pending.value" :pagination="list.pagination.value" :can-export="false" @page="list.load">
         <template #actions>
-            <USelect v-model="status" :items="[{ label: 'All', value: undefined }, { label: 'Draft', value: 'draft' }, { label: 'Active', value: 'active' }, { label: 'Retired', value: 'retired' }]" class="w-32" />
+            <USelect v-model="status" :items="[{ label: 'All', value: undefined }, { label: 'Draft', value: 'draft' }, { label: 'Active', value: 'active' }, { label: 'Retired', value: 'retired' }]" placeholder="All" class="w-32" />
             <UButton v-if="canWrite" label="Add place" icon="i-bx-plus" @click="open()" />
         </template>
     </OpsListPage>

@@ -95,8 +95,8 @@ const columns: TableColumn<Row>[] = [
         @page="list.load"
     >
         <template #actions>
-            <USelect v-model="locale" :items="[{ label: 'All languages', value: undefined }, ...LOCALES]" class="w-40" />
-            <USelect v-model="source" :items="[{ label: 'All', value: undefined }, { label: 'Needs review', value: 'machine' }, { label: 'Reviewed', value: 'human' }]" class="w-36" />
+            <USelect v-model="locale" :items="[{ label: 'All languages', value: undefined }, ...LOCALES]" placeholder="All languages" class="w-40" />
+            <USelect v-model="source" :items="[{ label: 'All', value: undefined }, { label: 'Needs review', value: 'machine' }, { label: 'Reviewed', value: 'human' }]" placeholder="All" class="w-36" />
         </template>
     </OpsListPage>
 

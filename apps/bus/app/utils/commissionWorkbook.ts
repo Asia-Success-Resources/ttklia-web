@@ -50,6 +50,22 @@ export const costColumns = (withCommercial: boolean): { key: keyof CostCells; la
     { key: 'ttklia_sen', label: 'TTKLIA Total', icon: 'i-bx-check-circle' },
 ]
 
+/** The By Counter rows with how many rows each counter and staff cell spans (user, 27 Dec 2026: merged); 0 = covered by
+ * the cell above. The API sends them sorted by counter, then staff. */
+export function counterRows(rows: CommissionReport['counters']) {
+    const span = (i: number, same: (a: CommissionReport['counters'][number], b: CommissionReport['counters'][number]) => boolean) => {
+        if (i > 0 && same(rows[i - 1]!, rows[i]!)) return 0
+        let k = 1
+        while (i + k < rows.length && same(rows[i]!, rows[i + k]!)) k++
+        return k
+    }
+    return rows.map((row, i) => ({
+        ...row,
+        counterSpan: span(i, (a, b) => a.counter === b.counter),
+        staffSpan: span(i, (a, b) => a.counter === b.counter && a.staff === b.staff),
+    }))
+}
+
 export function commissionSheets(d: CommissionReport): XlsxSheet[] {
     const cc = d.commercial_charge
     const t = d.totals
@@ -98,8 +114,13 @@ export function commissionSheets(d: CommissionReport): XlsxSheet[] {
     const kiosks: XlsxRow[] = [title, [], [H('Kiosk'), H('Type'), H('Orders'), H('Pax'), H('Amount (RM)'), ...moneyHead],
         ...d.kiosks.map((c) => [c.kiosk, kind(c.kind), I(c.orders), I(c.pax), M(c.amount_sen), ...moneyCells(c)] as XlsxRow),
         [T('Total'), T(''), I(sum(d.kiosks, 'orders'), true), I(sum(d.kiosks, 'pax'), true), M(sum(d.kiosks, 'amount_sen'), true), ...moneyCells(moneyTotal(d.kiosks), true)]]
+    const byCounter = counterRows(d.counters)
+    // Data starts on row 4, under the title, a blank row and the header.
+    const counterMerges = byCounter.flatMap((c, i) => [
+        ...(c.counterSpan > 1 ? [`A${i + 4}:A${i + 3 + c.counterSpan}`] : []), ...(c.staffSpan > 1 ? [`B${i + 4}:B${i + 3 + c.staffSpan}`] : []),
+    ])
     const counters: XlsxRow[] = [title, [], [H('Counter'), H('Staff'), H('Type'), H('Orders'), H('Pax'), H('Amount (RM)'), ...moneyHead],
-        ...d.counters.map((c) => [c.counter, c.staff, kind(c.kind), I(c.orders), I(c.pax), M(c.amount_sen), ...moneyCells(c)] as XlsxRow),
+        ...byCounter.map((c) => [{ v: c.counterSpan ? c.counter : '', s: 'middle' }, { v: c.staffSpan ? c.staff : '', s: 'middle' }, kind(c.kind), I(c.orders), I(c.pax), M(c.amount_sen), ...moneyCells(c)] as XlsxRow),
         [T('Total'), T(''), T(''), I(sum(d.counters, 'orders'), true), I(sum(d.counters, 'pax'), true), M(sum(d.counters, 'amount_sen'), true), ...moneyCells(moneyTotal(d.counters), true)]]
     const daily: XlsxRow[] = [title, [], [H('Date'), H('Purchase Orders'), H('Purchase Pax'), H('Purchase (RM)'), H('Collection Orders'), H('Collection Pax'), H('Collection (RM)'), H('Total (RM)'), ...moneyHead],
         ...d.daily.map((x) => [dmy(x.date), I(x.purchase_orders), I(x.purchase_pax), M(x.purchase_sen), I(x.collection_orders), I(x.collection_pax), M(x.collection_sen), M(x.total_sen), ...moneyCells(x)] as XlsxRow),
@@ -175,7 +196,7 @@ export function commissionSheets(d: CommissionReport): XlsxSheet[] {
         { name: 'Transactions', rows: transactions, widths: [16, 32, 10, 14, 14, 14, 14, 14] },
         { name: 'By Channel', rows: channels, widths: [16, 12, 10, 10, 14, 12, 12, 12, 14, 12, 12] },
         { name: 'By Kiosk', rows: kiosks, widths: [32, 12, 10, 10, 14, 12, 12, 12, 14, 12, 12] },
-        { name: 'By Counter', rows: counters, widths: [18, 24, 12, 10, 10, 14, 12, 12, 12, 14, 12, 12] },
+        { name: 'By Counter', rows: counters, merges: counterMerges, widths: [18, 24, 12, 10, 10, 14, 12, 12, 12, 14, 12, 12] },
         { name: 'By Day', rows: daily, widths: [12, 10, 10, 14, 10, 10, 14, 14, 12, 12, 12, 14, 12, 12] },
         { name: 'Sales Report', rows: sales, widths: [48, ...Array(11).fill(16)] },
         { name: 'BO Payout', rows: payout, widths: [32, ...Array(12).fill(16)] },

@@ -24,6 +24,8 @@ export interface BookingRow extends Record<string, unknown> {
     status: string
     /** A failed kiosk payment that a counter can still take. */
     pending_payment?: boolean
+    /** A cancelled booking's refund (refunds.status); shown in place of Cancelled. */
+    refund_status?: string | null
     contact_name?: string | null
     contact_phone_e164?: string | null
     passengers?: { seat_no: string | null; name: string | null; id_no: string | null }[]

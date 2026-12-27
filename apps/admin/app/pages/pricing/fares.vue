@@ -218,8 +218,8 @@ const columns: TableColumn<Row>[] = [
         @page="list.load"
     >
         <template #actions>
-            <USelectMenu v-model="workspace" :items="[{ label: 'All workspaces', value: undefined }, ...workspaceItems]" value-key="value" class="w-44" />
-            <USelect v-model="product" :items="[{ label: 'All products', value: undefined }, ...PRODUCTS]" class="w-36" />
+            <USelectMenu v-model="workspace" :items="[{ label: 'All workspaces', value: undefined }, ...workspaceItems]" placeholder="All workspaces" value-key="value" class="w-44" />
+            <USelect v-model="product" :items="[{ label: 'All products', value: undefined }, ...PRODUCTS]" placeholder="All products" class="w-36" />
             <OpsStatusToggle v-model="current" active-label="In use only" inactive-label="All versions" />
             <UButton v-if="can('global.pricing_fares.write')" label="Create" icon="i-bx-plus" @click="open()" />
         </template>

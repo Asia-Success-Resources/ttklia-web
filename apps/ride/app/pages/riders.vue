@@ -48,7 +48,7 @@ watch(status, () => list.load())
         @page="list.load"
     >
         <template #actions>
-            <USelect v-model="status" :items="[{ label: 'All', value: undefined }, { label: 'Active', value: 'active' }, { label: 'Suspended', value: 'suspended' }, { label: 'Closed', value: 'closed' }]" class="w-32" />
+            <USelect v-model="status" :items="[{ label: 'All', value: undefined }, { label: 'Active', value: 'active' }, { label: 'Suspended', value: 'suspended' }, { label: 'Closed', value: 'closed' }]" placeholder="All" class="w-32" />
         </template>
     </OpsListPage>
 </template>

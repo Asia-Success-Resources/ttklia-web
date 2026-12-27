@@ -72,7 +72,7 @@ const columns: TableColumn<Row>[] = [
     >
         <template #actions>
             <UInput v-model="date" type="date" class="w-40" />
-            <USelect v-model="response" :items="[{ label: 'All answers', value: undefined }, { label: 'Waiting', value: 'pending' }, { label: 'Accepted', value: 'accepted' }, { label: 'Declined', value: 'declined' }, { label: 'Timed out', value: 'timeout' }]" class="w-36" />
+            <USelect v-model="response" :items="[{ label: 'All answers', value: undefined }, { label: 'Waiting', value: 'pending' }, { label: 'Accepted', value: 'accepted' }, { label: 'Declined', value: 'declined' }, { label: 'Timed out', value: 'timeout' }]" placeholder="All answers" class="w-36" />
             <UCheckbox v-model="live" label="Waiting only (live)" />
         </template>
     </OpsListPage>

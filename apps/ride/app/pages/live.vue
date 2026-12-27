@@ -155,7 +155,7 @@ const driverOf = (o: LiveOrder): LiveDriver | undefined => (o.driver_key ? drive
                     </div>
                     <div class="flex gap-2">
                         <UInput v-model="search" icon="i-bx-search" placeholder="Search name, plate, place" size="sm" class="flex-1" />
-                        <USelect v-if="tab === 'orders'" v-model="phase" :items="phaseItems" size="sm" class="w-36" />
+                        <USelect v-if="tab === 'orders'" v-model="phase" :items="phaseItems" placeholder="All stages" size="sm" class="w-36" />
                     </div>
                 </div>
 

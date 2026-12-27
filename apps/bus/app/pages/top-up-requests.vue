@@ -214,6 +214,7 @@ const columns = computed<TableColumn<Row>[]>(() => [
             <USelect
                 v-model="status"
                 :items="[{ label: 'All Statuses', value: undefined }, { label: 'Pending', value: 'pending' }, { label: 'Approved', value: 'approved' }, { label: 'Rejected', value: 'rejected' }]"
+                placeholder="All Statuses"
                 class="w-36"
             />
             <UButton v-if="canWrite" label="Add Request" icon="i-bx-plus" @click="openForm()" />

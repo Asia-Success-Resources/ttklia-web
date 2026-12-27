@@ -104,7 +104,7 @@ const columns: TableColumn<Row>[] = [
         @page="list.load"
     >
         <template #actions>
-            <USelect v-model="status" :items="[{ label: 'Approved', value: 'approved' }, { label: 'Applied', value: 'applied' }, { label: 'Suspended', value: 'suspended' }, { label: 'All', value: undefined }]" class="w-36" />
+            <USelect v-model="status" :items="[{ label: 'Approved', value: 'approved' }, { label: 'Applied', value: 'applied' }, { label: 'Suspended', value: 'suspended' }, { label: 'All', value: undefined }]" placeholder="All" class="w-36" />
             <UButton v-if="canWrite" label="Add driver" icon="i-bx-plus" @click="open()" />
         </template>
     </OpsListPage>

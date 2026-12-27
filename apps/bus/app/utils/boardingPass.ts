@@ -19,14 +19,15 @@ const S = BP_HEIGHT / SAMPLE_H
 type Face = 'regular' | 'bold' | 'bolditalic'
 interface Style { face: Face; size: number; underline?: boolean }
 const st = (face: Face, size: number): Style => ({ face, size })
-const HEADER = st('regular', 9.0)
-const SMALL = st('regular', 6.5)
-const TINY = st('regular', 6.0)
-const LABEL = st('regular', 10.0)
+// All bold and none under 7 units: thin or smaller strokes break up on the thermal print (user, 27 Dec 2026).
+const HEADER = st('bold', 9.0)
+const SMALL = st('bold', 7.5)
+const TINY = st('bold', 7.0)
+const LABEL = st('bold', 10.0)
 const LABEL_B = st('bold', 10.0)
 const OPERATOR = st('bold', 14.0)
 const ROUTE = st('bold', 13.0)
-const FEES = st('bolditalic', 6.2)
+const FEES = st('bold', 7.0)
 const GATE = st('bold', 14.5)
 const TYPE = st('bold', 17.0)
 const STUB = st('bold', 7.5)
@@ -133,6 +134,20 @@ class Canvas {
         const th = Math.max(1, Math.round((img.naturalHeight * tw) / img.naturalWidth))
         this.ctx.drawImage(img, Math.round(ix * S), Math.round(iy * S), tw, th)
     }
+}
+
+/**
+ * Every dot black or paper, as the thermal printer prints it: the soft grey edges of text would come out as loose
+ * dots. The same cut as ticket-print's to_mono (also used by utils/tourReceipt.ts).
+ */
+export function toPrinterDots(ctx: CanvasRenderingContext2D, width: number, height: number) {
+    const img = ctx.getImageData(0, 0, width, height)
+    const d = img.data
+    for (let i = 0; i < d.length; i += 4) {
+        const v = 0.299 * d[i]! + 0.587 * d[i + 1]! + 0.114 * d[i + 2]! < 160 ? 0 : 255
+        d[i] = d[i + 1] = d[i + 2] = v
+    }
+    ctx.putImageData(img, 0, 0)
 }
 
 /** Platforms 1 to 6 wait in lounge 1, any other platform (or none) in lounge 2 (ticket-print waiting_lounge). */
@@ -273,6 +288,7 @@ function render(t: PrintedTicket, a: { logo: HTMLImageElement; qrLogo: HTMLImage
     c.textDown(us, 515.0, 6.0, 66.0, t.date ?? '')
     c.textDown(us, 515.0, 82.0, 62.0, t.time ?? '')
     c.textDown(us, 515.0, 150.0, 66.0, `Seat No: ${t.seat_no ?? ''}`)
+    toPrinterDots(ctx, BP_WIDTH, BP_HEIGHT)
     return canvas
 }
 

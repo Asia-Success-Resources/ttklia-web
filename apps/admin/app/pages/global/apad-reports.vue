@@ -86,7 +86,7 @@ const columns: TableColumn<Row>[] = [
         @page="list.load"
     >
         <template #actions>
-            <USelect v-model="status" :items="STATUSES" class="w-44" />
+            <USelect v-model="status" :items="STATUSES" placeholder="All statuses" class="w-44" />
         </template>
     </OpsListPage>
 </template>

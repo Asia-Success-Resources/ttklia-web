@@ -76,6 +76,7 @@ const columns: TableColumn<Row>[] = [
             <USelect
                 v-model="status"
                 :items="[{ label: 'To check', value: 'issued' }, { label: 'Disputed', value: 'disputed' }, { label: 'Approved', value: 'approved' }, { label: 'Settled', value: 'settled' }, { label: 'All', value: undefined }]"
+                placeholder="All"
                 class="w-36"
             />
         </template>

@@ -114,8 +114,8 @@ const columns: TableColumn<Row>[] = [
         @page="list.load"
     >
         <template #actions>
-            <USelect v-model="region" :items="[{ label: 'All regions', value: undefined }, ...REGIONS]" class="w-48" />
-            <USelect v-model="status" :items="[{ label: 'Active', value: 'active' }, { label: 'Disabled', value: 'disabled' }, { label: 'All', value: undefined }]" class="w-32" />
+            <USelect v-model="region" :items="[{ label: 'All regions', value: undefined }, ...REGIONS]" placeholder="All regions" class="w-48" />
+            <USelect v-model="status" :items="[{ label: 'Active', value: 'active' }, { label: 'Disabled', value: 'disabled' }, { label: 'All', value: undefined }]" placeholder="All" class="w-32" />
             <UButton v-if="canWrite" label="Add route" icon="i-bx-plus" @click="open()" />
         </template>
     </OpsListPage>

@@ -74,7 +74,7 @@ const columns: TableColumn<RideRequestRow>[] = [
     >
         <template #actions>
             <UInput v-model="day" type="date" class="w-40" />
-            <USelect v-model="status" :items="statuses" class="w-36" />
+            <USelect v-model="status" :items="statuses" placeholder="All" class="w-36" />
         </template>
     </OpsListPage>
     <OpsReasonModal :action="reasonAction" />

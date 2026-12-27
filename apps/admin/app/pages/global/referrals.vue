@@ -129,7 +129,7 @@ const useColumns: TableColumn<Use>[] = [
         @page="list.load"
     >
         <template #actions>
-            <USelect v-model="kind" :items="[{ label: 'All codes', value: undefined }, { label: 'Staff', value: 'staff' }, { label: 'Customer', value: 'customer' }]" class="w-32" />
+            <USelect v-model="kind" :items="[{ label: 'All codes', value: undefined }, { label: 'Staff', value: 'staff' }, { label: 'Customer', value: 'customer' }]" placeholder="All codes" class="w-32" />
             <UInput v-model="from" type="date" class="w-40" aria-label="From" />
             <UInput v-model="to" type="date" class="w-40" aria-label="To" />
             <UButton v-if="can('global.referrals.write')" label="Create" icon="i-bx-plus" @click="openCreate" />

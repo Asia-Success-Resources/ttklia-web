@@ -164,8 +164,8 @@ const wsIds = computed(() => workspaces.rows.value.map((w) => ({ label: `${w.cod
         @page="list.load"
     >
         <template #actions>
-            <USelectMenu v-model="workspace" :items="[{ label: 'All workspaces', value: undefined }, ...workspaceItems]" value-key="value" class="w-44" />
-            <USelect v-model="type" :items="[{ label: 'All types', value: undefined }, ...TYPES]" class="w-40" />
+            <USelectMenu v-model="workspace" :items="[{ label: 'All workspaces', value: undefined }, ...workspaceItems]" placeholder="All workspaces" value-key="value" class="w-44" />
+            <USelect v-model="type" :items="[{ label: 'All types', value: undefined }, ...TYPES]" placeholder="All types" class="w-40" />
             <UButton v-if="can('global.pricing_zones.write')" label="Create" icon="i-bx-plus" @click="open()" />
         </template>
     </OpsListPage>

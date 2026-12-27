@@ -17,7 +17,11 @@ import type { PrintedTicket } from '~/composables/useBoardingPassPrint'
 // bus.bookings.write; phone, e-mail and ID numbers only with bus.customers.pii.read. PATCH …/orders/{uuid}.
 // "Take Payment" (user, 25 Dec 2026): a kiosk booking whose payment failed is Pending Payment until `hold_expires_at`;
 // a cashier with an open counter session takes card, e-wallet or cash (POST …/orders/{uuid}/pay) and it prints.
-// TODO: v2's refund decision buttons come with their API.
+// "Reschedule" (user, 27 Dec 2026): a paid purchase moves to another trip of the same operator and destination
+// (RescheduleBookingModal), shown when the API says it can (`reschedule`), with bus.bookings.cancel. The new boarding
+// passes then print.
+// Refund (user, 27 Dec 2026, as v2): cancelling a paid ticket makes a refund request, and the booking leaves the sales at
+// once. The Refund section shows it; someone other than the requester approves or rejects it with bus.refunds.approve.
 useHead({ title: 'Booking' })
 
 interface Ticket {
@@ -65,6 +69,13 @@ interface Booking {
         card: Partial<Record<'card_no' | 'card_scheme' | 'approval_code' | 'rrn' | 'trace_no' | 'batch_no' | 'status', string>> & { amount_sen?: number } | null
     } | null
     bus_tickets: PrintedTicket[]
+    refund_status?: string | null
+    refund?: {
+        id: number; status: string; amount_sen: number; reason: string; reject_reason: string | null
+        requested_by_uuid: string | null; requested_by_name: string | null; decided_by_name: string | null; requested_at: string | null
+    } | null
+    /** Where to look for another trip; null when the booking can't be rescheduled. */
+    reschedule?: { company_id: number; zone_id: number } | null
 }
 
 const route = useRoute()
@@ -103,6 +114,29 @@ const live = computed(() => !!b.value && !['cancelled', 'refunded', 'expired'].i
 const cancellable = computed(() => live.value && !b.value!.is_collection
     && (b.value!.tickets.length ? can('bus.bookings.cancel') : can('bus.bookings.delete') || can('bus.bookings.write')))
 const editable = computed(() => live.value && !!b.value!.tickets.length && can('bus.bookings.write'))
+const reschedulable = computed(() => !!b.value?.reschedule && can('bus.bookings.cancel'))
+const rescheduling = ref(false)
+const seatCount = computed(() => b.value?.tickets.filter((t) => !['cancelled', 'refunded'].includes(t.status)).length ?? 0)
+const tripSummary = computed(() => {
+    const x = b.value
+    if (!x) return ''
+    const at = klTime(departs.value, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+    return [x.company_name, x.zone, at, `seat ${x.tickets.map((t) => t.seat_no).filter(Boolean).join(', ')}`].filter(Boolean).join(' · ')
+})
+async function rescheduled(oldSeatsReleased: boolean) {
+    toast.add({ title: 'Booking rescheduled', color: 'success', icon: 'i-bx-check-circle' })
+    if (!oldSeatsReleased) {
+        toast.add({
+            title: 'The operator did not release the old seats',
+            description: 'Ask the bus operator to release them.',
+            color: 'warning',
+            icon: 'i-bx-alert-triangle',
+            duration: 0,
+        })
+    }
+    await load()
+    await printer.print(uuid)
+}
 const canPii = computed(() => can('bus.customers.pii.read'))
 interface TicketEdit { uuid: string; label: string; passenger_name: string; passenger_id_no: string }
 const { form: edit, fieldError, show: showEdit, submit: submitEdit } = useFormModal(() => ({ contact_name: '', contact_phone_e164: '', contact_email: '', tickets: [] as TicketEdit[] }))
@@ -171,6 +205,9 @@ async function takePayment() {
 function askCancel() {
     cancelAction.ask({
         title: `Cancel booking #${b.value?.code ?? ''}`,
+        description: b.value?.status === 'paid' && b.value.tickets.length
+            ? `A refund request of ${formatSen(b.value.total_sen)} is sent for approval. The booking leaves the sales now, before the refund is approved.`
+            : '',
         label: 'Cancel reason',
         submitLabel: 'Cancel Booking',
         run: async (reason) => {
@@ -180,6 +217,23 @@ function askCancel() {
         },
     })
 }
+const { me } = useMe()
+const refund = computed(() => b.value?.refund ?? null)
+const refundRows = computed<[string, string][]>(() => {
+    const r = refund.value
+    if (!r) return []
+    return ([
+        ['Amount', formatSen(r.amount_sen)],
+        ['Reason', r.reason],
+        ['Requested By', r.requested_by_name],
+        ['Requested At', r.requested_at ? formatDateTime(r.requested_at) : null],
+        [r.status === 'failed' ? 'Rejected By' : 'Approved By', r.decided_by_name],
+        ['Reject Reason', r.reject_reason],
+    ] as [string, string | null][]).filter((x): x is [string, string] => !!x[1])
+})
+const ownRequest = computed(() => !!refund.value?.requested_by_uuid && refund.value.requested_by_uuid === me.value?.uuid)
+const decidable = computed(() => refund.value?.status === 'requested' && can('bus.refunds.approve'))
+const refundAction = useRefundDecision(load)
 const printable = computed(() => !!b.value && ['paid', 'partially_refunded'].includes(b.value.status) && b.value.bus_tickets.length > 0)
 const typeSummary = computed(() => {
     const counts: Record<string, number> = {}
@@ -386,10 +440,29 @@ const h3 = 'mb-4 border-b border-(--ops-border) pb-2 text-lg font-semibold text-
                         </div>
                     </div>
 
+                    <!-- Refund (v2's Cancellation Details and refund decision) -->
+                    <div v-if="refund" :class="card" class="p-6">
+                        <h3 :class="h3">Refund <UBadge class="ms-2" :label="refundStatusLabels[refund.status] ?? refund.status" :color="refundStatusColor(refund.status)" variant="soft" /></h3>
+                        <dl class="grid grid-cols-1 gap-y-4 sm:grid-cols-2">
+                            <div v-for="[label, value] in refundRows" :key="label">
+                                <dt :class="dt">{{ label }}</dt>
+                                <dd :class="dd">{{ value }}</dd>
+                            </div>
+                        </dl>
+                        <template v-if="decidable">
+                            <p v-if="ownRequest" class="mt-5 text-sm text-gray-500">You asked for this refund, so someone else must approve or reject it.</p>
+                            <div v-else class="mt-5 flex flex-wrap gap-3">
+                                <UButton label="Approve Refund" icon="i-bx-check-circle" color="success" @click="refundAction.approve(refund)" />
+                                <UButton label="Reject Refund" icon="i-bx-x-circle" color="error" @click="refundAction.reject(refund)" />
+                            </div>
+                        </template>
+                    </div>
+
                     <div class="flex flex-wrap gap-3">
                         <UButton label="Back to Bookings" icon="i-bx-arrow-left" color="neutral" variant="outline" :to="resolveTo('/bookings')" />
                         <UButton v-if="payable" label="Take Payment" icon="i-bx-money" @click="askPay" />
                         <UButton v-if="editable" label="Edit Info" icon="i-bx-edit" color="neutral" variant="outline" @click="askEdit" />
+                        <UButton v-if="reschedulable" label="Reschedule" icon="i-bx-calendar" color="neutral" variant="outline" @click="rescheduling = true" />
                         <UButton v-if="cancellable" label="Cancel Booking" icon="i-bx-x-circle" color="error" @click="askCancel" />
                     </div>
                 </div>
@@ -416,6 +489,18 @@ const h3 = 'mb-4 border-b border-(--ops-border) pb-2 text-lg font-semibold text-
 
         <BoardingPassPrint />
         <OpsReasonModal :action="cancelAction" />
+        <RefundDecisionModals :decision="refundAction" />
+        <RescheduleBookingModal
+            v-if="b?.reschedule"
+            v-model:open="rescheduling"
+            :uuid="b.uuid"
+            :code="b.code"
+            :from="b.reschedule"
+            :summary="tripSummary"
+            :departs-at="departs"
+            :seat-count="seatCount"
+            @done="rescheduled"
+        />
         <OpsFormModal v-model:open="pay.open" title="Take Payment" :saving="pay.saving" :error="pay.error" submit-label="Confirm Payment" @submit="takePayment">
             <div class="col-span-full">
                 <p class="mb-4 text-lg font-semibold text-gray-800 dark:text-white/90">Total: {{ formatSen(b?.total_sen ?? 0) }}</p>

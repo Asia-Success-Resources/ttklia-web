@@ -80,7 +80,7 @@ const columns: TableColumn<Row>[] = props.service === 'van_seat' ? seatColumns :
         @page="list.load"
     >
         <template #actions>
-            <USelect v-model="status" :items="[{ label: 'All statuses', value: undefined }, { label: 'Confirmed', value: 'confirmed' }, { label: 'Completed', value: 'completed' }, { label: 'Cancelled', value: 'cancelled' }]" class="w-40" />
+            <USelect v-model="status" :items="[{ label: 'All statuses', value: undefined }, { label: 'Confirmed', value: 'confirmed' }, { label: 'Completed', value: 'completed' }, { label: 'Cancelled', value: 'cancelled' }]" placeholder="All statuses" class="w-40" />
         </template>
     </OpsListPage>
 </template>

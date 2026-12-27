@@ -45,7 +45,8 @@ watch(
     body:has(#bp-print) { margin: 0 !important; padding: 0 !important; background: #fff !important; }
     #bp-print { display: block !important; width: 80mm; }
     /* 576 dots = 72 mm, centred on the 80 mm roll as the printer centres its printable width. */
-    #bp-print .bp-page { display: block; width: 72mm; height: auto; margin: 0 4mm; break-after: page; page-break-after: always; }
+    /* pixelated: no new greys when the browser fits the dots to the printer. */
+    #bp-print .bp-page { image-rendering: pixelated; display: block; width: 72mm; height: auto; margin: 0 4mm; break-after: page; page-break-after: always; }
     #bp-print .bp-page:last-child { break-after: auto; page-break-after: auto; }
 }
 </style>

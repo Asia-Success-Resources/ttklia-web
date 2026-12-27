@@ -19,8 +19,12 @@ export const tripStatusChoices = [
 
 /** v2 Booking::STATUS_ARRAY on v3's order statuses. */
 export const orderStatusLabels: Record<string, string> = { paid: 'Success', open: 'Pending', cancelled: 'Cancelled', refunded: 'Refunded', expired: 'Expired' }
-/** An order's label: Pending Payment while a failed kiosk payment can still be paid at the counter (user, 25 Dec 2026). */
-export const orderStatusLabel = (o: { status: string; pending_payment?: boolean }) => (o.pending_payment ? 'Pending Payment' : orderStatusLabels[o.status] ?? o.status)
+/** v2's refund words on v3's `refunds.status`: a rejected request is stored as failed. */
+export const refundStatusLabels: Record<string, string> = { requested: 'Refund Pending', approved: 'Refund Approved', processing: 'Refund Processing', succeeded: 'Refunded', failed: 'Refund Rejected' }
+export const refundStatusColor = (s: string) => (s === 'requested' ? 'warning' : s === 'failed' ? 'error' : s === 'succeeded' ? 'success' : 'info')
+/** An order's label: a cancelled booking shows its refund (user, 27 Dec 2026); Pending Payment while a failed kiosk payment can still be paid at the counter (user, 25 Dec 2026). */
+export const orderStatusLabel = (o: { status: string; pending_payment?: boolean; refund_status?: string | null }) =>
+    o.pending_payment ? 'Pending Payment' : o.status === 'cancelled' && o.refund_status ? refundStatusLabels[o.refund_status] ?? 'Cancelled' : orderStatusLabels[o.status] ?? o.status
 export const orderStatusColor = (s: string) => (s === 'paid' ? 'success' : s === 'open' ? 'warning' : s === 'refunded' ? 'info' : 'error')
 
 /** A time or date in Malaysia time, e.g. klTime(iso, { hour: '2-digit', minute: '2-digit' }). */

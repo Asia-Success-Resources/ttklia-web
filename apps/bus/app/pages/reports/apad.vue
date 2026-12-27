@@ -92,7 +92,7 @@ const footRow = 'border-t border-default bg-elevated font-semibold'
                     <AppDateInput v-model="to" :min="from" class="w-40" />
                 </UFormField>
                 <UFormField label="Bus operator">
-                    <USelectMenu v-model="companyId" :items="companyItems" value-key="value" class="w-64" />
+                    <USelectMenu v-model="companyId" :items="companyItems" placeholder="All" value-key="value" class="w-64" />
                 </UFormField>
                 <UButton label="Generate" icon="i-bx-file-report" :loading="loading" @click="run" />
                 <UButton label="Save as Excel" icon="i-bx-arrow-in-down-square-half" color="neutral" variant="outline" :disabled="!data" @click="saveExcel" />

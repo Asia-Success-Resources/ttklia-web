@@ -86,6 +86,7 @@ const columns: TableColumn<Row>[] = [
             <USelect
                 v-model="status"
                 :items="[{ label: 'All', value: undefined }, { label: 'Draft', value: 'draft' }, { label: 'Approved', value: 'approved' }, { label: 'Paid', value: 'paid' }, { label: 'Failed', value: 'failed' }]"
+                placeholder="All"
                 class="w-36"
             />
         </template>

@@ -33,8 +33,8 @@ const cards = (s: Summary) => [
 <template>
     <RideReport report="driver-source" title="Driver Source Report" note="Bookings claimed by GM and Public Drivers. A GM Driver beats a Public Driver who accepted the same booking." :query="query">
         <template #filters>
-            <USelect v-model="source" :items="DRIVER_SOURCES" class="w-36" />
-            <USelect v-model="service" :items="[{ label: 'All services', value: undefined }, { label: 'Ride now', value: 'now' }, { label: 'Scheduled', value: 'scheduled' }]" class="w-36" />
+            <USelect v-model="source" :items="DRIVER_SOURCES" placeholder="All sources" class="w-36" />
+            <USelect v-model="service" :items="[{ label: 'All services', value: undefined }, { label: 'Ride now', value: 'now' }, { label: 'Scheduled', value: 'scheduled' }]" placeholder="All services" class="w-36" />
         </template>
         <template #summary="{ data }">
             <div class="grid gap-3 border-t border-gray-100 px-5 py-4 sm:grid-cols-2 lg:grid-cols-4 dark:border-gray-800">
