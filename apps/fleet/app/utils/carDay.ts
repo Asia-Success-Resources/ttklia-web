@@ -1,4 +1,4 @@
-// Who has which car on a day (user, 25 Dec 2026): GET /fleet/driver-cars (DriverCarController).
+// Vehicle assignment on a day (user, 25 Dec 2026): GET /fleet/driver-cars (DriverCarController).
 
 export interface CarTaken { driver_id: number; driver_name: string; from: string; /** null: not given back */ until: string | null }
 export interface CarJob { driver_id: number; driver_name: string; kind: 'limo' | 'van'; reference: string | null; booking_uuid: string | null; pickup_at: string }

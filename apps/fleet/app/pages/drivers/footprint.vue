@@ -3,7 +3,7 @@ import type { TrackPoint } from '~/utils/trackDistance'
 
 // Driver footprint (user, 25 Dec 2026: "footprint of the driver since now we have the tracker installed"): where a
 // driver went on a day, on the map, with where they stopped 10 minutes or more. The trackers are on the cars, so it is
-// the track of each car while the driver had it (Who has which car); a car nobody recorded counts for the hours of the
+// the track of each car while the driver had it (Vehicle assignment); a car nobody recorded counts for the hours of the
 // driver's trip, marked as an estimate. The road is green on a trip and blue when only online (user, 25 Dec 2026). `?driver=&date=` opens it for a driver. GET /fleet/drivers/{id}/footprint?date.
 // Permission: fleet.vehicles_tracking.read
 useHead({ title: 'Driver footprint' })
@@ -104,7 +104,7 @@ function pickStint(i: number) {
             </div>
             <div class="flex flex-wrap items-center gap-2">
                 <USelectMenu v-model="driverId" :items="driverItems" value-key="value" placeholder="Choose the driver" :loading="drivers.pending.value" class="w-64" />
-                <UInput v-model="date" type="date" :max="todayYmd()" class="w-40" />
+                <div class="w-36" role="group" aria-label="Date"><AppDateInput v-model="date" :max="todayYmd()" /></div>
                 <UButton icon="i-bx-refresh-cw" color="neutral" variant="outline" aria-label="Refresh" :loading="loading" :disabled="!driverId" @click="load" />
             </div>
         </div>
@@ -113,7 +113,7 @@ function pickStint(i: number) {
         <AppFetching v-else-if="loading" />
         <p v-else-if="!driverId" class="py-8 text-center text-sm text-(--gm-text-soft)">Choose a driver to see where they went.</p>
         <p v-else-if="data && !data.stints.length" class="py-8 text-center text-sm text-(--gm-text-soft)">
-            {{ data.driver.name }} had no car this day. Record it on <NuxtLink to="/vehicles/taken" class="underline">Who has which car</NuxtLink>.
+            {{ data.driver.name }} had no car this day. Record it on <NuxtLink to="/vehicles/taken" class="underline">Vehicle assignment</NuxtLink>.
         </p>
 
         <template v-else-if="data && stint">

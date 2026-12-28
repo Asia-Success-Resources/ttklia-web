@@ -90,6 +90,7 @@ function askDelete() {
     <OpsDetailPage :title="vehicle?.plate_no ?? 'Vehicle'" :fields="fields">
         <template #actions>
             <UAlert v-if="error" class="w-full" color="error" variant="soft" :title="error" />
+            <UButton v-if="can('fleet.vehicles_tracking.read')" label="Footprint" icon="i-bx-location" color="neutral" variant="soft" :to="`/vehicles/footprint?vehicle=${id}`" />
             <UButton label="Report issue" icon="i-bx-spanner" color="warning" variant="soft" :to="`/vehicles/issues?vehicle=${id}`" />
             <UButton v-if="canWrite && vehicle" label="Delete" icon="i-bx-trash" color="error" variant="ghost" @click="askDelete" />
             <UButton label="Back" icon="i-bx-arrow-left-stroke" color="neutral" variant="ghost" to="/vehicles" />

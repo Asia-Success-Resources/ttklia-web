@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import type { CarDay } from '~/utils/carDay'
 
-// Who has which car (user, 25 Dec 2026: "Seperate them and show in the system who takes which car"). No car belongs to
+// Vehicle assignment (user, 25 Dec 2026: "Seperate them and show in the system who takes which car"). No car belongs to
 // a driver: for each day this lists every fleet car with who took it, from when to when, and its jobs that day. A job
 // driven by someone who did not take the car is marked. Give a car to a driver, or take it back; past days are the
 // record and do not change. GET /fleet/driver-cars?date, PUT/DELETE /fleet/drivers/{id}/car.
 // Permission: fleet.drivers_today.read / write.
-useHead({ title: 'Who has which car' })
+useHead({ title: 'Vehicle assignment' })
 
 const api = useFleetApi()
 const toast = useToast()
@@ -69,7 +69,7 @@ async function giveBack(car: CarDay) {
     <div class="space-y-4">
         <div class="flex flex-wrap items-end justify-between gap-3">
             <div>
-                <h1 class="text-2xl font-bold">Who has which car</h1>
+                <h1 class="text-2xl font-bold">Vehicle assignment</h1>
                 <p class="text-sm text-(--gm-text-soft)">{{ out }} of {{ cars.length }} cars with a driver. Every day starts with none.</p>
             </div>
             <div class="flex flex-wrap items-center gap-2">

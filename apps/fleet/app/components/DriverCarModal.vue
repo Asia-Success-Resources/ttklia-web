@@ -3,7 +3,7 @@ import type { FleetCar, PoolDriver } from '~/utils/vanCars'
 import type { CarDay } from '~/utils/carDay'
 
 // Record which driver takes which car on a day (user, 25 Dec 2026: drivers and cars are separate, the system shows who
-// takes which car). Opened for a driver (Drivers today: choose the car) or for a car (Who has which car: choose the
+// takes which car). Opened for a driver (Drivers today: choose the car) or for a car (Vehicle assignment: choose the
 // driver). A car another driver has moves to the new one, and says so first. PUT /fleet/drivers/{id}/car.
 
 const props = defineProps<{

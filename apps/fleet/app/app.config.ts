@@ -167,7 +167,7 @@ export default defineAppConfig({
                             "permission": "fleet.vehicles.read"
                         },
                         {
-                            "label": "Who has which car",
+                            "label": "Vehicle assignment",
                             "to": "/vehicles/taken",
                             "icon": "i-bx-car-key",
                             "permission": "fleet.drivers_today.read"
@@ -188,6 +188,12 @@ export default defineAppConfig({
                             "label": "Tracking",
                             "to": "/vehicles/tracking",
                             "icon": "i-bx-radar",
+                            "permission": "fleet.vehicles_tracking.read"
+                        },
+                        {
+                            "label": "Footprint",
+                            "to": "/vehicles/footprint",
+                            "icon": "i-bx-location",
                             "permission": "fleet.vehicles_tracking.read"
                         }
                 ]
