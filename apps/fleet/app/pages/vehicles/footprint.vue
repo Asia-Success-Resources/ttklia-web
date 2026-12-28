@@ -3,7 +3,8 @@ import type { TrackPoint } from '~/utils/trackDistance'
 
 // Vehicle footprint (user, 28 Dec 2026): where a vehicle went between two days, whoever drove it, on the map, with
 // where it stood 10 minutes or more. The road is green on a trip (limo, van or taxi counter) and blue without one, as on
-// Driver footprint; picking a trip shows only its road. `?vehicle=&from=&to=` opens it for a vehicle; both days are included, 31 at most.
+// Driver footprint; picking a trip shows only its road, and `show` only the road on a trip or only the road without one
+// (utils/footprintView.ts). `?vehicle=&from=&to=&show=` opens it for a vehicle; both days are included, 31 at most.
 // GET /fleet/vehicles/{id}/footprint?from&to. Permission: fleet.vehicles_tracking.read
 useHead({ title: 'Vehicle footprint' })
 
@@ -30,6 +31,12 @@ const day = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test
 const vehicleId = ref(Number(route.query.vehicle) || undefined)
 const from = ref(day(route.query.from))
 const to = ref(day(route.query.to))
+const view = ref<FootprintView>(route.query.show === 'trip' || route.query.show === 'online' ? route.query.show : 'all')
+const viewItems: { label: string; value: FootprintView }[] = [
+    { label: 'Trips and online', value: 'all' },
+    { label: 'On trip only', value: 'trip' },
+    { label: 'Online only', value: 'online' },
+]
 const vehicles = useApiAll<{ id: number; plate_no: string }>({ path: '/fleet/tracking', workspaceScoped: true })
 const data = ref<Footprint | null>(null)
 const loading = ref(false)
@@ -72,20 +79,20 @@ onMounted(() => {
     vehicles.load()
     load()
 })
+const remember = () => router.replace({ query: { vehicle: vehicleId.value, from: from.value, to: to.value, show: view.value === 'all' ? undefined : view.value } })
 watch([vehicleId, from, to], () => {
-    router.replace({ query: { vehicle: vehicleId.value, from: from.value, to: to.value } })
+    remember()
     load()
 })
-
-const TRIP_COLOR = '#00a35c'
-const FREE_COLOR = '#0073ea'
-const trip = computed(() => (pickedTrip.value === null ? null : data.value?.trips[pickedTrip.value] ?? null))
-const path = computed(() => {
-    const t = trip.value
-    const [start, end] = t ? [Date.parse(t.from), Date.parse(t.until)] : [-Infinity, Infinity]
-    return (data.value?.points ?? []).filter((p) => { const at = Date.parse(p.at); return at >= start && at <= end })
-        .map((p) => ({ lat: p.lat, lng: p.lng, color: p.trip ? TRIP_COLOR : FREE_COLOR }))
+watch(view, () => {
+    focus.value = null
+    pickedTrip.value = null
+    remember()
 })
+
+const trip = computed(() => (pickedTrip.value === null ? null : data.value?.trips[pickedTrip.value] ?? null))
+const path = computed(() => footprintPath(data.value?.points ?? [], view.value, trip.value))
+const stops = computed(() => stopsInView(data.value?.stops ?? [], data.value?.trips ?? [], view.value))
 function pickTrip(i: number) {
     focus.value = null
     pickedTrip.value = pickedTrip.value === i ? null : i
@@ -94,18 +101,20 @@ function pickTrip(i: number) {
 const oneDay = computed(() => data.value?.from === data.value?.to)
 const time = (iso: string) => (oneDay.value ? pickupTime(iso) : formatDateTime(iso))
 const stopName = (s: Stop) => s.place ?? `${s.lat.toFixed(5)}, ${s.lng.toFixed(5)}`
-const stopMarks = computed(() => (data.value?.stops ?? []).map((s, i) => ({ id: i, lat: s.lat, lng: s.lng, name: `${i + 1}. ${stopName(s)}, ${time(s.from)} – ${time(s.until)}` })))
+const stopMarks = computed(() => stops.value.map((s, i) => ({ id: i, lat: s.lat, lng: s.lng, name: `${i + 1}. ${stopName(s)}, ${time(s.from)} – ${time(s.until)}` })))
 const duration = (minutes: number) => (minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`)
 const totals = computed(() => {
     const d = data.value
     if (!d) return []
+    const online = Math.max(0, d.km - d.trip_km)
+    const speeds = d.points.filter((p) => p.trip === (view.value === 'trip')).map((p) => p.speed_kmh ?? 0)
     return [
-        ['Distance', `${d.km.toFixed(1)} km`],
-        ['On trip', `${d.trip_km.toFixed(1)} km`],
-        ['No trip', `${Math.max(0, d.km - d.trip_km).toFixed(1)} km`],
-        ['Top speed', `${d.top_speed_kmh} km/h`],
-        ['Stops', String(d.stops.length)],
-        ['Standing', duration(d.stops.reduce((n, s) => n + s.minutes, 0))],
+        ...(view.value === 'all' ? [['Distance', `${d.km.toFixed(1)} km`]] : []),
+        ...(view.value === 'online' ? [] : [['On trip', `${d.trip_km.toFixed(1)} km`]]),
+        ...(view.value === 'trip' ? [] : [['Online, no trip', `${online.toFixed(1)} km`]]),
+        ['Top speed', `${view.value === 'all' ? d.top_speed_kmh : speeds.reduce((a, b) => Math.max(a, b), 0)} km/h`],
+        ['Stops', String(stops.value.length)],
+        ['Standing', duration(stops.value.reduce((n, s) => n + s.minutes, 0))],
     ]
 })
 </script>
@@ -122,6 +131,7 @@ const totals = computed(() => {
                 <div class="w-36" role="group" aria-label="From"><AppDateInput v-model="from" :max="to || todayYmd()" /></div>
                 <span class="text-sm text-(--gm-text-soft)">to</span>
                 <div class="w-36" role="group" aria-label="To"><AppDateInput v-model="to" :min="from" :max="todayYmd()" /></div>
+                <USelect v-model="view" :items="viewItems" aria-label="Show" class="w-40" />
                 <UButton icon="i-bx-refresh-cw" color="neutral" variant="outline" aria-label="Refresh" :loading="loading" :disabled="!vehicleId" @click="load" />
             </div>
         </div>
@@ -144,37 +154,40 @@ const totals = computed(() => {
                 </UCard>
             </div>
             <div class="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
-                <span class="flex items-center gap-2"><span class="h-1 w-6 rounded" :style="{ backgroundColor: TRIP_COLOR }" />On trip</span>
-                <span class="flex items-center gap-2"><span class="h-1 w-6 rounded" :style="{ backgroundColor: FREE_COLOR }" />No trip</span>
+                <span v-if="view !== 'online'" class="flex items-center gap-2"><span class="h-1 w-6 rounded" :style="{ backgroundColor: TRIP_COLOR }" />On trip</span>
+                <span v-if="view !== 'trip'" class="flex items-center gap-2"><span class="h-1 w-6 rounded" :style="{ backgroundColor: ONLINE_COLOR }" />Online, no trip <span class="text-(--gm-text-soft)">(or its booking has no car on it)</span></span>
                 <span v-if="trip" class="flex items-center gap-2">
                     Only {{ trip.reference }} is shown<UButton label="Show all" size="xs" color="neutral" variant="outline" @click="pickedTrip = null" />
                 </span>
             </div>
             <UAlert v-if="trip && path.length < 2" color="neutral" variant="soft" :title="`The tracker recorded no driving in the hours of ${trip.reference}.`" />
+            <UAlert v-else-if="view !== 'all' && !path.length" color="neutral" variant="soft" :title="view === 'trip' ? 'No driving on a trip in this period.' : 'No driving without a trip in this period.'" />
             <div class="grid gap-4 lg:grid-cols-[1fr_20rem]">
-                <FleetTrackMap :key="`${data.vehicle.id}-${data.from}-${data.to}-${pickedTrip}`" :path="path" :places="stopMarks" :focus="focus" class="h-[60vh]" />
+                <FleetTrackMap :key="`${data.vehicle.id}-${data.from}-${data.to}-${view}-${pickedTrip}`" :path="path" :places="stopMarks" :focus="focus" class="h-[60vh]" />
                 <div class="max-h-[60vh] overflow-y-auto rounded-md border border-(--ops-border) text-sm">
-                    <p class="border-b border-(--ops-border) px-3 py-2 font-medium">Trips</p>
-                    <button
-                        v-for="(t, i) in data.trips"
-                        :key="`trip-${i}`"
-                        type="button"
-                        :aria-pressed="i === pickedTrip"
-                        class="flex w-full gap-3 border-b border-(--ops-border) px-3 py-2 text-left hover:bg-(--ops-nav-hover-bg)"
-                        :class="i === pickedTrip ? 'bg-primary/10' : ''"
-                        @click="pickTrip(i)"
-                    >
-                        <span class="min-w-0 flex-1">
-                            <span class="block truncate font-medium">{{ t.reference }}</span>
-                            <span class="block truncate text-xs text-(--gm-text-soft)">{{ statusLabel(t.kind) }} · {{ t.driver ?? 'No driver' }}</span>
-                            <span class="text-xs text-(--gm-text-soft)">{{ time(t.from) }} – {{ time(t.until) }}</span>
-                        </span>
-                        <span class="shrink-0">{{ t.km.toFixed(1) }} km</span>
-                    </button>
-                    <p v-if="!data.trips.length" class="border-b border-(--ops-border) px-3 py-3 text-(--gm-text-soft)">No trips in this period.</p>
+                    <template v-if="view !== 'online'">
+                        <p class="border-b border-(--ops-border) px-3 py-2 font-medium">Trips</p>
+                        <button
+                            v-for="(t, i) in data.trips"
+                            :key="`trip-${i}`"
+                            type="button"
+                            :aria-pressed="i === pickedTrip"
+                            class="flex w-full gap-3 border-b border-(--ops-border) px-3 py-2 text-left hover:bg-(--ops-nav-hover-bg)"
+                            :class="i === pickedTrip ? 'bg-primary/10' : ''"
+                            @click="pickTrip(i)"
+                        >
+                            <span class="min-w-0 flex-1">
+                                <span class="block truncate font-medium">{{ t.reference }}</span>
+                                <span class="block truncate text-xs text-(--gm-text-soft)">{{ statusLabel(t.kind) }} · {{ t.driver ?? 'No driver' }}</span>
+                                <span class="text-xs text-(--gm-text-soft)">{{ time(t.from) }} – {{ time(t.until) }}</span>
+                            </span>
+                            <span class="shrink-0">{{ t.km.toFixed(1) }} km</span>
+                        </button>
+                        <p v-if="!data.trips.length" class="border-b border-(--ops-border) px-3 py-3 text-(--gm-text-soft)">No trips in this period.</p>
+                    </template>
                     <p class="border-b border-(--ops-border) px-3 py-2 font-medium">Stops of 10 minutes or more</p>
                     <button
-                        v-for="(s, i) in data.stops"
+                        v-for="(s, i) in stops"
                         :key="i"
                         type="button"
                         class="flex w-full gap-3 border-b border-(--ops-border) px-3 py-2 text-left last:border-b-0 hover:bg-(--ops-nav-hover-bg)"
@@ -187,7 +200,7 @@ const totals = computed(() => {
                         </span>
                         <span class="shrink-0">{{ duration(s.minutes) }}</span>
                     </button>
-                    <p v-if="!data.stops.length" class="px-3 py-3 text-(--gm-text-soft)">No stops.</p>
+                    <p v-if="!stops.length" class="px-3 py-3 text-(--gm-text-soft)">No stops.</p>
                 </div>
             </div>
         </template>

@@ -60,7 +60,7 @@ function columns(header: XlsxReadValue[]): Record<string, number> | null {
         else if (h === 'FROM' || ((h === 'RSVN' || h === 'RSV') && at.rsvn !== undefined && at.from === undefined)) at.from = i
         else if (h === 'TO') at.to = i
         else if (h.startsWith('VEHICLE')) at.plate = i
-        else if (h.startsWith('DRIVER')) at.driver = i
+        else if (h.startsWith('DRIVER') || h === 'NAME DRIVER') at.driver = i
         else if (h.startsWith('FLIGHT')) at.flight = i
         else if (h.startsWith('REMARK')) at.remark = i
         else if (h.startsWith('TRACKING')) at.tracking = i
