@@ -39,6 +39,11 @@ const L = 16.0
 const SAMPLE_L = 73.0
 const RIGHT = 503.0
 const PERF_X = 507.0
+// The QR's square, as the kiosks' (ticket-print layout.rs): 5 dots a module, about 23 mm. Was 4 dots; the thermal print left
+// some codes unreadable. Text level with it stops at QR_LEFT.
+const QR_SIZE = 72.0
+const QR_X = PERF_X - 5.0 - QR_SIZE
+const QR_LEFT = QR_X - 6.0
 const x = (sx: number) => L + ((sx - SAMPLE_L) * (RIGHT - L)) / (RIGHT - SAMPLE_L)
 const w = (sw: number) => (sw * (RIGHT - L)) / (RIGHT - SAMPLE_L)
 
@@ -241,10 +246,10 @@ function render(t: PrintedTicket, a: { logo: HTMLImageElement; qrLogo: HTMLImage
     let tw = c.text(LABEL, L, 92.0, 'Passenger : ')
     c.textFit(LABEL, L + tw, 92.0, x(280.0) - L - tw - 6.0, up(t.passenger_name))
     tw = c.text(LABEL_B, x(280.0), 92.0, 'IC / Passport : ')
-    c.textFit(LABEL_B, x(280.0) + tw, 92.0, x(435.0) - x(280.0) - tw, t.passenger_id_no ?? '')
+    c.textFit(LABEL_B, x(280.0) + tw, 92.0, QR_LEFT - x(280.0) - tw, t.passenger_id_no ?? '')
     // Route.
     const route = `[ ${up(t.origin)} - ${up(t.destination)} ]`
-    c.textFit(ROUTE, L, 115.0, w(360.0), route)
+    c.textFit(ROUTE, L, 115.0, Math.min(w(360.0), QR_LEFT - L), route)
     // Date, time, seat and trip, the values underlined.
     const u = under(LABEL_B)
     c.text(LABEL, L, 133.0, 'Date: ')
@@ -253,7 +258,7 @@ function render(t: PrintedTicket, a: { logo: HTMLImageElement; qrLogo: HTMLImage
     tw = c.text(LABEL, x(217.0), 133.0, 'Seat : ')
     c.textFit(u, x(217.0) + tw, 133.0, x(300.0) - x(217.0) - tw, t.seat_no ?? '')
     tw = c.text(LABEL, x(303.0), 133.0, 'Trip No : ')
-    c.textFit(u, x(303.0) + tw, 133.0, x(435.0) - x(303.0) - tw, t.trip_no ?? '')
+    c.textFit(u, x(303.0) + tw, 133.0, QR_LEFT - x(303.0) - tw, t.trip_no ?? '')
     // Price, and who issued it in small type.
     const label = (t.kind ?? '').toLowerCase() === 'collection' ? 'Collection' : 'Price'
     tw = c.text(LABEL_B, L, 150.0, `${label} : ${t.price ?? ''}`)
@@ -264,9 +269,8 @@ function render(t: PrintedTicket, a: { logo: HTMLImageElement; qrLogo: HTMLImage
     // Platform, the number underlined.
     tw = c.text(GATE, x(375.0), 171.0, 'Platform:')
     c.textFit(under(GATE), x(375.0) + tw, 171.0, PERF_X - x(375.0) - tw - 4.0, t.platform ?? '')
-    // QR, centred where the sample has it.
-    const QR_SIZE = 62.0
-    qr(c, t.qr ?? '', x(440.0) + 28.5 - QR_SIZE / 2, 80.0 + 28.5 - QR_SIZE / 2, QR_SIZE, a.qrLogo)
+    // QR, pushed right against the perforation, vertically centred where the sample has it.
+    qr(c, t.qr ?? '', QR_X, 80.0 + 28.5 - QR_SIZE / 2, QR_SIZE, a.qrLogo)
     // Hotline and terms.
     const short = t.terminal_short || 'TTKLIA'
     c.textFit(TINY, L, 204.0, w(250.0), `${short} Hotline number: ${t.hotline ?? ''}`)
