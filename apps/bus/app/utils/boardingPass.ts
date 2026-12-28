@@ -40,9 +40,9 @@ const SAMPLE_L = 73.0
 const RIGHT = 503.0
 const PERF_X = 507.0
 // The QR's square, as the kiosks' (ticket-print layout.rs): 5 dots a module, about 23 mm. Was 4 dots; the thermal print left
-// some codes unreadable. Text level with it stops at QR_LEFT.
+// some codes unreadable. It keeps the smaller code's gap to the perforation, about 6 mm. Text level with it stops at QR_LEFT.
 const QR_SIZE = 72.0
-const QR_X = PERF_X - 5.0 - QR_SIZE
+const QR_X = PERF_X - 17.9 - QR_SIZE
 const QR_LEFT = QR_X - 6.0
 const x = (sx: number) => L + ((sx - SAMPLE_L) * (RIGHT - L)) / (RIGHT - SAMPLE_L)
 const w = (sw: number) => (sw * (RIGHT - L)) / (RIGHT - SAMPLE_L)
@@ -269,7 +269,7 @@ function render(t: PrintedTicket, a: { logo: HTMLImageElement; qrLogo: HTMLImage
     // Platform, the number underlined.
     tw = c.text(GATE, x(375.0), 171.0, 'Platform:')
     c.textFit(under(GATE), x(375.0) + tw, 171.0, PERF_X - x(375.0) - tw - 4.0, t.platform ?? '')
-    // QR, pushed right against the perforation, vertically centred where the sample has it.
+    // QR, vertically centred where the sample has it.
     qr(c, t.qr ?? '', QR_X, 80.0 + 28.5 - QR_SIZE / 2, QR_SIZE, a.qrLogo)
     // Hotline and terms.
     const short = t.terminal_short || 'TTKLIA'
