@@ -3,7 +3,7 @@ import type { TableColumn } from '@nuxt/ui'
 
 // Places (doc 19): GHR, KLIA, hotels and van pickup points, with the short codes staff key on the limo sheet (GHR, FWH,
 // CF…). A place used by van routes, tolls or bookings is retired, not deleted. GET/POST /places, PATCH/DELETE
-// /places/{id}. Permission: fleet.places.read / write (doc 27).
+// /places/{id}. A place of category `workshop` makes the drive to and from it yellow on Vehicle footprint. Permission: fleet.places.read / write (doc 27).
 useHead({ title: 'Places' })
 
 interface Row extends Record<string, unknown> {
@@ -95,7 +95,7 @@ const columns: TableColumn<Row>[] = [
     <OpsFormModal v-model:open="form.open" :title="editing ? `Edit ${editing.name}` : 'Add Place'" :saving="form.saving" :error="form.error" submit-label="Save Place" @submit="save">
         <OpsFormField label="Name" required full :error="fieldError('name')"><UInput v-model="form.data.name" class="w-full" /></OpsFormField>
         <OpsFormField label="Short code (as keyed)" :error="fieldError('short_code')"><UInput v-model="form.data.short_code" placeholder="GHR, FWH, CF" class="w-full uppercase" /></OpsFormField>
-        <OpsFormField label="Category" required :error="fieldError('category')"><UInput v-model="form.data.category" placeholder="hotel, terminal, pickup_point…" class="w-full" /></OpsFormField>
+        <OpsFormField label="Category" required :error="fieldError('category')"><UInput v-model="form.data.category" placeholder="hotel, terminal, workshop…" class="w-full" /></OpsFormField>
         <OpsFormField label="Other names (comma separated)" full :error="fieldError('aliases')"><UInput v-model="form.data.aliases" class="w-full" /></OpsFormField>
         <OpsFormField label="Address" full :error="fieldError('address_text')"><UInput v-model="form.data.address_text" class="w-full" /></OpsFormField>
         <OpsFormField label="Latitude" :error="fieldError('lat')"><UInput v-model="form.data.lat" type="number" step="0.000001" class="w-full" /></OpsFormField>

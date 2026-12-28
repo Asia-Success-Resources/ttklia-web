@@ -2,13 +2,13 @@
 import type { TrackPoint } from '~/utils/trackDistance'
 
 // Vehicle footprint (user, 28 Dec 2026): where a vehicle went between two days, whoever drove it, on the map, with
-// where it stood 10 minutes or more. The road is green on a trip (limo, van or taxi counter) and blue without one, as on
-// Driver footprint; picking a trip shows only its road, and `show` only the road on a trip or only the road without one
-// (utils/footprintView.ts). `?vehicle=&from=&to=&show=` opens it for a vehicle; both days are included, 31 at most.
+// where it stood 10 minutes or more. The road is green on a trip (limo, van or taxi counter), blue going to pick up, light blue on the return,
+// yellow to or from a workshop (Places, category workshop) and red for misuse; picking a trip shows only its road, and
+// `show` only one part of the road (utils/footprintView.ts). `?vehicle=&from=&to=&show=` opens it for a vehicle; both days are included, 31 at most.
 // GET /fleet/vehicles/{id}/footprint?from&to. Permission: fleet.vehicles_tracking.read
 useHead({ title: 'Vehicle footprint' })
 
-interface Stop { from: string; until: string; minutes: number; lat: number; lng: number; place: string | null }
+interface Stop { from: string; until: string; minutes: number; lat: number; lng: number; place: string | null; use: FootprintUse }
 interface Trip { kind: 'limo' | 'van' | 'taxi'; reference: string; driver: string | null; from: string; until: string; km: number }
 interface Footprint {
     vehicle: { id: number; plate_no: string }
@@ -16,9 +16,9 @@ interface Footprint {
     to: string
     has_tracker: boolean
     km: number
-    trip_km: number
+    use_km: Record<FootprintUse, number>
     top_speed_kmh: number
-    points: (TrackPoint & { trip: boolean })[]
+    points: (TrackPoint & { use: FootprintUse })[]
     trips: Trip[]
     stops: Stop[]
 }
@@ -31,12 +31,18 @@ const day = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test
 const vehicleId = ref(Number(route.query.vehicle) || undefined)
 const from = ref(day(route.query.from))
 const to = ref(day(route.query.to))
-const view = ref<FootprintView>(route.query.show === 'trip' || route.query.show === 'online' ? route.query.show : 'all')
 const viewItems: { label: string; value: FootprintView }[] = [
-    { label: 'Trips and online', value: 'all' },
+    { label: 'Everything', value: 'all' },
     { label: 'On trip only', value: 'trip' },
-    { label: 'Online only', value: 'online' },
+    { label: 'No trip only', value: 'online' },
+    { label: 'Pick up only', value: 'pickup' },
+    { label: 'Return only', value: 'return' },
+    { label: 'Workshop only', value: 'workshop' },
+    { label: 'Misuse only', value: 'misuse' },
 ]
+const view = ref<FootprintView>(viewItems.find((v) => v.value === route.query.show)?.value ?? 'all')
+/** The kinds of road the chosen view shows. */
+const uses = computed(() => FOOTPRINT_USES.filter((u) => useInView(u.use, view.value)))
 const vehicles = useApiAll<{ id: number; plate_no: string }>({ path: '/fleet/tracking', workspaceScoped: true })
 const data = ref<Footprint | null>(null)
 const loading = ref(false)
@@ -92,7 +98,7 @@ watch(view, () => {
 
 const trip = computed(() => (pickedTrip.value === null ? null : data.value?.trips[pickedTrip.value] ?? null))
 const path = computed(() => footprintPath(data.value?.points ?? [], view.value, trip.value))
-const stops = computed(() => stopsInView(data.value?.stops ?? [], data.value?.trips ?? [], view.value))
+const stops = computed(() => (data.value?.stops ?? []).filter((s) => useInView(s.use, view.value)))
 function pickTrip(i: number) {
     focus.value = null
     pickedTrip.value = pickedTrip.value === i ? null : i
@@ -106,12 +112,10 @@ const duration = (minutes: number) => (minutes < 60 ? `${minutes}m` : `${Math.fl
 const totals = computed(() => {
     const d = data.value
     if (!d) return []
-    const online = Math.max(0, d.km - d.trip_km)
-    const speeds = d.points.filter((p) => p.trip === (view.value === 'trip')).map((p) => p.speed_kmh ?? 0)
+    const speeds = d.points.filter((p) => useInView(p.use, view.value)).map((p) => p.speed_kmh ?? 0)
     return [
         ...(view.value === 'all' ? [['Distance', `${d.km.toFixed(1)} km`]] : []),
-        ...(view.value === 'online' ? [] : [['On trip', `${d.trip_km.toFixed(1)} km`]]),
-        ...(view.value === 'trip' ? [] : [['Online, no trip', `${online.toFixed(1)} km`]]),
+        ...uses.value.map((u) => [u.label, `${d.use_km[u.use].toFixed(1)} km`]),
         ['Top speed', `${view.value === 'all' ? d.top_speed_kmh : speeds.reduce((a, b) => Math.max(a, b), 0)} km/h`],
         ['Stops', String(stops.value.length)],
         ['Standing', duration(stops.value.reduce((n, s) => n + s.minutes, 0))],
@@ -147,25 +151,26 @@ const totals = computed(() => {
         />
 
         <template v-else-if="data">
-            <div class="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+            <div class="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-9">
                 <UCard v-for="t in totals" :key="t[0]" :ui="{ body: 'p-4 sm:p-4' }">
                     <p class="text-xs uppercase tracking-wide text-(--gm-text-soft)">{{ t[0] }}</p>
                     <p class="mt-1 text-xl font-semibold">{{ t[1] }}</p>
                 </UCard>
             </div>
             <div class="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
-                <span v-if="view !== 'online'" class="flex items-center gap-2"><span class="h-1 w-6 rounded" :style="{ backgroundColor: TRIP_COLOR }" />On trip</span>
-                <span v-if="view !== 'trip'" class="flex items-center gap-2"><span class="h-1 w-6 rounded" :style="{ backgroundColor: ONLINE_COLOR }" />Online, no trip <span class="text-(--gm-text-soft)">(or its booking has no car on it)</span></span>
+                <span v-for="u in uses" :key="u.use" class="flex items-center gap-2">
+                    <span class="h-1 w-6 rounded" :style="{ backgroundColor: u.color }" />{{ u.label }} <span v-if="u.hint" class="text-(--gm-text-soft)">{{ u.hint }}</span>
+                </span>
                 <span v-if="trip" class="flex items-center gap-2">
                     Only {{ trip.reference }} is shown<UButton label="Show all" size="xs" color="neutral" variant="outline" @click="pickedTrip = null" />
                 </span>
             </div>
             <UAlert v-if="trip && path.length < 2" color="neutral" variant="soft" :title="`The tracker recorded no driving in the hours of ${trip.reference}.`" />
-            <UAlert v-else-if="view !== 'all' && !path.length" color="neutral" variant="soft" :title="view === 'trip' ? 'No driving on a trip in this period.' : 'No driving without a trip in this period.'" />
+            <UAlert v-else-if="view !== 'all' && !path.length" color="neutral" variant="soft" :title="'No driving of this kind in this period.'" />
             <div class="grid gap-4 lg:grid-cols-[1fr_20rem]">
                 <FleetTrackMap :key="`${data.vehicle.id}-${data.from}-${data.to}-${view}-${pickedTrip}`" :path="path" :places="stopMarks" :focus="focus" class="h-[60vh]" />
                 <div class="max-h-[60vh] overflow-y-auto rounded-md border border-(--ops-border) text-sm">
-                    <template v-if="view !== 'online'">
+                    <template v-if="view === 'all' || view === 'trip'">
                         <p class="border-b border-(--ops-border) px-3 py-2 font-medium">Trips</p>
                         <button
                             v-for="(t, i) in data.trips"
