@@ -48,7 +48,7 @@ onMounted(() => list.load())
         :loading="list.pending.value"
         :pagination="list.pagination.value"
         :export-all="list.loadAll"
-    
+        :show-to="(row) => resolveTo(`/bookings/${row.uuid}`)"
         @page="list.load"
     />
 </template>
