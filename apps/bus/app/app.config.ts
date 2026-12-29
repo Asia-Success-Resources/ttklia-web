@@ -84,6 +84,12 @@ export default defineAppConfig({
                         "icon": "i-bx-receipt"
                     },
                     {
+                        "label": "Tour Orders",
+                        "to": "/tour-orders",
+                        "permission": "bus.tour_orders.read",
+                        "icon": "i-bx-map"
+                    },
+                    {
                         "label": "Refund Requests",
                         "to": "/refunds",
                         "permission": "bus.refunds.read",
@@ -155,7 +161,8 @@ export default defineAppConfig({
             },
             {
                 // Tours (user, 4 Dec 2026): v2 kept Tours, Tour Packages and Tour Schedules in a group under
-                // Configuration, Tour Orders under Operations and Tour Codes under Codes; here they are one section.
+                // Configuration and Tour Codes under Codes; here they are one section. Tour Orders is under Operations, as in
+                // v2 (user, 29 Dec 2026), next to Bookings.
                 "title": "Tours",
                 "items": [
                     {
@@ -175,12 +182,6 @@ export default defineAppConfig({
                         "to": "/tour-schedules",
                         "permission": "bus.tour_schedules.read",
                         "icon": "i-bx-calendar"
-                    },
-                    {
-                        "label": "Tour Orders",
-                        "to": "/tour-orders",
-                        "permission": "bus.tour_orders.read",
-                        "icon": "i-bx-map"
                     },
                     {
                         "label": "Tour Codes",

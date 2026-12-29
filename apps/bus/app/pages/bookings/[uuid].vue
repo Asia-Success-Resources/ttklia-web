@@ -240,6 +240,7 @@ const decidable = computed(() => refund.value?.status === 'requested' && can('bu
 const refundAction = useRefundDecision(load)
 const printable = computed(() => !!b.value && ['paid', 'partially_refunded'].includes(b.value.status) && b.value.bus_tickets.length > 0)
 const isTour = computed(() => b.value?.kind === 'tour')
+const listPage = computed(() => (isTour.value ? { label: 'Tour Orders', to: resolveTo('/tour-orders') } : { label: 'Bookings', to: resolveTo('/bookings') }))
 // The tour receipt as it prints, shown beside the details like the boarding passes.
 const receiptImage = ref('')
 watch(() => b.value?.tour_receipt, async (r) => { receiptImage.value = r ? await tourReceiptImage(r) : '' })
@@ -329,7 +330,7 @@ const h3 = 'mb-4 border-b border-(--ops-border) pb-2 text-lg font-semibold text-
 
 <template>
     <div>
-        <OpsBreadcrumb :title="b ? `Booking #${b.code}` : 'Booking'" :parent="{ label: 'Bookings', to: resolveTo('/bookings') }" />
+        <OpsBreadcrumb :title="b ? `Booking #${b.code}` : 'Booking'" :parent="listPage" />
         <UAlert v-if="error" class="mb-6" color="error" variant="soft" icon="i-bx-alert-circle" :title="error" />
         <div v-if="loading" class="flex justify-center py-20">
             <UIcon name="i-bx-loader-lines" class="size-8 animate-spin text-gray-400" />
@@ -478,7 +479,7 @@ const h3 = 'mb-4 border-b border-(--ops-border) pb-2 text-lg font-semibold text-
                     </div>
 
                     <div class="flex flex-wrap gap-3">
-                        <UButton label="Back to Bookings" icon="i-bx-arrow-left" color="neutral" variant="outline" :to="resolveTo('/bookings')" />
+                        <UButton :label="`Back to ${listPage.label}`" icon="i-bx-arrow-left" color="neutral" variant="outline" :to="listPage.to" />
                         <UButton v-if="payable" label="Take Payment" icon="i-bx-money" @click="askPay" />
                         <UButton v-if="editable" label="Edit Info" icon="i-bx-edit" color="neutral" variant="outline" @click="askEdit" />
                         <UButton v-if="reschedulable" label="Reschedule" icon="i-bx-calendar" color="neutral" variant="outline" @click="rescheduling = true" />
