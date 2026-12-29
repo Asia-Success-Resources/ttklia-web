@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Limo report (doc 19): GET /reports/limo?from&to, exported as CSV. Permission: fleet.reports_limo.read (doc 27).
+// Limo report (doc 19): GET /reports/limo?from&to, saved as Excel. Permission: fleet.reports_limo.read (doc 27).
 useHead({ title: 'Limo report' })
 </script>
 

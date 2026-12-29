@@ -266,22 +266,10 @@ export default defineAppConfig({
                 "title": "Reports",
                 "items": [
                         {
-                        "label": "GGM daily",
-                        "to": "/reports/ggm-daily",
-                        "icon": "i-bx-calendar-check",
-                        "permission": "fleet.reports_ggm_daily.read"
-                        },
-                        {
-                        "label": "Limo",
-                        "to": "/reports/limo",
-                        "icon": "i-bx-chart-line",
-                        "permission": "fleet.reports_limo.read"
-                        },
-                        {
-                        "label": "Drivers",
-                        "to": "/reports/drivers",
-                        "icon": "i-bx-chart-bar-rows",
-                        "permission": "fleet.reports_drivers.read"
+                        "label": "Reports",
+                        "to": "/reports",
+                        "icon": "i-bx-file-report",
+                        "permission": ["fleet.reports_ggm_daily.read", "fleet.reports_limo.read", "fleet.reports_drivers.read"]
                         }
                 ]
             }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Drivers report (doc 19): GET /reports/drivers?from&to, exported as CSV. Permission: fleet.reports_drivers.read (doc 27).
+// Drivers report (doc 19): GET /reports/drivers?from&to, saved as Excel. Permission: fleet.reports_drivers.read (doc 27).
 useHead({ title: 'Drivers report' })
 </script>
 

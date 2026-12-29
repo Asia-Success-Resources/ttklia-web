@@ -8,8 +8,8 @@ export interface OpsMenuItem {
     to?: string
     /** Boxicons name (`i-bx-…`, https://boxicons.com) shown before the label, and alone when the sidebar is collapsed. */
     icon?: string
-    /** `<module>.<resource>.<action>` (doc 27). Not on a parent. */
-    permission?: string
+    /** `<module>.<resource>.<action>` (doc 27); a list: any of them. Not on a parent. */
+    permission?: string | string[]
     /** Key into the pending counts that roll up onto the group (doc 09, sidebar). */
     countKey?: string
     /** `*` on the sitemap: no table yet in the data model (doc 09). */

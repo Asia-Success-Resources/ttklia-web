@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// GGM daily (doc 19): GET /reports/ggm-daily?from&to, exported as CSV. Permission: fleet.reports_ggm_daily.read (doc 27).
+// GGM daily (doc 19): GET /reports/ggm-daily?from&to, saved as Excel. Permission: fleet.reports_ggm_daily.read (doc 27).
 useHead({ title: 'GGM daily' })
 </script>
 

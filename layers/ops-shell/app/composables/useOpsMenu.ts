@@ -17,7 +17,7 @@ export function useOpsMenu() {
                 const children = visible(item.children)
                 return children.length ? [{ ...item, children }] : []
             }
-            return item.permission && can(item.permission) ? [item] : []
+            return [item.permission ?? []].flat().some(can) ? [item] : []
         })
     }
 
