@@ -82,9 +82,45 @@ async function load() {
     try {
         booking.value = (await api.get<{ data: Booking }>(`/fleet/bookings/${uuid.value}`)).data
         error.value = null
+        loadInvoice()
     } catch (e) {
         error.value = fleetError(e, 'Unable to load the booking.')
     }
+}
+// Clients invoiced per booking (Teeko Hire and Drive; user, 29 Dec 2026): Fleet invoices the client, who charges the
+// customer. GET/POST /fleet/bookings/{uuid}/invoice, POST …/invoice/void; printed at /limo/invoice?booking={uuid}.
+const invoice = ref<{ per_booking: boolean; can_issue: boolean; outdated: boolean; invoice: { invoice_no: string; total_sen: number } | null } | null>(null)
+async function loadInvoice() {
+    try {
+        invoice.value = (await api.get<{ data: typeof invoice.value }>(`/fleet/bookings/${uuid.value}/invoice`)).data
+    } catch {
+        invoice.value = null
+    }
+}
+const issuing = ref(false)
+async function issueInvoice() {
+    issuing.value = true
+    try {
+        await api.post(`/fleet/bookings/${uuid.value}/invoice`)
+        toast.add({ title: 'Invoice issued', color: 'success' })
+        await loadInvoice()
+    } catch (e) {
+        toast.add({ title: fleetError(e), color: 'error' })
+    } finally {
+        issuing.value = false
+    }
+}
+function voidInvoice() {
+    reasonAction.ask({
+        title: `Void ${invoice.value?.invoice?.invoice_no ?? 'invoice'}`,
+        label: 'Why?',
+        submitLabel: 'Void invoice',
+        run: async (reason) => {
+            await api.post(`/fleet/bookings/${uuid.value}/invoice/void`, { reason })
+            toast.add({ title: 'Invoice voided', color: 'success' })
+            await loadInvoice()
+        },
+    })
 }
 const limoStatuses = useLimoStatuses()
 onMounted(async () => {
@@ -314,6 +350,20 @@ const changeLabel = (k: string) => k.replace(/_/g, ' ')
         </template>
 
         <template #body>
+            <div v-if="booking && invoice && (invoice.per_booking || invoice.invoice)" class="rounded-2xl border border-(--ops-border) bg-(--ops-card) p-5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <h4 class="text-lg font-semibold text-gray-800 dark:text-white/90">Invoice to {{ booking.client_name }}</h4>
+                    <div class="flex gap-2">
+                        <UButton v-if="invoice.invoice" label="Open / print" icon="i-bx-printer" color="neutral" variant="outline" :to="`/limo/invoice?booking=${uuid}`" target="_blank" />
+                        <UButton v-if="canWrite && invoice.invoice" label="Void" color="error" variant="ghost" @click="voidInvoice" />
+                        <UButton v-if="canWrite && invoice.can_issue" label="Issue invoice" icon="i-bx-receipt" :loading="issuing" @click="issueInvoice" />
+                    </div>
+                </div>
+                <p v-if="invoice.invoice" class="mt-1 text-sm">{{ invoice.invoice.invoice_no }} · {{ formatSen(invoice.invoice.total_sen) }}</p>
+                <p v-else-if="!invoice.can_issue" class="mt-1 text-sm text-gray-500">Can be issued once the booking is completed, or cancelled with a charge, and has a price.</p>
+                <UAlert v-if="invoice.outdated" class="mt-3" color="warning" variant="soft" title="The booking's charges changed after this invoice. Void it and issue a new one." />
+            </div>
+
             <!-- Cars and drivers -->
             <div v-if="booking" class="rounded-2xl border border-(--ops-border) bg-(--ops-card) p-5">
                 <div class="mb-3 flex items-center justify-between">

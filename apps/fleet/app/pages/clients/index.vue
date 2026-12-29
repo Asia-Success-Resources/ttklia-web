@@ -16,6 +16,7 @@ interface Row extends Record<string, unknown> {
     contact_phone: string | null
     credit_limit_sen: number | null
     status: string
+    invoice_per_booking: boolean | number
 }
 
 const TYPES = [{ label: 'Corporate clients', value: 'corporate_client' }, { label: 'Partners', value: 'partner' }, { label: 'Fleet owners', value: 'fleet_owner' }]
@@ -39,14 +40,14 @@ const askDelete = (row: Row) => del.ask({
 })
 
 const editing = ref<Row | null>(null)
-const { form, fieldError, show, submit } = useFormModal(() => ({ type: 'corporate_client', name: '', ssm_no: '', tin: '', contact_email: '', contact_phone: '', credit_rm: '', status: 'active' }))
+const { form, fieldError, show, submit } = useFormModal(() => ({ type: 'corporate_client', name: '', ssm_no: '', tin: '', contact_email: '', contact_phone: '', credit_rm: '', status: 'active', invoice_per_booking: false }))
 function open(row?: Row) {
     editing.value = row ?? null
-    show(row ? { type: row.type, name: row.name, ssm_no: row.ssm_no ?? '', tin: row.tin ?? '', contact_email: row.contact_email ?? '', contact_phone: row.contact_phone ?? '', credit_rm: toRm(row.credit_limit_sen), status: row.status } : { type: type.value })
+    show(row ? { type: row.type, name: row.name, ssm_no: row.ssm_no ?? '', tin: row.tin ?? '', contact_email: row.contact_email ?? '', contact_phone: row.contact_phone ?? '', credit_rm: toRm(row.credit_limit_sen), status: row.status, invoice_per_booking: !!row.invoice_per_booking } : { type: type.value })
 }
 async function save() {
     const saved = await submit(async (d) => {
-        const body = { name: d.name, ssm_no: d.ssm_no || null, tin: d.tin || null, contact_email: d.contact_email || null, contact_phone: d.contact_phone || null, credit_limit_sen: toSen(d.credit_rm), status: d.status }
+        const body = { name: d.name, ssm_no: d.ssm_no || null, tin: d.tin || null, contact_email: d.contact_email || null, contact_phone: d.contact_phone || null, credit_limit_sen: toSen(d.credit_rm), status: d.status, invoice_per_booking: d.invoice_per_booking }
         if (editing.value) await api.patch(`/clients/${editing.value.id}`, body)
         else await api.post('/clients', { ...body, type: d.type })
     })
@@ -88,6 +89,7 @@ const columns: TableColumn<Row>[] = [
         <OpsFormField label="Phone" :error="fieldError('contact_phone')"><UInput v-model="form.data.contact_phone" class="w-full" /></OpsFormField>
         <OpsFormField label="Credit limit (RM)" :error="fieldError('credit_limit_sen')"><UInput v-model="form.data.credit_rm" type="number" min="0" step="0.01" class="w-full" /></OpsFormField>
         <OpsFormField label="Status" :error="fieldError('status')"><USelect v-model="form.data.status" :items="[{ label: 'Active', value: 'active' }, { label: 'Suspended', value: 'suspended' }]" class="w-full" /></OpsFormField>
+        <OpsFormField label="Invoicing" :error="fieldError('invoice_per_booking')"><UCheckbox v-model="form.data.invoice_per_booking" label="Invoice each limo booking (Teeko Hire and Drive)" /></OpsFormField>
     </OpsFormModal>
     <OpsDeleteModal :action="del" />
 </template>

@@ -340,7 +340,6 @@ interface CustomerBooking {
     status: string
     created_at: string
     van_trip_id: number | null
-    pax_count: number
     passengers?: { seq: number; name: string; id_no: string | null; phone: string | null }[]
 }
 const pickupView = ref<VanRow | null>(null)
@@ -352,7 +351,7 @@ const idNo = (remarks: string | null) => remarks?.match(/Genting Card \/ IC No:\
 const passengerCount = computed(() => customerRows.value.length)
 const customerRows = computed(() =>
     customers.rows.flatMap((b) =>
-        (b.passengers?.length || isAgentBooking(b) ? passengerLines(b) : [{ seq: 1, name: b.guest_name ?? '', id_no: idNo(b.remarks), phone: b.guest_phone }]).map((p) => ({ ...p, b })),
+        (b.passengers?.length ? b.passengers : [{ seq: 1, name: b.guest_name ?? '', id_no: idNo(b.remarks), phone: b.guest_phone }]).map((p) => ({ ...p, b })),
     ),
 )
 
@@ -416,7 +415,7 @@ async function savePax() {
 function moveOptions(b: CustomerBooking): { trip: VanRow; free: number | null }[] {
     const from = customers.trip
     if (!from) return []
-    const pax = b.pax_count || 1
+    const pax = b.passengers?.length || 1
     return list.rows.value
         .filter((t) => t.id !== from.id && t.service_date === from.service_date && t.van_route_id === from.van_route_id
             && !['completed', 'cancelled', 'departed', 'at_destination', 'returned'].includes(t.status) && t.pickup_at >= from.pickup_at)
@@ -1201,7 +1200,7 @@ function deletePicked() {
                     </div>
                     <div v-for="b in customers.rows" :key="b.reference">
                         <div class="mb-1 flex items-center justify-between gap-2">
-                            <p class="text-sm font-semibold">{{ b.guest_name || '-' }} <span class="font-normal text-gray-500">· {{ b.reference }} · {{ b.guest_phone || '-' }} · {{ b.pax_count || 1 }} passenger{{ (b.pax_count || 1) === 1 ? '' : 's' }}</span></p>
+                            <p class="text-sm font-semibold">{{ b.guest_name || '-' }} <span class="font-normal text-gray-500">· {{ b.reference }} · {{ b.guest_phone || '-' }} · {{ (b.passengers?.length || 1) }} passenger{{ (b.passengers?.length || 1) === 1 ? '' : 's' }}</span></p>
                             <div class="flex shrink-0 items-center gap-1">
                                 <USelect
                                     v-if="canWrite && moveOptions(b).length"
@@ -1212,7 +1211,7 @@ function deletePicked() {
                                     @update:model-value="(v: unknown) => moveBooking(b, Number(v))"
                                 />
                                 <UButton v-if="canWrite" icon="i-bx-arrow-out-right-square-half" label="Take off" size="xs" color="neutral" variant="ghost" title="Back to waiting at the pickup point" @click="moveBooking(b, null)" />
-                                <UButton v-if="canWrite && !isAgentBooking(b)" icon="i-bx-edit" label="Edit" size="xs" color="neutral" variant="ghost" @click="openPaxForm(b)" />
+                                <UButton v-if="canWrite" icon="i-bx-edit" label="Edit" size="xs" color="neutral" variant="ghost" @click="openPaxForm(b)" />
                             </div>
                         </div>
                         <table class="min-w-full text-sm">

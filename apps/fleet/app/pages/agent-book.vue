@@ -1,13 +1,16 @@
 <script setup lang="ts">
 // Public agent booking form (代理预定表) for the Genting van (user, 29 Dec 2026): no sign-in, as pages/book.vue, but for an
-// agent's group: the agent's name and phone and the number of pax, with no passenger details. Same pickup points and
-// closing times. GET /fleet/online-booking, POST /fleet/online-booking/agent; it waits on Van > Bookings like the others.
+// agent's group: a fixed list of passengers, found by the agent's phone number. The agent ticks who is going; nobody
+// outside the group can be booked. Cards show their last 4 only: the page is public. Same pickup points and closing
+// times. GET /fleet/online-booking, GET/POST /fleet/online-booking/agent-groups, POST/DELETE …/{uuid}/passengers,
+// POST /fleet/online-booking/agent; the booking waits on Van > Bookings like the others.
 definePageMeta({ layout: 'blank', public: true })
 useHead({ title: '代理预定表 Agent Booking Form' })
 
 interface PickupPoint { id: number; name: string; departs: string; returns: string }
 interface FormInfo { destination: string; today: string; earliest_date: string; pickup_points: PickupPoint[] }
-interface Booked { reference: string; date: string; agent_name: string; agent_phone: string; pax: number; pickup_point: string; departs: string; returns: string }
+interface Group { uuid: string; name: string; agent_name: string; passengers: { id: number; name: string; card_end: string }[] }
+interface Booked { reference: string; date: string; agent_name: string; group: string; passengers: string[]; pickup_point: string; departs: string; returns: string }
 
 const api = useApi()
 const info = ref<FormInfo | null>(null)
@@ -16,7 +19,7 @@ const saving = ref(false)
 const error = ref('')
 const errors = ref<Record<string, string>>({})
 const booked = ref<Booked | null>(null)
-const form = reactive({ agent_name: '', agent_phone: '', date: '', pickup_point_id: undefined as number | undefined, pax: '' })
+const form = reactive({ date: '', pickup_point_id: undefined as number | undefined, passenger_ids: [] as number[] })
 
 // Today, a point closes at its pickup time (Malaysia time), as on the personal form; the API refuses it too.
 const nowMyt = ref('')
@@ -46,28 +49,79 @@ async function load() {
     }
 }
 
-async function submit() {
-    error.value = ''
+function failed(e: unknown) {
+    const data = (e as { data?: { detail?: string; errors?: Record<string, string[]> } }).data
+    errors.value = Object.fromEntries(Object.entries(data?.errors ?? {}).map(([k, v]) => [k, v[0] ?? '']))
+    error.value = data?.errors ? 'Please check the fields marked in red.' : (data?.detail ?? 'Something went wrong. Please try again.')
+}
+/** Runs one request at a time, with its errors on the form. */
+async function run(work: () => Promise<void>) {
+    if (saving.value) return
     errors.value = {}
+    error.value = ''
     saving.value = true
     try {
-        booked.value = (await api.post<{ data: Booked }>('/fleet/online-booking/agent', { ...form, pax: Number(form.pax) || null })).data
-        window.scrollTo({ top: 0 })
-    } catch (e: unknown) {
-        const data = (e as { data?: { detail?: string; errors?: Record<string, string[]> } }).data
-        if (data?.errors) errors.value = Object.fromEntries(Object.entries(data.errors).map(([k, v]) => [k, v[0] ?? '']))
-        error.value = data?.errors ? 'Please check the fields marked in red.' : (data?.detail ?? 'Something went wrong. Please try again.')
+        await work()
+    } catch (e) {
+        failed(e)
     } finally {
         saving.value = false
     }
 }
 
-/** The next booking keeps the agent: they often book several points in a row. */
+// ---------------------------------------------------------------- the agent's groups
+const GROUPS = '/fleet/online-booking/agent-groups'
+const phone = ref('')
+const groups = ref<Group[] | null>(null)
+const groupId = ref('')
+const group = computed(() => groups.value?.find((g) => g.uuid === groupId.value) ?? null)
+/** New group, or people to add to the open one. */
+const draft = reactive({ mode: '' as '' | 'group' | 'people', agent_name: '', name: '', passengers: [{ name: '', id_no: '' }] })
+watch(phone, () => { groups.value = null; groupId.value = ''; draft.mode = '' })
+watch(groupId, () => { form.passenger_ids = [] })
+
+const findGroups = () => run(async () => {
+    groups.value = (await api.get<{ data: Group[] }>(GROUPS, { phone: phone.value })).data
+    groupId.value = groups.value[0]?.uuid ?? ''
+    if (!groups.value.length) startDraft('group')
+})
+function startDraft(mode: 'group' | 'people') {
+    Object.assign(draft, { mode, agent_name: groups.value?.[0]?.agent_name ?? '', name: '', passengers: [{ name: '', id_no: '' }] })
+    errors.value = {}
+    error.value = ''
+}
+function put(g: Group) {
+    const list = groups.value ?? []
+    groups.value = list.some((x) => x.uuid === g.uuid) ? list.map((x) => (x.uuid === g.uuid ? g : x)) : [...list, g]
+    groupId.value = g.uuid
+}
+const saveDraft = () => run(async () => {
+    const res = draft.mode === 'group'
+        ? await api.post<{ data: Group }>(GROUPS, { phone: phone.value, agent_name: draft.agent_name, name: draft.name, passengers: draft.passengers })
+        : await api.post<{ data: Group }>(`${GROUPS}/${groupId.value}/passengers`, { passengers: draft.passengers })
+    put(res.data)
+    draft.mode = ''
+})
+function removePassenger(p: { id: number; name: string }) {
+    if (!confirm(`Remove ${p.name} from the group? 从团体中移除？`)) return
+    run(async () => {
+        put((await api.del<{ data: Group }>(`${GROUPS}/${groupId.value}/passengers/${p.id}`)).data)
+        form.passenger_ids = form.passenger_ids.filter((id) => id !== p.id)
+    })
+}
+function tick(id: number, on: boolean) {
+    form.passenger_ids = on ? [...form.passenger_ids, id] : form.passenger_ids.filter((x) => x !== id)
+}
+
+const submit = () => run(async () => {
+    booked.value = (await api.post<{ data: Booked }>('/fleet/online-booking/agent', { ...form, group: groupId.value })).data
+    window.scrollTo({ top: 0 })
+})
+
+/** The next booking keeps the agent and group: they often book several points in a row. */
 function another() {
     booked.value = null
-    error.value = ''
-    errors.value = {}
-    Object.assign(form, { date: '', pickup_point_id: undefined, pax: '' })
+    Object.assign(form, { date: '', pickup_point_id: undefined, passenger_ids: [] })
 }
 const showDate = (d: string) => d.split('-').reverse().join('/')
 </script>
@@ -90,11 +144,11 @@ const showDate = (d: string) => d.split('-').reverse().join('/')
                     <dt class="text-gray-500">Booking no.</dt>
                     <dd class="font-semibold text-gray-800 dark:text-white">{{ booked.reference }}</dd>
                     <dt class="text-gray-500">Agent 代理</dt>
-                    <dd>{{ booked.agent_name }} · {{ booked.agent_phone }}</dd>
+                    <dd>{{ booked.agent_name }} · {{ booked.group }}</dd>
                     <dt class="text-gray-500">Date 日期</dt>
                     <dd>{{ showDate(booked.date) }}</dd>
-                    <dt class="text-gray-500">Pax 人数</dt>
-                    <dd>{{ booked.pax }}</dd>
+                    <dt class="text-gray-500">Passengers 乘客 ({{ booked.passengers.length }})</dt>
+                    <dd>{{ booked.passengers.join(', ') }}</dd>
                     <dt class="text-gray-500">Pickup 接送地点</dt>
                     <dd>{{ booked.pickup_point }}</dd>
                     <dt class="text-gray-500">Departure 出发</dt>
@@ -112,12 +166,56 @@ const showDate = (d: string) => d.split('-').reverse().join('/')
                 </UAlert>
 
                 <div class="space-y-4 rounded-2xl bg-(--ops-card) p-6 shadow-sm">
-                    <UFormField label="代理姓名 Agent Name" required :error="errors.agent_name">
-                        <UInput v-model="form.agent_name" autocomplete="name" maxlength="160" class="w-full" size="lg" />
+                    <UFormField label="代理电话号码 Agent Phone No" required :error="errors.phone">
+                        <div class="flex gap-2">
+                            <UInput v-model="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="012-345 6789" class="w-full" size="lg" @keydown.enter.prevent="findGroups" />
+                            <UButton label="My groups 我的团体" size="lg" variant="outline" class="shrink-0" :loading="saving && !groups" :disabled="!phone" @click="findGroups" />
+                        </div>
                     </UFormField>
-                    <UFormField label="代理电话号码 Agent Phone No" required :error="errors.agent_phone">
-                        <UInput v-model="form.agent_phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="012-345 6789" class="w-full" size="lg" />
-                    </UFormField>
+                    <div v-if="groups?.length" class="flex flex-wrap gap-2">
+                        <UButton v-for="g in groups" :key="g.uuid" :label="g.name" :variant="g.uuid === groupId && draft.mode !== 'group' ? 'solid' : 'outline'" @click="groupId = g.uuid; draft.mode = ''" />
+                        <UButton label="New group 新团体" icon="i-bx-plus" color="neutral" variant="ghost" @click="startDraft('group')" />
+                    </div>
+
+                    <template v-if="draft.mode">
+                        <p v-if="draft.mode === 'group' && !groups?.length" class="text-sm text-gray-500">No group for this phone number yet. Make one: only the people in it can be booked. 请先建立团体。</p>
+                        <template v-if="draft.mode === 'group'">
+                            <UFormField label="代理姓名 Agent Name" required :error="errors.agent_name"><UInput v-model="draft.agent_name" maxlength="160" class="w-full" size="lg" /></UFormField>
+                            <UFormField label="团体名称 Group Name" required :error="errors.name"><UInput v-model="draft.name" maxlength="80" class="w-full" size="lg" /></UFormField>
+                        </template>
+                        <div v-for="(p, i) in draft.passengers" :key="i" class="space-y-3 rounded-lg border border-(--ops-border) p-4">
+                            <div class="flex items-center justify-between">
+                                <p class="text-sm font-semibold">Passenger 乘客 {{ i + 1 }}</p>
+                                <UButton v-if="draft.passengers.length > 1" icon="i-bx-trash" color="error" variant="ghost" size="xs" aria-label="Remove" @click="draft.passengers.splice(i, 1)" />
+                            </div>
+                            <UFormField label="姓名 Name (as on IC)" required :error="errors[`passengers.${i}.name`]"><UInput v-model="p.name" maxlength="160" class="w-full" size="lg" /></UFormField>
+                            <UFormField label="Genting Card No / IC No" required :error="errors[`passengers.${i}.id_no`]"><UInput v-model="p.id_no" maxlength="40" class="w-full" size="lg" /></UFormField>
+                        </div>
+                        <p v-if="errors.passengers" class="text-sm text-error">{{ errors.passengers }}</p>
+                        <div class="flex flex-wrap gap-2">
+                            <UButton label="Add passenger 加乘客" icon="i-bx-user-plus" variant="outline" @click="draft.passengers.push({ name: '', id_no: '' })" />
+                            <UButton label="Save 保存" :loading="saving" @click="saveDraft" />
+                            <UButton v-if="groups?.length" label="Back 返回" color="neutral" variant="ghost" @click="draft.mode = ''" />
+                        </div>
+                    </template>
+
+                    <template v-else-if="group">
+                        <UFormField :label="`Who is going? 谁出行？ (${form.passenger_ids.length})`" :description="`At most ${VAN_PAX}, one van 每次最多${VAN_PAX}人`" required :error="errors.passenger_ids">
+                            <ul class="divide-y divide-(--ops-border)">
+                                <li v-for="p in group.passengers" :key="p.id" class="flex items-center justify-between gap-2 py-2">
+                                    <UCheckbox
+                                        :model-value="form.passenger_ids.includes(p.id)"
+                                        :label="p.name"
+                                        :description="`Card 卡 ····${p.card_end}`"
+                                        :disabled="!form.passenger_ids.includes(p.id) && form.passenger_ids.length >= VAN_PAX"
+                                        @update:model-value="(v) => tick(p.id, v === true)"
+                                    />
+                                    <UButton icon="i-bx-trash" color="error" variant="ghost" size="xs" :aria-label="`Remove ${p.name}`" @click="removePassenger(p)" />
+                                </li>
+                            </ul>
+                        </UFormField>
+                        <UButton label="Add people 加人" icon="i-bx-user-plus" size="sm" variant="outline" @click="startDraft('people')" />
+                    </template>
                 </div>
 
                 <div class="space-y-4 rounded-2xl bg-(--ops-card) p-6 shadow-sm">
@@ -138,13 +236,10 @@ const showDate = (d: string) => d.split('-').reverse().join('/')
                         />
                     </UFormField>
                     <p v-if="pickedPoint" class="text-sm text-gray-500">Pickup 出发 {{ pickedPoint.departs }} · Return 回程 {{ pickedPoint.returns }}</p>
-                    <UFormField label="人数 Number of Pax" :description="`At most ${VAN_PAX}, one van 每次最多${VAN_PAX}人`" required :error="errors.pax">
-                        <UInput v-model="form.pax" type="number" inputmode="numeric" min="1" :max="VAN_PAX" class="w-full" size="lg" />
-                    </UFormField>
                 </div>
 
                 <UAlert v-if="error" color="error" variant="soft" :title="error" />
-                <UButton type="submit" label="Submit 提交" size="lg" :loading="saving" :disabled="!info" />
+                <UButton type="submit" label="Submit 提交" size="lg" :loading="saving" :disabled="!info || !group || !!draft.mode || !form.passenger_ids.length" />
             </form>
         </div>
     </div>
