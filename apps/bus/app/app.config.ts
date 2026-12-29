@@ -84,6 +84,13 @@ export default defineAppConfig({
                         "icon": "i-bx-receipt"
                     },
                     {
+                        // Kiosk bookings waiting to be paid at the counter (user, 29 Dec 2026).
+                        "label": "Pending Payment",
+                        "to": "/pending-payments",
+                        "permission": "bus.bookings.read",
+                        "icon": "i-bx-time"
+                    },
+                    {
                         "label": "Tour Orders",
                         "to": "/tour-orders",
                         "permission": "bus.tour_orders.read",
