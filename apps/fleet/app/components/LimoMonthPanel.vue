@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // The board's "Month list" panel, as fleet-management's WorkspacePanel: months under their year,
-// each with its number of date groups, newest first; "+" adds the month after the latest.
+// each with its number of bookings (van trips on the trips board), newest first; "+" adds the month after the latest.
 const props = defineProps<{
     months: { month: string; groups: number }[]
     active: string

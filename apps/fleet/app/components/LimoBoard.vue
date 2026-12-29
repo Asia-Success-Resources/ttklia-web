@@ -59,10 +59,10 @@ function loadDrivers(date: string) {
     driverDate.value = date
     return drivers.load()
 }
-const monthCounts = ref<{ month: string; days: number }[]>([])
+const monthCounts = ref<{ month: string; bookings: number }[]>([])
 async function loadMonths() {
     try {
-        monthCounts.value = (await api.get<{ data: { month: string; days: number }[] }>('/fleet/bookings/months', { service: 'limo', status: statusQuery.value })).data
+        monthCounts.value = (await api.get<{ data: { month: string; bookings: number }[] }>('/fleet/bookings/months', { service: 'limo', status: statusQuery.value })).data
     } catch {
         monthCounts.value = []
     }
@@ -74,7 +74,17 @@ onMounted(() => {
     zones.load()
     drivers.load()
 })
-watch(activeMonth, () => list.load())
+// Date filter (user, 29 Dec 2026), as the van boards: one day only; its month opens with it.
+const dateFilter = ref('')
+watch(dateFilter, (d) => {
+    // Rows ticked on a day no longer shown must not be deleted unseen.
+    picked.value = new Set()
+    if (d && !d.startsWith(activeMonth.value)) activeMonth.value = d.slice(0, 7)
+})
+watch(activeMonth, (month) => {
+    if (dateFilter.value && !dateFilter.value.startsWith(month)) dateFilter.value = ''
+    list.load()
+})
 const reload = () => Promise.all([list.load(), loadMonths()])
 
 function failed(what: string, e: unknown) {
@@ -107,12 +117,14 @@ const rowsByDate = computed(() => {
 
 const allDates = computed(() => [...new Set([...Object.keys(rowsByDate.value), ...addedDates.value])].sort())
 
+/** The month list, each with its number of bookings (user, 29 Dec 2026), not of dates. */
 const months = computed(() => {
-    const counts = new Map(monthCounts.value.map((m) => [m.month, m.days]))
+    const counts = new Map(monthCounts.value.map((m) => [m.month, m.bookings]))
     const keys = new Set([today.slice(0, 7), ...addedMonths.value, ...counts.keys()])
     return [...keys].sort().map((month) => ({
         month,
-        groups: month === activeMonth.value ? allDates.value.filter((d) => d.startsWith(month)).length : (counts.get(month) ?? 0),
+        // The open month from its own rows, so an edit counts at once; while they load, they may be another month's.
+        groups: month === activeMonth.value && !list.pending.value ? list.rows.value.length : (counts.get(month) ?? 0),
     }))
 })
 
@@ -133,6 +145,7 @@ const groups = computed(() => {
             color: GROUP_COLOURS[i % GROUP_COLOURS.length]!,
             items: (rowsByDate.value[date] ?? []).filter(matches),
         }))
+        .filter((g) => !dateFilter.value || g.date === dateFilter.value)
         .reverse()
 })
 
@@ -177,6 +190,7 @@ function addDate(date: string) {
         return
     }
     addedDates.value.push(date)
+    if (dateFilter.value !== date) dateFilter.value = ''
 }
 
 const isAddingGroup = ref(false)
@@ -286,6 +300,7 @@ async function saveTrip() {
     if (saved) {
         toast.add({ title: `Booking ${rsvn} added`, color: 'success' })
         if (notAssigned) toast.add({ title: 'Driver not assigned', description: notAssigned, color: 'warning', icon: 'i-bx-alert-circle' })
+        if (dateFilter.value !== addTripDate.value) dateFilter.value = ''
         if (!addTripDate.value.startsWith(activeMonth.value)) activeMonth.value = addTripDate.value.slice(0, 7)
         await reload()
     }
@@ -537,7 +552,7 @@ function deletePicked() {
                         v-if="props.canAdd && canWrite"
                         type="button"
                         class="mr-2 flex h-8 items-center gap-1.5 rounded bg-(--gm-action) px-3.5 text-sm font-medium text-white transition hover:bg-(--gm-action-hover)"
-                        @click="addTrip(today.startsWith(activeMonth) ? today : nextGroupDate(), true)"
+                        @click="addTrip(dateFilter || (today.startsWith(activeMonth) ? today : nextGroupDate()), true)"
                     >
                         <UIcon name="i-bx-plus" class="size-4" />
                         New booking
@@ -552,6 +567,13 @@ function deletePicked() {
                         <UIcon name="i-bx-arrow-in-down-square-half" class="size-4" />
                         Import
                     </NuxtLink>
+
+                    <div class="flex items-center gap-1">
+                        <div class="w-36" role="group" aria-label="Show one date" title="Show one date"><AppDateInput v-model="dateFilter" /></div>
+                        <button v-if="dateFilter" type="button" class="flex size-8 items-center justify-center rounded text-(--gm-board-placeholder) hover:bg-(--gm-board-chip) hover:text-white" aria-label="Clear date filter" @click="dateFilter = ''">
+                            <UIcon name="i-bx-x" class="size-4" />
+                        </button>
+                    </div>
 
                     <div class="relative">
                         <UIcon name="i-bx-search" class="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-(--gm-board-placeholder)" />
@@ -577,8 +599,8 @@ function deletePicked() {
 
             <!-- Date groups -->
             <div class="min-h-0 flex-1 overflow-y-auto px-4 py-4 md:px-6">
-                <AppFetching v-if="list.pending.value && !list.rows.value.length" />
-                <p v-else-if="groups.length === 0" class="py-2 text-sm text-(--gm-board-placeholder)">No bookings this month.</p>
+                <AppFetching v-if="list.pending.value && !groups.length" />
+                <p v-else-if="groups.length === 0" class="py-2 text-sm text-(--gm-board-placeholder)">{{ dateFilter ? 'No bookings on this date.' : 'No bookings this month.' }}</p>
 
                 <div v-for="group in groups" :key="group.date" class="mb-2">
                     <div class="flex items-center" style="height: 40px">
