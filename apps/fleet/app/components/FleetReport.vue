@@ -3,7 +3,7 @@
 // it, as the bus reports. GET /reports/{report}?from&to (ttklia-api ReportController). Money columns come in sen.
 import { saveFleetTable, type FleetTable, type FleetTableData } from '~/utils/fleetReports'
 
-const props = defineProps<{ report: 'ggm-daily' | 'limo' | 'drivers'; title: string; note?: string }>()
+const props = defineProps<{ report: 'ggm-daily' | 'drivers'; title: string; note?: string }>()
 const { from, to, data, error, loading, run } = useFleetReport<FleetTableData>(props.report)
 
 const days = props.report !== 'drivers'
