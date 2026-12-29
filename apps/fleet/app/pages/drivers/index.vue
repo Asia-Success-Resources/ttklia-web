@@ -3,7 +3,7 @@ import type { TableColumn } from '@nuxt/ui'
 
 // Drivers (doc 19): GM Drivers only (set in the ride app, doc 36; one added here is GM), with their code, phone,
 // languages (for "Chinese-speaking driver" requests), status and licence and PSV expiry (red when past, amber within
-// 60 days). No tier: they are all GM's. Add, edit, suspend, approve. GET/POST /drivers, PATCH /drivers/{id}, DELETE (suspend), POST …/approve.
+// 60 days). Adding someone who is already a Public Driver switches them to GM Driver. No tier: they are all GM's. Add, edit, suspend, approve. GET/POST /drivers, PATCH /drivers/{id}, DELETE (suspend), POST …/approve.
 // Permission: fleet.drivers.read / write (doc 27).
 useHead({ title: 'Drivers' })
 
@@ -31,7 +31,7 @@ const options = useFleetOptions()
 
 const search = ref('')
 const status = ref<string | undefined>('approved')
-const list = useApiList<Row>({ search, path: '/drivers', workspaceScoped: true, query: () => ({ status: status.value }) })
+const list = useApiList<Row>({ search, path: '/drivers', workspaceScoped: true, pageSize: 100, query: () => ({ status: status.value }) })
 onMounted(() => list.load())
 watch(status, () => list.load())
 const reload = () => list.load(list.pagination.value?.current_page ?? 1)
@@ -49,13 +49,20 @@ function open(row?: Row) {
     } : {})
 }
 async function save() {
+    let switched: Row | null = null
     const saved = await submit(async (d) => {
         const body = { name: d.name, email: d.email || null, driver_no: d.driver_no || null, licence_class: d.licence_class || null, languages: d.languages, base_poi_id: d.base_poi_id ?? null }
         if (editing.value) await api.patch(`/drivers/${editing.value.id}`, body)
-        else await api.post('/drivers', { ...body, phone_e164: d.phone_e164 })
+        else {
+            const added = (await api.post<{ data: Row & { switched_to_gm?: boolean } }>('/drivers', { ...body, phone_e164: d.phone_e164 })).data
+            if (added?.switched_to_gm) switched = added
+        }
     })
     if (saved) {
-        toast.add({ title: `${form.data.name} saved`, color: 'success' })
+        const was = switched as Row | null
+        toast.add(was
+            ? { title: `${was.name} switched from Public to GM Driver`, description: `Already a driver (${statusLabel(was.status)}). Their saved details were kept.`, color: 'success' }
+            : { title: `${form.data.name} saved`, color: 'success' })
         await reload()
     }
 }

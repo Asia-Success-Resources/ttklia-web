@@ -15,6 +15,8 @@ interface ApiListOptions {
     query?: Record<string, string | number | boolean | undefined> | (() => Record<string, string | number | boolean | undefined>)
     /** The page's search box: sent as `?q=` and reloads the list (debounced, from page 1) when it changes. */
     search?: Ref<string>
+    /** Rows per page when not PAGE_SIZE; the API gives 100 at most. */
+    pageSize?: number
 }
 
 /** Fills `{name}` with the page's route parameter of that name, e.g. `/admin/vendors/{id}/users`. */
@@ -58,7 +60,7 @@ export function useApiList<T>(options: ApiListOptions) {
         pending.value = true
         error.value = null
         try {
-            const res = await useApi().get<Page<T>>(req.path, { ...req.query, page, limit: PAGE_SIZE })
+            const res = await useApi().get<Page<T>>(req.path, { ...req.query, page, limit: options.pageSize ?? PAGE_SIZE })
             // An endpoint that is still a stub answers `data: null`; treat it as no rows.
             rows.value = Array.isArray(res?.data) ? res.data : []
             pagination.value = res?.meta ?? null

@@ -24,7 +24,7 @@ const tier = ref<string | undefined>(undefined)
 // GM Drivers stay out of the list until the source filter asks for them (GM Driver, or All sources).
 const source = ref<string | undefined>('public')
 const origin = ref<string | undefined>(undefined)
-const list = useApiList<DriverRow>({ search, path: '/drivers', workspaceScoped: true, query: () => ({ status: status.value, tier: tier.value, source: source.value, origin: origin.value }) })
+const list = useApiList<DriverRow>({ search, path: '/drivers', workspaceScoped: true, pageSize: 100, query: () => ({ status: status.value, tier: tier.value, source: source.value, origin: origin.value }) })
 onMounted(() => list.load())
 watch([status, tier, source, origin], () => list.load())
 const reload = () => list.load(list.pagination.value?.current_page ?? 1)
