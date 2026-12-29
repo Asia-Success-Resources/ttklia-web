@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Public agent booking form (代理预定表) for the Genting van (user, 29 Dec 2026): no sign-in, as pages/book.vue, but for an
-// agent's group: a fixed list of passengers, found by the agent's phone number. The agent ticks who is going; nobody
+// agent's group: a fixed list of passengers, found by the agent's phone number,
+// which the agent registers first (POST /fleet/online-booking/agents). The agent ticks who is going; nobody
 // outside the group can be booked. Cards show their last 4 only: the page is public. Same pickup points and closing
 // times. GET /fleet/online-booking, GET/POST /fleet/online-booking/agent-groups, POST/DELETE …/{uuid}/passengers,
 // POST /fleet/online-booking/agent; the booking waits on Van > Bookings like the others.
@@ -75,18 +76,33 @@ const phone = ref('')
 const groups = ref<Group[] | null>(null)
 const groupId = ref('')
 const group = computed(() => groups.value?.find((g) => g.uuid === groupId.value) ?? null)
+/** The number is not registered yet: ask the agent's name first. */
+const needsRegister = ref(false)
+const agentName = ref('')
 /** New group, or people to add to the open one. */
-const draft = reactive({ mode: '' as '' | 'group' | 'people', agent_name: '', name: '', passengers: [{ name: '', id_no: '' }] })
-watch(phone, () => { groups.value = null; groupId.value = ''; draft.mode = '' })
+const draft = reactive({ mode: '' as '' | 'group' | 'people', name: '', passengers: [{ name: '', id_no: '' }] })
+watch(phone, () => { groups.value = null; groupId.value = ''; draft.mode = ''; needsRegister.value = false })
 watch(groupId, () => { form.passenger_ids = [] })
 
 const findGroups = () => run(async () => {
-    groups.value = (await api.get<{ data: Group[] }>(GROUPS, { phone: phone.value })).data
+    try {
+        groups.value = (await api.get<{ data: Group[] }>(GROUPS, { phone: phone.value })).data
+    } catch (e) {
+        if ((e as { data?: { code?: string } }).data?.code !== 'agent_not_registered') throw e
+        needsRegister.value = true
+        return
+    }
     groupId.value = groups.value[0]?.uuid ?? ''
     if (!groups.value.length) startDraft('group')
 })
+const register = () => run(async () => {
+    await api.post('/fleet/online-booking/agents', { phone: phone.value, name: agentName.value })
+    needsRegister.value = false
+    groups.value = []
+    startDraft('group')
+})
 function startDraft(mode: 'group' | 'people') {
-    Object.assign(draft, { mode, agent_name: groups.value?.[0]?.agent_name ?? '', name: '', passengers: [{ name: '', id_no: '' }] })
+    Object.assign(draft, { mode, name: '', passengers: [{ name: '', id_no: '' }] })
     errors.value = {}
     error.value = ''
 }
@@ -97,7 +113,7 @@ function put(g: Group) {
 }
 const saveDraft = () => run(async () => {
     const res = draft.mode === 'group'
-        ? await api.post<{ data: Group }>(GROUPS, { phone: phone.value, agent_name: draft.agent_name, name: draft.name, passengers: draft.passengers })
+        ? await api.post<{ data: Group }>(GROUPS, { phone: phone.value, name: draft.name, passengers: draft.passengers })
         : await api.post<{ data: Group }>(`${GROUPS}/${groupId.value}/passengers`, { passengers: draft.passengers })
     put(res.data)
     draft.mode = ''
@@ -169,9 +185,14 @@ const showDate = (d: string) => d.split('-').reverse().join('/')
                     <UFormField label="代理电话号码 Agent Phone No" required :error="errors.phone">
                         <div class="flex gap-2">
                             <UInput v-model="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="012-345 6789" class="w-full" size="lg" @keydown.enter.prevent="findGroups" />
-                            <UButton label="My groups 我的团体" size="lg" variant="outline" class="shrink-0" :loading="saving && !groups" :disabled="!phone" @click="findGroups" />
+                            <UButton label="Continue 继续" size="lg" variant="outline" class="shrink-0" :loading="saving && !groups" :disabled="!phone" @click="findGroups" />
                         </div>
                     </UFormField>
+                    <template v-if="needsRegister">
+                        <p class="text-sm text-gray-500">This number is not registered yet. Register it first. 此号码尚未注册，请先注册。</p>
+                        <UFormField label="代理姓名 Agent Name" required :error="errors.name"><UInput v-model="agentName" autocomplete="name" maxlength="160" class="w-full" size="lg" @keydown.enter.prevent="register" /></UFormField>
+                        <UButton label="Register 注册" icon="i-bx-user-plus" :loading="saving" @click="register" />
+                    </template>
                     <div v-if="groups?.length" class="flex flex-wrap gap-2">
                         <UButton v-for="g in groups" :key="g.uuid" :label="g.name" :variant="g.uuid === groupId && draft.mode !== 'group' ? 'solid' : 'outline'" @click="groupId = g.uuid; draft.mode = ''" />
                         <UButton label="New group 新团体" icon="i-bx-plus" color="neutral" variant="ghost" @click="startDraft('group')" />
@@ -179,10 +200,7 @@ const showDate = (d: string) => d.split('-').reverse().join('/')
 
                     <template v-if="draft.mode">
                         <p v-if="draft.mode === 'group' && !groups?.length" class="text-sm text-gray-500">No group for this phone number yet. Make one: only the people in it can be booked. 请先建立团体。</p>
-                        <template v-if="draft.mode === 'group'">
-                            <UFormField label="代理姓名 Agent Name" required :error="errors.agent_name"><UInput v-model="draft.agent_name" maxlength="160" class="w-full" size="lg" /></UFormField>
-                            <UFormField label="团体名称 Group Name" required :error="errors.name"><UInput v-model="draft.name" maxlength="80" class="w-full" size="lg" /></UFormField>
-                        </template>
+                        <UFormField v-if="draft.mode === 'group'" label="团体名称 Group Name" required :error="errors.name"><UInput v-model="draft.name" maxlength="80" class="w-full" size="lg" /></UFormField>
                         <div v-for="(p, i) in draft.passengers" :key="i" class="space-y-3 rounded-lg border border-(--ops-border) p-4">
                             <div class="flex items-center justify-between">
                                 <p class="text-sm font-semibold">Passenger 乘客 {{ i + 1 }}</p>
