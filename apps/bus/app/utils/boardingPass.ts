@@ -222,6 +222,13 @@ function qr(c: Canvas, data: string, qx: number, qy: number, size: number, qrLog
     ctx.drawImage(mark, ox + Math.floor((n * px - lw) / 2), oy + Math.floor((n * px - lh) / 2))
 }
 
+/** The same QR on another print (utils/tourReceipt.ts), placed in printer dots. */
+export function drawQr(ctx: CanvasRenderingContext2D, data: string, qx: number, qy: number, size: number, qrLogo: HTMLImageElement) {
+    ctx.save()
+    qr(new Canvas(ctx), data, qx / S, qy / S, size / S, qrLogo)
+    ctx.restore()
+}
+
 function render(t: PrintedTicket, a: { logo: HTMLImageElement; qrLogo: HTMLImageElement }): HTMLCanvasElement {
     const canvas = document.createElement('canvas')
     canvas.width = BP_WIDTH
