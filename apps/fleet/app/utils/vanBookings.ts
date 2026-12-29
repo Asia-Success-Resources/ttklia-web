@@ -36,6 +36,22 @@ export interface VanBookingRow {
     vehicle_plate: string | null
 }
 
+/** Made on the public agent form (pages/agent-book.vue): the guest is the agent, with a pax count and no passenger list. */
+export const isAgentBooking = (b: { remarks: string | null }) => /\(agent booking form\)\s*$/.test(b.remarks ?? '')
+
+type PassengerLine = { seq: number; name: string; id_no: string | null; phone: string | null }
+/**
+ * One line per passenger. An agent booking has one per pax, the first with the agent and the rest empty for the names;
+ * bookings made before passengers were kept show their guest.
+ */
+export function passengerLines(b: { passengers?: PassengerLine[]; guest_name: string | null; guest_phone: string | null; pax_count: number; remarks: string | null }): PassengerLine[] {
+    if (b.passengers?.length) return b.passengers
+    const guest = { seq: 1, name: b.guest_name ?? '', id_no: null, phone: b.guest_phone }
+    if (!isAgentBooking(b)) return [guest]
+    return Array.from({ length: Math.max(1, b.pax_count) }, (_, i) =>
+        i === 0 ? { ...guest, name: `${guest.name} (agent, ${b.pax_count} pax)` } : { seq: i + 1, name: '', id_no: null, phone: null })
+}
+
 export const CLOSED_BOOKING = ['cancelled', 'cannot_provide']
 
 /** Waiting for a trip: not on one and not cancelled. */
@@ -82,7 +98,7 @@ export const VAN_BOOKING_COLUMNS: { key: VanBookingColumnKey; label: string; wid
 export function bookingCellValue(b: VanBookingRow, key: VanBookingColumnKey): string {
     switch (key) {
         case 'status': return bookingStatus(b).label
-        case 'customer': return b.passengers.length ? b.passengers.map((p) => p.name).join(', ') : (b.guest_name ?? '')
+        case 'customer': return b.passengers.length ? b.passengers.map((p) => p.name).join(', ') : `${b.guest_name ?? ''}${isAgentBooking(b) ? ' (agent)' : ''}`
         case 'pax': return String(b.pax_count)
         case 'pickupPoint': return b.pickup_point_name ?? ''
         // On a trip, the trip's times.

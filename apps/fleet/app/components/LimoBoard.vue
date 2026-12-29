@@ -339,17 +339,18 @@ function timeRange(items: LimoRow[]): string {
     return times.length === 1 ? times[0]! : `${times[0]} - ${times.at(-1)}`
 }
 
-function statusBreakdown(items: LimoRow[]) {
-    if (items.length === 0) return [{ color: UNSET_STATUS_COLOR, percent: 100 }]
-    const counts = new Map<string, { color: string; count: number }>()
+/** How many of these bookings show each status, most first: beside the date (user, 29 Dec 2026) and in the summary row. */
+function statusCounts(items: LimoRow[]) {
+    const counts = new Map<string, { key: string; label: string; color: string; count: number }>()
     for (const item of items) {
         const shown = shownStatus(item)
-        const seen = counts.get(shown.key)
-        counts.set(shown.key, { color: shown.color, count: (seen?.count ?? 0) + 1 })
+        counts.set(shown.key, { ...shown, count: (counts.get(shown.key)?.count ?? 0) + 1 })
     }
-    return [...counts.values()]
-        .sort((a, b) => b.count - a.count)
-        .map(({ color, count }) => ({ color, percent: (count / items.length) * 100 }))
+    return [...counts.values()].sort((a, b) => b.count - a.count)
+}
+function statusBreakdown(items: LimoRow[]) {
+    if (items.length === 0) return [{ color: UNSET_STATUS_COLOR, percent: 100 }]
+    return statusCounts(items).map(({ color, count }) => ({ color, percent: (count / items.length) * 100 }))
 }
 
 // ---------------------------------------------------------------- popovers (status and pickers)
@@ -603,12 +604,15 @@ function deletePicked() {
                 <p v-else-if="groups.length === 0" class="py-2 text-sm text-(--gm-board-placeholder)">{{ dateFilter ? 'No bookings on this date.' : 'No bookings this month.' }}</p>
 
                 <div v-for="group in groups" :key="group.date" class="mb-2">
-                    <div class="flex items-center" style="height: 40px">
+                    <div class="flex flex-wrap items-center gap-y-1 py-1" style="min-height: 40px">
                         <div class="sticky left-0 z-20 flex items-center gap-1.5 bg-zinc-900 pr-4">
                             <button type="button" class="flex size-5 items-center justify-center" :style="{ color: group.color }" :aria-label="`Fold ${group.title}`" @click="collapsed[group.date] = !collapsed[group.date]">
                                 <UIcon name="i-bxf-chevron-down" class="size-5 transition-transform" :class="{ '-rotate-90': collapsed[group.date] }" />
                             </button>
                             <span class="text-[15px] font-bold" :style="{ color: group.color }">{{ group.title }}</span>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <span v-for="s in statusCounts(group.items)" :key="s.key" class="rounded px-2 py-0.5 text-[12px] font-medium" :style="colorStyle(s.color)">{{ s.label }} <b>{{ s.count }}</b></span>
                         </div>
                     </div>
 

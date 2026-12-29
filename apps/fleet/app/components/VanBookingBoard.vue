@@ -200,7 +200,7 @@ const tripBookings = computed(() => {
         .sort((x, y) => x.reference.localeCompare(y.reference))
 })
 const tripLines = computed(() => tripBookings.value.flatMap((b) =>
-    (b.passengers.length ? b.passengers : [{ seq: 1, name: b.guest_name ?? '', id_no: null, phone: b.guest_phone }])
+    passengerLines(b)
         .map((p) => ({ booking: b, name: p.name, id_no: p.id_no }))))
 function openTrip(b: VanBookingRow) {
     Object.assign(tripView, { open: true, booking: b })
@@ -581,8 +581,9 @@ const tripCols = VAN_BOOKING_COLUMNS
                     </div>
                 </form>
                 <div v-else-if="paxView.booking" class="space-y-3">
-                    <p class="text-sm">Contact: <span class="font-medium">{{ paxView.booking.guest_phone || '-' }}</span></p>
-                    <table class="min-w-full text-sm">
+                    <p class="text-sm">{{ isAgentBooking(paxView.booking) ? `Agent: ${paxView.booking.guest_name ?? '-'} · ` : '' }}Contact: <span class="font-medium">{{ paxView.booking.guest_phone || '-' }}</span></p>
+                    <p v-if="isAgentBooking(paxView.booking)" class="text-sm text-gray-500">{{ paxView.booking.pax_count }} pax, booked by the agent without passenger names.</p>
+                    <table v-else class="min-w-full text-sm">
                         <thead class="text-left text-[11px] uppercase tracking-wider text-gray-500">
                             <tr><th class="w-10 px-3 py-1.5">No</th><th class="px-3 py-1.5">Name</th><th class="px-3 py-1.5">Genting ID</th></tr>
                         </thead>
@@ -596,7 +597,7 @@ const tripCols = VAN_BOOKING_COLUMNS
                     </table>
                     <div class="flex justify-end gap-2">
                         <UButton icon="i-bx-printer" label="Receipt" color="neutral" variant="outline" size="sm" @click="openReceipt(paxView.booking)" />
-                        <UButton v-if="canWrite && !CLOSED_BOOKING.includes(paxView.booking.status)" icon="i-bx-edit" label="Edit passengers" size="sm" @click="editPassengers" />
+                        <UButton v-if="canWrite && !CLOSED_BOOKING.includes(paxView.booking.status) && !isAgentBooking(paxView.booking)" icon="i-bx-edit" label="Edit passengers" size="sm" @click="editPassengers" />
                     </div>
                 </div>
             </template>

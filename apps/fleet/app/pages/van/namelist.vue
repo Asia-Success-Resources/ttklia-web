@@ -49,7 +49,7 @@ onMounted(async () => {
 const first = computed(() => bookings.value[0] ?? null)
 const lines = computed(() =>
     [...bookings.value].sort((a, b) => a.reference.localeCompare(b.reference)).flatMap((b) =>
-        (b.passengers.length ? b.passengers : [{ seq: 1, name: b.guest_name ?? '', id_no: null, phone: b.guest_phone }]).map((p) => ({
+        passengerLines(b).map((p) => ({
             name: p.name, member: p.id_no ?? '', reservation: b.reference,
         })),
     ),
