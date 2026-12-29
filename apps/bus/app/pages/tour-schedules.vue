@@ -208,6 +208,7 @@ const activeItems = [{ label: 'Active', value: true }, { label: 'Inactive', valu
         </OpsFormField>
         <OpsFormField label="Total Seats" required :error="fieldError('total_seats')"><UInput v-model="form.data.total_seats" type="number" min="0" class="w-full" /></OpsFormField>
         <OpsFormField label="Available Seats" required :error="fieldError('available_seats')"><UInput v-model="form.data.available_seats" type="number" min="0" class="w-full" /></OpsFormField>
+        <p class="text-xs text-gray-500 sm:col-span-2 dark:text-gray-400">Routes of a tour leaving the same origin at the same date and time are one bus: they share its seats.</p>
         <OpsFormField label="Return Leg Only" :error="fieldError('is_return_leg')"><USelect v-model="form.data.is_return_leg" :items="yesNo" class="w-full" /></OpsFormField>
         <OpsFormField label="Status" :error="fieldError('is_active')"><USelect v-model="form.data.is_active" :items="activeItems" class="w-full" /></OpsFormField>
     </OpsFormModal>
