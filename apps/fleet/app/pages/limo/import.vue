@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { readXlsx } from '~/utils/xlsxRead'
 import { ggmSheetDate, underBodyLimit } from '~/utils/ggmSheet'
+import { LIMO_V1_COLUMNS, parseLimoV1, type LimoV1File } from '~/utils/limoV1'
 import { LIMO_SHEET_COLUMNS, parseLimoSheets, type LimoSheetDay, type LimoSheetRow } from '~/utils/limoSheet'
 
 // Import the limo daily trip sheet into limo bookings (user, 9 Dec 2026: "Same sheet as GGM Daily but different
@@ -8,6 +9,8 @@ import { LIMO_SHEET_COLUMNS, parseLimoSheets, type LimoSheetDay, type LimoSheetR
 // 2. Preview: each day is worked out without saving (POST …/fleet/bookings/import, dry_run): RSVNs already booked that
 // day are left alone, the rest become Genting bookings with the zones, fare, status (the RSVN cell's colour) and the
 // car and driver found. 3. Import saves it, one day at a time. Permission: fleet.limo.write
+// The v1 system's booking export (Reports, bookings.xlsx; user, 29 Dec 2026) goes the same way: told apart by its
+// headings (utils/limoV1.ts), and sent to POST …/fleet/bookings/import-v1, which keeps v1's charges.
 useHead({ title: 'Import limo sheet' })
 
 interface RowResult {
@@ -34,6 +37,8 @@ const progress = ref('')
 const fileName = ref('')
 const days = ref<LimoSheetDay[]>([])
 const otherSheets = ref<string[]>([])
+/** Set when the file is a v1 export. */
+const v1 = ref<LimoV1File | null>(null)
 const chosen = ref<Record<string, boolean>>({})
 const preview = ref<Record<string, DayResult>>({})
 const saved = ref<Record<string, DayResult>>({})
@@ -51,14 +56,16 @@ async function pickFile(e: Event) {
             names.push(name)
             return ggmSheetDate(name) !== null
         }, LIMO_SHEET_COLUMNS, true)
-        days.value = parseLimoSheets(sheets)
-        otherSheets.value = names.filter(n => !ggmSheetDate(n))
+        v1.value = sheets.length ? null : parseLimoV1(await readXlsx(file, () => true, LIMO_V1_COLUMNS))
+        days.value = v1.value?.days ?? parseLimoSheets(sheets)
+        otherSheets.value = v1.value ? [] : names.filter(n => !ggmSheetDate(n))
         chosen.value = Object.fromEntries(days.value.map(d => [d.date, d.rows.length > 0]))
         fileName.value = file.name
         preview.value = {}
         saved.value = {}
         step.value = 'pick'
-        if (!days.value.length) toast.add({ title: 'No sheet named DDMMYYYY in this file', color: 'warning', icon: 'i-bx-alert-circle' })
+        if (v1.value && !v1.value.count) toast.add({ title: 'This v1 export has no bookings in it', description: 'Export it again from v1 with the dates and vehicle type you need.', color: 'warning', icon: 'i-bx-alert-circle' })
+        else if (!v1.value && !days.value.length) toast.add({ title: 'Not a daily sheet or a v1 export', description: 'No sheet named DDMMYYYY, and no Refn and Total Charges headings.', color: 'warning', icon: 'i-bx-alert-circle' })
     } catch (err) {
         toast.add({ title: 'Cannot read this file', description: err instanceof Error ? err.message : String(err), color: 'error', icon: 'i-bx-alert-circle' })
     } finally {
@@ -70,6 +77,13 @@ const send = (r: LimoSheetRow) => [r.no, r.time, r.rsvn, r.from, r.to, r.plate, 
 async function runDay(day: LimoSheetDay, dryRun: boolean): Promise<DayResult> {
     const out: DayResult = { rows: [], error: null }
     try {
+        if (day.v1) {
+            for (const part of underBodyLimit(day.rows, p => ({ date: day.date, dry_run: dryRun, rows: p.map(r => r.v1) }), 6500)) {
+                const res = await api.post<{ data: { rows: RowResult[] } }>('/fleet/bookings/import-v1', { date: day.date, dry_run: dryRun, rows: part.map(r => r.v1) })
+                out.rows.push(...res.data.rows.map(r => ({ ...r, row: part[r.i]! })))
+            }
+            return out
+        }
         for (const part of underBodyLimit(day.rows, p => ({ date: day.date, dry_run: dryRun, rows: p.map(send) }), 6500)) {
             const res = await api.post<{ data: { rows: RowResult[] } }>('/fleet/bookings/import', { date: day.date, dry_run: dryRun, rows: part.map(send) })
             out.rows.push(...res.data.rows.map(r => ({ ...r, row: part[r.i]! })))
@@ -115,6 +129,9 @@ const totals = computed(() => chosenDays.value.reduce((t, d) => {
     const s = summary(shown.value[d.date])
     return { exists: t.exists + s.exists, create: t.create + s.create, cars: t.cars + s.cars }
 }, { exists: 0, create: 0, cars: 0 }))
+const ringgit = (n: number) => `RM ${n.toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+/** The rows read do not add up to the export's own Grand Total: a row was lost or changed. */
+const v1Off = computed(() => !!v1.value && v1.value.grandTotal !== null && Math.abs(v1.value.grandTotal - v1.value.total) >= 0.01)
 const rm = (sen: number | undefined) => (sen ? `RM ${(sen / 100).toFixed(2)}` : '')
 const dayLabel = (ymdStr: string) => new Date(`${ymdStr}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
 </script>
@@ -124,8 +141,9 @@ const dayLabel = (ymdStr: string) => new Date(`${ymdStr}T00:00:00`).toLocaleDate
         <OpsBreadcrumb title="Import limo sheet" />
         <div class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-(--ops-border) bg-(--ops-card) px-5 py-4">
             <div>
-                <h3 class="text-base font-medium text-gray-800 dark:text-white/90">Import limo daily trip sheet</h3>
-                <p class="text-sm text-gray-500">Each sheet named DDMMYYYY is one day. Read by the header row: time, RSVN, from, to, vehicle no, driver, flight no and remark; the RSVN cell's colour is the status.</p>
+                <h3 class="text-base font-medium text-gray-800 dark:text-white/90">Import limo bookings</h3>
+                <p class="text-sm text-gray-500"><b>v1 export</b> (bookings.xlsx from v1's Reports): one booking a row, with v1's own charges.</p>
+                <p class="text-sm text-gray-500"><b>Daily trip sheet</b>: each sheet named DDMMYYYY is one day. Read by the header row: time, RSVN, from, to, vehicle no, driver, flight no and remark; the RSVN cell's colour is the status.</p>
             </div>
             <div class="flex items-center gap-2">
                 <UButton to="/limo" label="Limo bookings" icon="i-bx-car" color="neutral" variant="outline" />
@@ -138,6 +156,14 @@ const dayLabel = (ymdStr: string) => new Date(`${ymdStr}T00:00:00`).toLocaleDate
 
         <UAlert v-if="!canWrite" color="warning" variant="soft" icon="i-bx-lock" title="You need limo bookings (write) to import." class="mb-4" />
         <UAlert v-if="busy && progress" color="info" variant="soft" icon="i-bx-loader-lines" :title="progress" class="mb-4" />
+
+        <UAlert
+            v-if="v1?.count" color="warning" variant="soft" icon="i-bx-alert-circle" class="mb-4"
+            :title="`v1 export: ${v1.count} bookings, ${ringgit(v1.total)}`"
+            description="v1's export does not say which bookings were cancelled, or the vehicle type. Cancelled ones come in like the others, and vans too if the export was for all types: choose the limo type in v1 before exporting."
+        />
+        <UAlert v-if="v1Off" color="error" variant="soft" icon="i-bx-error" class="mb-4" :title="`The rows add up to ${ringgit(v1!.total)} but the file's Grand Total is ${ringgit(v1!.grandTotal!)}. Check the file before importing.`" />
+        <UAlert v-if="v1?.undated.length" color="error" variant="soft" icon="i-bx-error" class="mb-4" :title="`${v1.undated.length} row${v1.undated.length === 1 ? '' : 's'} with no readable date, left out`" :description="v1.undated.slice(0, 10).map(u => `Row ${u.line}: ${u.text}`).join('; ')" />
 
         <!-- 1. Days -->
         <div v-if="days.length" class="mb-4 rounded-xl border border-(--ops-border) bg-(--ops-card)">
@@ -171,7 +197,8 @@ const dayLabel = (ymdStr: string) => new Date(`${ymdStr}T00:00:00`).toLocaleDate
                     <p class="text-sm font-medium text-gray-800 dark:text-white">
                         {{ step === 'done' ? 'Imported' : 'Preview, nothing saved yet' }}: {{ totals.create }} new bookings · {{ totals.cars }} cars assigned · {{ totals.exists }} already here
                     </p>
-                    <p class="text-xs text-gray-500">Already here: that RSVN is booked on that day, so it is left as it is. New: a Genting booking with the zones, fare, status and car found.</p>
+                    <p v-if="v1" class="text-xs text-gray-500">Already here: that Refn is booked on that day, so it is left as it is. New: a limo booking with v1's total, the zones, car and driver found, and v1's commission as the driver's pay.</p>
+                    <p v-else class="text-xs text-gray-500">Already here: that RSVN is booked on that day, so it is left as it is. New: a Genting booking with the zones, fare, status and car found.</p>
                 </div>
                 <UButton v-if="step === 'preview'" :label="`Import ${chosenDays.length} day${chosenDays.length === 1 ? '' : 's'}`" icon="i-bx-check" :loading="busy" :disabled="!totals.create" @click="runAll(false)" />
                 <UButton v-else to="/limo" label="Open limo bookings" icon="i-bx-arrow-right" />
@@ -181,7 +208,7 @@ const dayLabel = (ymdStr: string) => new Date(`${ymdStr}T00:00:00`).toLocaleDate
                     <button type="button" class="flex w-full flex-wrap items-center justify-between gap-2 px-5 py-2.5 text-left hover:bg-gray-50 dark:hover:bg-white/5" @click="open[d.date] = !open[d.date]">
                         <span class="flex items-center gap-2 text-sm font-medium">
                             <UIcon :name="open[d.date] ? 'i-bx-chevron-down' : 'i-bx-chevron-right'" class="size-4" />
-                            {{ dayLabel(d.date) }} <span class="text-xs font-normal text-gray-500">sheet {{ d.sheet }}</span>
+                            {{ dayLabel(d.date) }} <span v-if="!d.v1" class="text-xs font-normal text-gray-500">sheet {{ d.sheet }}</span>
                         </span>
                         <span v-if="shown[d.date]?.error" class="text-sm text-red-600">{{ shown[d.date]!.error }}</span>
                         <span v-else class="text-xs text-gray-500">

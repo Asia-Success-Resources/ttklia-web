@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { PaymentMethod } from '~/types/sale'
+import type { PrintedTourReceipt } from '~/utils/tourReceipt'
 import type { PrintedTicket } from '~/composables/useBoardingPassPrint'
 
 // Booking page, laid out as ttklia-v2's admin/bus/bookings/{id} (bookings/show.blade.php), in v3's own styling:
@@ -51,6 +52,8 @@ interface Booking {
     platform: string | null
     company_name: string | null
     travel_date: string | null
+    /** A tour order's departure (user, 29 Dec 2026); null for a tour sold without one. */
+    departure: { origin: string | null; destination: string | null; date: string; time: string | null } | null
     total_pax: number | null
     total_sen: number
     is_collection: boolean
@@ -69,6 +72,7 @@ interface Booking {
         card: Partial<Record<'card_no' | 'card_scheme' | 'approval_code' | 'rrn' | 'trace_no' | 'batch_no' | 'status', string>> & { amount_sen?: number } | null
     } | null
     bus_tickets: PrintedTicket[]
+    tour_receipt?: PrintedTourReceipt | null
     refund_status?: string | null
     refund?: {
         id: number; status: string; amount_sen: number; reason: string; reject_reason: string | null
@@ -235,6 +239,10 @@ const ownRequest = computed(() => !!refund.value?.requested_by_uuid && refund.va
 const decidable = computed(() => refund.value?.status === 'requested' && can('bus.refunds.approve'))
 const refundAction = useRefundDecision(load)
 const printable = computed(() => !!b.value && ['paid', 'partially_refunded'].includes(b.value.status) && b.value.bus_tickets.length > 0)
+const isTour = computed(() => b.value?.kind === 'tour')
+// The tour receipt as it prints, shown beside the details like the boarding passes.
+const receiptImage = ref('')
+watch(() => b.value?.tour_receipt, async (r) => { receiptImage.value = r ? await tourReceiptImage(r) : '' })
 const typeSummary = computed(() => {
     const counts: Record<string, number> = {}
     for (const t of b.value?.tickets ?? []) {
@@ -250,8 +258,8 @@ const methodLabels: Record<string, string> = {
 }
 
 const stats = computed(() => [
-    { label: 'Destination', icon: 'i-bx-map', value: b.value?.zone ?? b.value?.title ?? '-', tone: 'bg-info/10 text-info' },
-    { label: 'Departure', icon: 'i-bx-clock', value: klTime(departs.value, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }), tone: 'bg-primary/10 text-primary' },
+    { label: 'Destination', icon: 'i-bx-map', value: b.value?.zone ?? b.value?.departure?.destination ?? b.value?.title ?? '-', tone: 'bg-info/10 text-info' },
+    { label: 'Departure', icon: 'i-bx-clock', value: departs.value ? klTime(departs.value, { day: '2-digit', month: '2-digit', year: 'numeric', ...(b.value?.departure && !b.value.departure.time ? {} : { hour: '2-digit', minute: '2-digit' }) }) : '-', tone: 'bg-primary/10 text-primary' },
     { label: 'Total Price', icon: 'i-bx-dollar-circle', value: b.value ? formatSen(b.value.total_sen) : '-', tone: 'bg-success/10 text-success' },
     {
         label: 'Status',
@@ -264,6 +272,17 @@ const stats = computed(() => [
 const details = computed<[string, string][]>(() => {
     const x = b.value
     if (!x) return []
+    if (isTour.value) {
+        return [
+            ['Code', x.code],
+            ['Tour', x.tour_receipt?.tour ?? x.title ?? '-'],
+            ['From', x.departure?.origin ?? '-'],
+            ['To', x.departure?.destination ?? '-'],
+            ['Date', x.departure ? formatDate(x.departure.date) : '-'],
+            ['Departure Time', x.departure?.time ? klTime(departs.value, { hour: '2-digit', minute: '2-digit' }) : '-'],
+            ['Total Pax', String(x.total_pax ?? '-')],
+        ]
+    }
     const t = x.tickets[0]
     return [
         ['Code', x.code],
@@ -464,6 +483,17 @@ const h3 = 'mb-4 border-b border-(--ops-border) pb-2 text-lg font-semibold text-
                         <UButton v-if="editable" label="Edit Info" icon="i-bx-edit" color="neutral" variant="outline" @click="askEdit" />
                         <UButton v-if="reschedulable" label="Reschedule" icon="i-bx-calendar" color="neutral" variant="outline" @click="rescheduling = true" />
                         <UButton v-if="cancellable" label="Cancel Booking" icon="i-bx-x-circle" color="error" @click="askCancel" />
+                    </div>
+                </div>
+
+                <!-- Tour receipt -->
+                <div v-if="receiptImage" class="lg:col-span-5 xl:col-span-4">
+                    <div :class="card" class="sticky top-24 p-6">
+                        <div class="mb-4 flex items-center justify-between gap-3 border-b border-(--ops-border) pb-4">
+                            <h3 class="text-lg font-semibold text-gray-800 dark:text-white/90">Tour Receipt</h3>
+                            <UButton label="Print Receipt" icon="i-bx-printer" :loading="printer.printing.value === b.uuid" @click="printer.print(b.uuid)" />
+                        </div>
+                        <img :src="receiptImage" alt="Tour receipt" class="mx-auto w-full max-w-72 rounded bg-white shadow-sm">
                     </div>
                 </div>
 

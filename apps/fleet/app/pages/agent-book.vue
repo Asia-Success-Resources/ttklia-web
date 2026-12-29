@@ -163,7 +163,9 @@ const showDate = (d: string) => d.split('-').reverse().join('/')
                     <dd>{{ booked.agent_name }} · {{ booked.group }}</dd>
                     <dt class="text-gray-500">Date 日期</dt>
                     <dd>{{ showDate(booked.date) }}</dd>
-                    <dt class="text-gray-500">Passengers 乘客 ({{ booked.passengers.length }})</dt>
+                    <dt class="text-gray-500">Pax 人数</dt>
+                    <dd>{{ booked.passengers.length }}</dd>
+                    <dt class="text-gray-500">Passengers 乘客</dt>
                     <dd>{{ booked.passengers.join(', ') }}</dd>
                     <dt class="text-gray-500">Pickup 接送地点</dt>
                     <dd>{{ booked.pickup_point }}</dd>
@@ -218,7 +220,10 @@ const showDate = (d: string) => d.split('-').reverse().join('/')
                     </template>
 
                     <template v-else-if="group">
-                        <UFormField :label="`Who is going? 谁出行？ (${form.passenger_ids.length})`" :description="`At most ${VAN_PAX}, one van 每次最多${VAN_PAX}人`" required :error="errors.passenger_ids">
+                        <!-- Not a UFormField: it gives every checkbox in it the same id, so a tap on one name ticked the first person. -->
+                        <fieldset>
+                            <legend class="text-sm font-medium">Who is going? 谁出行？<span class="text-red-500">*</span></legend>
+                            <p class="text-sm text-gray-500">At most {{ VAN_PAX }}, one van 每次最多{{ VAN_PAX }}人</p>
                             <ul class="divide-y divide-(--ops-border)">
                                 <li v-for="p in group.passengers" :key="p.id" class="flex items-center justify-between gap-2 py-2">
                                     <UCheckbox
@@ -231,7 +236,12 @@ const showDate = (d: string) => d.split('-').reverse().join('/')
                                     <UButton icon="i-bx-trash" color="error" variant="ghost" size="xs" :aria-label="`Remove ${p.name}`" @click="removePassenger(p)" />
                                 </li>
                             </ul>
-                        </UFormField>
+                            <p v-if="errors.passenger_ids" class="text-sm text-error">{{ errors.passenger_ids }}</p>
+                        </fieldset>
+                        <div class="flex items-center justify-between rounded-lg border border-(--ops-border) px-4 py-3">
+                            <span class="text-sm font-medium">人数 Number of Pax</span>
+                            <span class="text-2xl font-semibold" aria-live="polite">{{ form.passenger_ids.length }}</span>
+                        </div>
                         <UButton label="Add people 加人" icon="i-bx-user-plus" size="sm" variant="outline" @click="startDraft('people')" />
                     </template>
                 </div>

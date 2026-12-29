@@ -7,6 +7,7 @@ import type { Leaflet } from '../utils/leaflet'
 // `focus` moves the view to one place (`zoom` left out: not closer than it is). An `alert` marker has a red dashed frame.
 // The selected marker opens the `popup` slot. `places` are pickup points and the like (click emits
 // `pickPlace`; `pickedPlace` is drawn larger); `pin` marks where an alert was.
+// A marker that moved since the last refresh glides to its new place.
 // The view fits everything the first time there is something to show; a later refresh leaves the user's view alone.
 const props = withDefaults(defineProps<{
     markers?: { id: number; lat: number; lng: number; label: string; shape: ReturnType<typeof vehicleShape>; state: string; heading: number | null; muted?: boolean; selected?: boolean; alert?: boolean }[]
@@ -77,16 +78,45 @@ function drawPlaces() {
     }
 }
 
+/** Where each vehicle is drawn now, by id: where its glide starts. */
+let drawnAt = new Map<number, [number, number]>()
+let gliding = 0
+const GLIDE_MS = 1500
+function glide(moves: { id: number; marker: Leaflet; from: [number, number]; to: [number, number]; selected: boolean }[]) {
+    const start = performance.now()
+    const step = (t: number) => {
+        const part = Math.min(1, Math.max(0, (t - start) / GLIDE_MS))
+        for (const m of moves) {
+            const at: [number, number] = [m.from[0] + (m.to[0] - m.from[0]) * part, m.from[1] + (m.to[1] - m.from[1]) * part]
+            m.marker.setLatLng(at)
+            drawnAt.set(m.id, at)
+            if (m.selected) bubble?.setLatLng(at)
+        }
+        gliding = part < 1 ? requestAnimationFrame(step) : 0
+    }
+    gliding = requestAnimationFrame(step)
+}
+
 function draw() {
     if (!map) return
+    cancelAnimationFrame(gliding)
+    const before = drawnAt
+    drawnAt = new Map()
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const moves: Parameters<typeof glide>[0] = []
     layer?.remove()
     layer = L.layerGroup().addTo(map)
     for (const m of props.markers) {
-        const marker = L.marker([m.lat, m.lng], { icon: icon(m), title: m.label, zIndexOffset: m.selected ? 1000 : 0 }).on('click', () => emit('pick', m.id)).addTo(layer)
+        const to: [number, number] = [m.lat, m.lng]
+        const was = before.get(m.id)
+        const from = !still && was && (was[0] !== to[0] || was[1] !== to[1]) ? was : to
+        drawnAt.set(m.id, from)
+        const marker = L.marker(from, { icon: icon(m), title: m.label, zIndexOffset: m.selected ? 1000 : 0 }).on('click', () => emit('pick', m.id)).addTo(layer)
         if (props.labels || m.selected) {
             const className = `fleet-plate${m.muted ? ' fleet-plate-muted' : ''}${m.selected ? ' fleet-plate-picked' : ''}`
             marker.bindTooltip(text(m.label), { permanent: true, direction: 'right', offset: [14, 0], className })
         }
+        if (from !== to) moves.push({ id: m.id, marker, from, to, selected: !!m.selected })
     }
     const path = props.path.map((p) => [p.lat, p.lng])
     if (path.length) {
@@ -103,6 +133,7 @@ function draw() {
     }
     if (props.pin) L.circleMarker([props.pin.lat, props.pin.lng], { radius: 9, color: '#dc2626', weight: 3, fillColor: '#fecaca', fillOpacity: 0.9 }).bindTooltip(text(props.pin.label), { permanent: true, direction: 'top', offset: [0, -8] }).addTo(layer)
     drawPopup()
+    if (moves.length) glide(moves)
     const all = [...props.markers.map((m) => [m.lat, m.lng]), ...path]
     if (all.length && !fitted) {
         map.fitBounds(all, { padding: [30, 30], maxZoom: 15 })
@@ -128,6 +159,7 @@ onMounted(async () => {
     }
 })
 onBeforeUnmount(() => {
+    cancelAnimationFrame(gliding)
     resized?.disconnect()
     map?.remove()
     map = null
@@ -138,7 +170,8 @@ function fitAll() {
     draw()
 }
 defineExpose({ fitAll })
-watch(() => [props.markers, props.labels, props.pin], draw)
+// By value: a refresh that changed nothing on the map does not redraw it.
+watch(() => JSON.stringify([props.markers, props.labels, props.pin]), draw)
 // After the slot is filled: Leaflet measures the popup when it opens.
 watch(() => props.popup, drawPopup, { flush: 'post' })
 watch(() => [props.places, props.pickedPlace], drawPlaces)

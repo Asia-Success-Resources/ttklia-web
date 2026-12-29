@@ -7,19 +7,30 @@ useHead({ title: 'Tour orders' })
 
 interface Row extends Record<string, unknown> {
     uuid: string
+    title: string | null
+    travel_date: string | null
+    departure: { origin: string | null; destination: string | null; date: string; time: string | null } | null
+    contact_name: string | null
     channel: string
-    subtotal_sen: number
-    sst_sen: number
-    discount_sen: number
+    total_pax: number | null
     total_sen: number
+    status: string
+    created_at: string
 }
 
+const { resolveTo } = useOpsShell()
 const columns: TableColumn<Row>[] = [
-    { accessorKey: 'channel', header: 'Channel' },
-    { accessorKey: 'subtotal_sen', header: 'Subtotal (RM)', cell: ({ row }) => formatSen(row.original.subtotal_sen as number | null) },
-    { accessorKey: 'sst_sen', header: 'Sst (RM)', cell: ({ row }) => formatSen(row.original.sst_sen as number | null) },
-    { accessorKey: 'discount_sen', header: 'Discount (RM)', cell: ({ row }) => formatSen(row.original.discount_sen as number | null) },
-    { accessorKey: 'total_sen', header: 'Total (RM)', cell: ({ row }) => formatSen(row.original.total_sen as number | null) },
+    { accessorKey: 'uuid', header: 'Code', cell: ({ row }) => h(resolveComponent('NuxtLink'), { to: resolveTo(`/bookings/${row.original.uuid}`), class: 'font-medium text-primary hover:underline' }, () => row.original.uuid.slice(0, 8).toUpperCase()) },
+    { accessorKey: 'title', header: 'Tour', cell: ({ row }) => row.original.title?.replace(/ - [^-]*$/, '') ?? '-' },
+    { id: 'route', header: 'Route', cell: ({ row }) => [row.original.departure?.origin, row.original.departure?.destination].filter(Boolean).join(' → ') || '-' },
+    { id: 'date', header: 'Date', cell: ({ row }) => (row.original.departure ? formatDate(row.original.departure.date) : '-') },
+    { id: 'time', header: 'Time', cell: ({ row }) => (row.original.departure?.time ? klTime(row.original.travel_date, { hour: '2-digit', minute: '2-digit' }) : '-') },
+    { accessorKey: 'contact_name', header: 'Customer', cell: ({ row }) => row.original.contact_name ?? '-' },
+    { accessorKey: 'total_pax', header: 'Pax' },
+    { accessorKey: 'total_sen', header: 'Total', cell: ({ row }) => formatSen(row.original.total_sen) },
+    { accessorKey: 'status', header: 'Status', cell: ({ row }) => h(resolveComponent('UBadge'), { label: orderStatusLabel(row.original), color: orderStatusColor(row.original.status), variant: 'soft' }) },
+    { accessorKey: 'channel', header: 'Channel', cell: ({ row }) => row.original.channel.charAt(0).toUpperCase() + row.original.channel.slice(1) },
+    { accessorKey: 'created_at', header: 'Sold At', cell: ({ row }) => formatDateTime(row.original.created_at) },
 ]
 
 const search = ref('')

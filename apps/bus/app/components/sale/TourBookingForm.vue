@@ -4,20 +4,36 @@ import type { PaymentMethod, SalePassenger } from '~/types/sale'
 // "Tour Booking" tab, laid out like today's TourBookingForm.vue: tour, package, date or
 // schedule and tickets on the left, Summary and payment on the right, passengers below.
 // Tours are catalog items of type tour; POST /orders type tour, then POST /orders/{uuid}/pay.
-// The first passenger is the contact. TODO(api): tour schedules (no table yet, doc 18) and child/senior prices.
+// The first passenger is the contact. A tour with departures coming up (Tour Schedules) is sold for one of them: date,
+// route (the departure's destination), then time (user, 29 Dec 2026: the Airport Transfer to KLIA T1 and T2).
 const emit = defineEmits<{ created: [] }>()
 // Printed right after payment, as the bus booking's passes (user, 19 Dec 2026): the tour receipt on the 80 mm roll.
 const printer = useBoardingPassPrint()
 
 interface Tour { id: number; name: string; price_sen: number; is_active: boolean }
-interface Schedule { uuid: string; date: string; time_text: string; available_seats: number | null }
+interface TourInfo { id: number; catalog_item_id: number | null; adult_price_rm: number | null; child_price_rm: number | null; senior_price_rm: number | null; upcoming_schedules_count: number | null }
+interface Schedule {
+    id: number
+    date: string
+    time: string | null
+    origin: string | null
+    destination: string | null
+    available_seats: number
+    effective_adult_price_rm: number | null
+    effective_child_price_rm: number | null
+    effective_senior_price_rm: number | null
+}
 
 const tours = useApiAll<Tour>({ path: '/catalog-items', workspaceScoped: true, query: { type: 'tour', is_active: 1 } })
-onMounted(() => tours.load())
+// The tours behind the catalog items: fares by age group, and whether departures are coming up.
+const infos = useApiAll<TourInfo>({ path: '/tours', workspaceScoped: true })
+onMounted(() => { tours.load(); infos.load() })
 const schedules = ref<Schedule[]>([])
+const schedulesLoading = ref(false)
 
 const tour = ref<Tour | undefined>()
 const date = ref('')
+const route = ref<string | null>(null)
 const schedule = ref<Schedule | undefined>()
 const tickets = reactive({ adult: 0, child: 0, senior: 0 })
 const passengers = ref<Record<string, SalePassenger>>({})
@@ -32,7 +48,48 @@ const pending = ref<{ uuid: string; key: string } | null>(null)
 // The API's warning that this phone number bought the same tour in the last 30 minutes (possible_duplicate).
 const duplicate = ref<string | null>(null)
 
-const hasSchedules = computed(() => schedules.value.length > 0)
+const info = computed(() => infos.rows.value.find((t) => t.catalog_item_id === tour.value?.id) ?? null)
+const hasSchedules = computed(() => (info.value?.upcoming_schedules_count ?? 0) > 0)
+const routeOf = (s: Schedule) => [s.origin, s.destination].filter(Boolean).join(' → ') || 'All routes'
+const routes = computed(() => [...new Set(schedules.value.map(routeOf))].sort())
+const times = computed(() => schedules.value.filter((s) => routeOf(s) === route.value))
+/** 24 h "14:00" as "02:00 PM", as the print shows it. */
+const timeText = (t: string | null) => {
+    if (!t) return 'Any time'
+    const [h = 0, m = 0] = t.split(':').map(Number)
+    return `${String(h % 12 || 12).padStart(2, '0')}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`
+}
+const nowKL = () => new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 16).replace('T', ' ')
+const closedText = (s: Schedule) => s.time && `${s.date} ${s.time}` < nowKL() ? 'Departed' : s.available_seats <= 0 ? 'Full' : null
+
+async function loadSchedules() {
+    const id = info.value?.id
+    const day = date.value
+    schedules.value = []
+    schedule.value = undefined
+    if (!id || !day || !hasSchedules.value) return
+    schedulesLoading.value = true
+    try {
+        const res = await api.get<{ data: Schedule[] }>(path('/tour-schedules'), { tour_id: id, is_active: 1, date_from: day, date_to: day, limit: 100 })
+        // The tour or date was changed while this was loading.
+        if (id !== info.value?.id || day !== date.value) return
+        schedules.value = res?.data ?? []
+        if (!route.value || !routes.value.includes(route.value)) route.value = routes.value.length === 1 ? routes.value[0]! : null
+    } catch (e) {
+        error.value = toProblem(e)?.detail ?? 'Unable to load the departure times.'
+    } finally {
+        schedulesLoading.value = false
+    }
+}
+watch([info, date], loadSchedules)
+watch(route, () => { schedule.value = undefined })
+watch(schedule, (s) => { if (s) error.value = null })
+/** Sen per ticket: the departure's fare, else the tour's, else the item's own price, as TourCatalog::unitSen. */
+const unitSen = (age: 'adult' | 'child' | 'senior') => {
+    const from = schedule.value ?? times.value[0]
+    const rm = from?.[`effective_${age}_price_rm`] ?? from?.effective_adult_price_rm ?? info.value?.[`${age}_price_rm`] ?? info.value?.adult_price_rm
+    return rm == null ? tour.value?.price_sen ?? 0 : Math.round(rm * 100)
+}
 const paxSlots = computed(() => {
     const slots: { key: string; label: string; short?: string }[] = []
     for (const [type, label] of [['adult', 'Adult'], ['child', 'Child'], ['senior', 'Senior']] as const) {
@@ -42,7 +99,7 @@ const paxSlots = computed(() => {
 })
 const totalPax = computed(() => tickets.adult + tickets.child + tickets.senior)
 // Shown before the order exists; the order's own total (from the API) is what gets charged.
-const totalSen = computed(() => (tour.value?.price_sen ?? 0) * totalPax.value)
+const totalSen = computed(() => tickets.adult * unitSen('adult') + tickets.child * unitSen('child') + tickets.senior * unitSen('senior'))
 const contact = computed(() => passengers.value[paxSlots.value[0]?.key ?? ''] ?? null)
 
 const api = useApi()
@@ -51,6 +108,10 @@ const path = (p: string) => api.workspacePath(slug.value ?? '', p)
 
 async function createTourBooking(allowDuplicate = false) {
     if (busy.value || !tour.value || !totalPax.value || !payment.value) return
+    if (hasSchedules.value && !schedule.value) {
+        error.value = 'Select the route and departure time.'
+        return
+    }
     if (!contact.value?.name || !contact.value?.phone) {
         error.value = 'Enter the first passenger\'s name and phone.'
         return
@@ -62,6 +123,7 @@ async function createTourBooking(allowDuplicate = false) {
         const body = {
             type: 'tour',
             catalog_item_id: tour.value.id,
+            tour_schedule_id: schedule.value?.id,
             tickets: { ...tickets },
             contact_name: contact.value.name,
             contact_phone: contact.value.phone,
@@ -83,6 +145,8 @@ async function createTourBooking(allowDuplicate = false) {
         passengers.value = {}
         payment.value = null
         paid.value = null
+        // The seats left have changed.
+        loadSchedules()
         emit('created')
         // TODO(api): print through the counter agent (doc 08) once counters have one.
         await printer.print(uuid)
@@ -94,7 +158,10 @@ async function createTourBooking(allowDuplicate = false) {
             duplicate.value = problem.detail ?? 'This customer already bought this tour.'
             return
         }
-        error.value = problem?.detail ?? problem?.title ?? 'Unable to create the tour booking.'
+        const message = problem?.detail ?? problem?.title ?? 'Unable to create the tour booking.'
+        // Someone else took the last seats, or the bus has left: show the times as they are now.
+        if (problem?.code === 'departure_full' || problem?.code === 'departure_closed') await loadSchedules()
+        error.value = message
     } finally {
         busy.value = false
     }
@@ -110,25 +177,52 @@ async function createTourBooking(allowDuplicate = false) {
                         <UFormField label="Select Tour" class="lg:col-span-2" required>
                             <USelectMenu v-model="tour" :items="tours.rows.value" label-key="name" placeholder="Search Tour" size="lg" class="w-full" />
                         </UFormField>
-                        <SaleDatePicker v-if="!hasSchedules" v-model="date" />
-                        <UFormField v-else label="Time" required>
-                            <USelectMenu
-                                v-model="schedule"
-                                :items="schedules"
-                                label-key="time_text"
-                                placeholder="Select time"
-                                size="lg"
-                                class="w-full"
-                            />
-                        </UFormField>
+                        <SaleDatePicker v-model="date" />
+                        <template v-if="hasSchedules">
+                            <!-- Fieldsets: a UFormField would give every button in it the same id. -->
+                            <fieldset class="lg:col-span-2">
+                                <legend class="mb-1 text-sm font-medium">Route <span class="text-error">*</span></legend>
+                                <div class="flex flex-wrap gap-2">
+                                    <UButton
+                                        v-for="r in routes"
+                                        :key="r"
+                                        :label="r"
+                                        size="lg"
+                                        icon="i-bx-map"
+                                        :variant="route === r ? 'solid' : 'outline'"
+                                        :aria-pressed="route === r"
+                                        @click="route = r"
+                                    />
+                                </div>
+                                <p v-if="!schedulesLoading && !routes.length" class="text-sm text-gray-500 dark:text-gray-400">No departures on this date.</p>
+                                <p v-else-if="schedulesLoading" class="text-sm text-gray-500 dark:text-gray-400">Loading departures…</p>
+                            </fieldset>
+                            <fieldset v-if="route && times.length" class="lg:col-span-2">
+                                <legend class="mb-1 text-sm font-medium">Time <span class="text-error">*</span></legend>
+                                <div class="flex flex-wrap gap-2">
+                                    <UButton
+                                        v-for="s in times"
+                                        :key="s.id"
+                                        size="lg"
+                                        :variant="schedule?.id === s.id ? 'solid' : 'outline'"
+                                        :aria-pressed="schedule?.id === s.id"
+                                        :disabled="!!closedText(s)"
+                                        @click="schedule = s"
+                                    >
+                                        <span class="font-semibold">{{ timeText(s.time) }}</span>
+                                        <span class="text-xs opacity-80">{{ closedText(s) ?? `${s.available_seats} seats left` }}</span>
+                                    </UButton>
+                                </div>
+                            </fieldset>
+                        </template>
                     </div>
 
                     <div v-show="tour" class="mt-6 border-t border-(--ops-border) pt-6">
                         <h3 class="mb-4 text-lg font-semibold text-gray-800 dark:text-white">Tickets</h3>
                         <div class="mb-4 space-y-1 text-sm text-gray-600 dark:text-gray-400">
-                            <div>Adult Ticket Price: {{ formatSen(tour?.price_sen ?? 0) }}</div>
-                            <div>Child Ticket Price: {{ formatSen(tour?.price_sen ?? 0) }}</div>
-                            <div>Senior Ticket Price: {{ formatSen(tour?.price_sen ?? 0) }}</div>
+                            <div>Adult Ticket Price: {{ formatSen(unitSen('adult')) }}</div>
+                            <div>Child Ticket Price: {{ formatSen(unitSen('child')) }}</div>
+                            <div>Senior Ticket Price: {{ formatSen(unitSen('senior')) }}</div>
                         </div>
                         <div class="flex gap-3">
                             <SaleTicketCount v-model="tickets.adult" label="Adult" />
@@ -153,6 +247,16 @@ async function createTourBooking(allowDuplicate = false) {
                             <dt class="text-sm font-medium text-gray-500 dark:text-gray-400">Date</dt>
                             <dd class="text-sm font-medium text-gray-900 dark:text-white">{{ formatDate(schedule?.date ?? date) }}</dd>
                         </div>
+                        <template v-if="hasSchedules">
+                        <div class="flex justify-between">
+                            <dt class="text-sm font-medium text-gray-500 dark:text-gray-400">Route</dt>
+                            <dd class="text-sm font-medium text-gray-900 dark:text-white">{{ route ?? '-' }}</dd>
+                        </div>
+                        <div class="flex justify-between">
+                            <dt class="text-sm font-medium text-gray-500 dark:text-gray-400">Time</dt>
+                            <dd class="text-sm font-medium text-gray-900 dark:text-white">{{ schedule ? timeText(schedule.time) : '-' }}</dd>
+                        </div>
+                        </template>
                         <div class="flex justify-between">
                             <dt class="text-sm font-medium text-gray-500 dark:text-gray-400">Adult Pax</dt>
                             <dd class="text-sm font-medium text-gray-900 dark:text-white">{{ tickets.adult }}</dd>

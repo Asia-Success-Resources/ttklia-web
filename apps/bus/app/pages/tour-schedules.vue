@@ -86,7 +86,7 @@ const str = (v: unknown) => (v === null || v === undefined ? '' : String(v))
 const blank = () => ({
     tour_id: '', tour_package_id: '0', origin: '', destination: '', date: '', time: '', adult_price_rm: '', child_price_rm: '',
     senior_price_rm: '', return_adult_price_rm: '', return_child_price_rm: '', return_senior_price_rm: '', total_seats: '',
-    available_seats: '', is_return_leg: false, is_active: true,
+    available_seats: '', is_return_leg: false, is_active: true, repeat_until: '',
 })
 const editing = ref<Row | null>(null)
 const { form, fieldError, show, submit } = useFormModal(blank)
@@ -114,6 +114,7 @@ async function save() {
     const body: Record<string, unknown> = Object.fromEntries(Object.entries(d).map(([k, v]) => [k, typeof v === 'string' ? (v.trim() === '' ? null : v.trim()) : v]))
     body.tour_id = d.tour_id ? Number(d.tour_id) : null
     body.tour_package_id = Number(d.tour_package_id) || null
+    if (editing.value || !body.repeat_until) delete body.repeat_until
     const ok = await submit(() => (editing.value ? api.patch(path(`/tour-schedules/${editing.value.id}`), body) : api.post(path('/tour-schedules'), body)))
     if (ok) {
         toast.add({ title: editing.value ? 'Schedule saved' : 'Schedule added', color: 'success' })
@@ -141,7 +142,7 @@ async function duplicate() {
 
 const del = useDeleteAction()
 const askDelete = (row: Row) => del.ask({
-    title: `Delete ${row.tour_name} on ${row.date}`,
+    title: `Delete ${row.tour_name} on ${formatDate(row.date)}`,
     message: 'The departure stops selling. Orders already made keep their details.',
     done: 'Schedule deleted',
     run: async () => { await api.del(path(`/tour-schedules/${row.id}`)); await reload() },
@@ -149,7 +150,7 @@ const askDelete = (row: Row) => del.ask({
 
 const columns = computed<TableColumn<Row>[]>(() => [
     { accessorKey: 'tour_name', header: 'Tour', cell: ({ row }) => row.original.package_name ? `${row.original.tour_name} · ${row.original.package_name}` : row.original.tour_name },
-    { accessorKey: 'date', header: 'Date' },
+    { accessorKey: 'date', header: 'Date', cell: ({ row }) => formatDate(row.original.date) },
     { accessorKey: 'time', header: 'Time', cell: ({ row }) => row.original.time ?? '—' },
     { accessorKey: 'origin', header: 'Origin', cell: ({ row }) => row.original.origin ?? '—' },
     { accessorKey: 'destination', header: 'Destination', cell: ({ row }) => row.original.destination ?? '—' },
@@ -200,6 +201,7 @@ const activeItems = [{ label: 'Active', value: true }, { label: 'Inactive', valu
         <OpsFormField label="Origin" :error="fieldError('origin')"><UInput v-model="form.data.origin" maxlength="120" class="w-full" /></OpsFormField>
         <OpsFormField label="Destination" :error="fieldError('destination')"><UInput v-model="form.data.destination" maxlength="120" class="w-full" /></OpsFormField>
         <OpsFormField label="Date" required :error="fieldError('date')"><UInput v-model="form.data.date" type="date" class="w-full" /></OpsFormField>
+        <OpsFormField v-if="!editing" label="Repeat Daily Until (blank: this date only)" :error="fieldError('repeat_until')"><UInput v-model="form.data.repeat_until" type="date" class="w-full" /></OpsFormField>
         <OpsFormField label="Time" :error="fieldError('time')"><UInput v-model="form.data.time" type="time" class="w-full" /></OpsFormField>
         <OpsFormField v-for="p in FARES" :key="p" :label="fareLabels[p]" :error="fieldError(p)">
             <UInput v-model="form.data[p]" inputmode="decimal" placeholder="Blank = the package or tour price" class="w-full" />

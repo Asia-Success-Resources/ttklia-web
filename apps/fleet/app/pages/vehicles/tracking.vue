@@ -5,7 +5,9 @@
 // and, under the arrow, v2's Distance report and Unbooked use (user, 23 Dec 2026: compare bookings with the trackers to
 // see misuse): drives no booking or trip covers. A vehicle in use now without one is marked in the list and on its popup. TrackExtreme's Send Command is left out: it can act on a moving vehicle,
 // and our token is read-only.
-// The API reads the TrackExtreme trackers every minute (fleet:poll-trackers), so the page reloads every minute too.
+// Live (user, 29 Dec 2026): the trackers report about once a minute at most and the API reads them every minute
+// (fleet:poll-trackers); the page asks every 15 seconds, so a new position shows soon after it is read and the vehicle
+// glides to it (FleetTrackMap). Alerts are asked once a minute, as they are read.
 // The distance is worked out from the saved positions (utils/trackDistance.ts).
 // Fit and remove a tracker: PUT / DELETE /fleet/tracking/{id}/device.
 // GET /fleet/tracking, /fleet/tracking/alerts, /fleet/tracking/unbooked, /fleet/tracking/{id}, /places. Permission: fleet.vehicles_tracking.read, fleet.vehicles.write (doc 27).
@@ -58,7 +60,8 @@ const vehicles = ref<Row[]>([])
 const loadError = ref('')
 const loaded = ref(false)
 const now = ref(Date.now())
-async function load() {
+async function loadPositions() {
+    const before = shown.value
     try {
         vehicles.value = await everyone.loadAll()
         loadError.value = ''
@@ -67,15 +70,56 @@ async function load() {
     }
     now.value = Date.now()
     loaded.value = true
-    if (following.value) look()
+    // Only when it moved: a map the user has dragged is not pulled back for nothing.
+    if (following.value && (before?.lat !== shown.value?.lat || before?.lng !== shown.value?.lng)) look()
+}
+async function load() {
+    await loadPositions()
     await loadAlerts()
 }
+const REFRESH_MS = 15_000
+let lastRefresh = 0
+let lastAlerts = 0
+let refreshing = false
+async function refresh() {
+    if (document.hidden || refreshing || Date.now() - lastRefresh < REFRESH_MS) return
+    refreshing = true
+    lastRefresh = Date.now()
+    try {
+        await loadPositions()
+        if (Date.now() - lastAlerts >= 60_000) {
+            lastAlerts = Date.now()
+            await loadAlerts()
+        }
+    } finally {
+        refreshing = false
+    }
+}
+/** Ticks every second, for the Live line and the next refresh; back on the tab, it refreshes at once. */
+const clock = ref(Date.now())
 let timer: ReturnType<typeof setInterval> | undefined
+function tick() {
+    clock.value = Date.now()
+    refresh()
+}
 onMounted(() => {
-    load()
-    timer = setInterval(() => { if (!document.hidden) load() }, 60_000)
+    tick()
+    timer = setInterval(tick, 1000)
+    document.addEventListener('visibilitychange', tick)
 })
-onBeforeUnmount(() => clearInterval(timer))
+onBeforeUnmount(() => {
+    clearInterval(timer)
+    document.removeEventListener('visibilitychange', tick)
+})
+/** How old the newest position of the fleet is; live while it is under 3 minutes. */
+const newest = computed(() => vehicles.value.reduce((t, r) => Math.max(t, r.recorded_at ? new Date(r.recorded_at).getTime() : 0), 0))
+const liveLine = computed(() => {
+    if (!newest.value) return { on: false, text: 'No positions' }
+    const s = Math.max(0, Math.round((clock.value - newest.value) / 1000))
+    const age = s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min` : `${Math.floor(s / 3600)} h`
+    const on = s < 180 && !loadError.value
+    return { on, text: `${on ? 'Live' : 'Not live'} · newest position ${age} ago` }
+})
 
 // ---------------------------------------------------------------- the list
 type State = 'moving' | 'idle' | 'stopped' | 'offline' | 'none'
@@ -458,6 +502,9 @@ const mapUrl = (r: { lat: number | null; lng: number | null }) => `https://www.g
         <!-- Side panel -->
         <aside v-show="panelOpen" aria-label="Vehicles" class="order-2 flex min-h-0 w-full shrink-0 flex-col text-[13px] md:order-1 md:w-[284px] md:border-r md:border-(--ops-border)">
             <h1 class="sr-only">Vehicle GPS Tracking</h1>
+            <p v-if="loaded" class="flex shrink-0 items-center gap-2 px-3 py-1.5 text-xs" :class="liveLine.on ? 'text-green-700 dark:text-green-400' : 'text-amber-600 dark:text-amber-400'">
+                <span class="size-2 rounded-full bg-current" :class="{ 'motion-safe:animate-pulse': liveLine.on }" />{{ liveLine.text }}
+            </p>
             <div role="tablist" class="flex shrink-0 border-b border-(--ops-border)">
                 <button
                     v-for="m in METHODS" :key="m.value" type="button" role="tab" :aria-selected="method === m.value"

@@ -9,6 +9,11 @@ export interface PrintedTourReceipt {
     terminal_name: string
     title: string
     tour: string
+    /** The departure it was sold for: route, DD/MM/YYYY and "02:00 PM". Empty for a tour without departures. */
+    origin?: string
+    destination?: string
+    date?: string
+    time?: string
     order_no: string
     customer: string
     phone: string
@@ -102,6 +107,11 @@ export async function tourReceiptImage(r: PrintedTourReceipt): Promise<string> {
         ctx.fillText(l, M, y)
         y += 8
     }
+    pair('From', r.origin ?? '')
+    pair('To', r.destination ?? '', 28, true)
+    pair('Date', r.date ?? '', 28, true)
+    pair('Time', r.time ?? '', 28, true)
+    if (r.date) rule()
     y += 6
     for (const l of r.lines ?? []) {
         pair(l.label, l.amount)

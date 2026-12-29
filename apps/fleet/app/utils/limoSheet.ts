@@ -1,5 +1,6 @@
 import type { XlsxReadSheet, XlsxReadValue } from '~/utils/xlsxRead'
 import { ggmSheetDate, ggmTime } from '~/utils/ggmSheet'
+import type { LimoV1Row } from '~/utils/limoV1'
 
 // The limo daily trip sheet (DAILY TRIP SYSTEM <month>.xlsx): the same workbook as the GGM one, one sheet per day named
 // DDMMYYYY, with the limo columns (user, 9 Dec 2026: "Same sheet as GGM Daily but different columns"). The columns
@@ -25,8 +26,10 @@ export interface LimoSheetRow {
     remark: string
     /** The RSVN cell's fill (#rrggbb): the limo status of that colour, if the workspace has one. */
     color: string | null
+    /** A row of v1's export, as the API takes it (utils/limoV1.ts). */
+    v1?: LimoV1Row
 }
-export interface LimoSheetDay { sheet: string; date: string; rows: LimoSheetRow[]; skipped: { line: number; reason: string; text: string }[] }
+export interface LimoSheetDay { /** From v1's export, not a daily sheet. */ v1?: boolean; sheet: string; date: string; rows: LimoSheetRow[]; skipped: { line: number; reason: string; text: string }[] }
 
 const text = (v: XlsxReadValue | undefined) => (v === null || v === undefined || typeof v === 'boolean' ? '' : String(v)).replace(/\s+/g, ' ').trim()
 const head = (v: XlsxReadValue | undefined) => text(v).toUpperCase().replace(/[^A-Z' ]/g, '').trim()
