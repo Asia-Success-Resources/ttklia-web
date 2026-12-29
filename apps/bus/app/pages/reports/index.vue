@@ -64,7 +64,7 @@ const allReports = computed(() => [
         color: 'rose',
         icon: 'i-bx-alert-shield',
         name: 'APAD Report',
-        desc: 'Check-ins (ticket collections) on trips APAD has not approved: at Lalaport, every trip not through Singapore',
+        desc: 'Check-ins (ticket collections) on trips APAD has not approved: at Lalaport, every trip not through Singapore. Also incidents marked Terminal Rule Violation',
     },
     {
         to: '/reports/ticket-overrides',

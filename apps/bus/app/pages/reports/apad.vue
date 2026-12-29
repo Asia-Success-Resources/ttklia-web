@@ -3,6 +3,7 @@ import type { XlsxRow } from '../../../../../layers/bus-common/app/utils/xlsx'
 
 // APAD Report (user, 17/12/2026: "This report covers for check in for trips not approved by APAD. For Lalaport, only
 // through Singapore is valid, rest is not"): every ticket collection (check-in) on a trip APAD has not approved.
+// Also the incident reports of the kind Terminal Rule Violation (user, 29/12/2026), by the day they happened.
 // GET /bus/reports/apad?from&to&company_id. Permission: bus.reports.read.
 useHead({ title: 'APAD Report' })
 
@@ -12,10 +13,15 @@ interface Row {
     channel: string | null; counter: string | null; checked_in_by: string | null; reason: string
 }
 interface Operator { company_id: number | null; operator: string; check_ins: number; trips: number }
-interface Report { from: string; to: string; rule: string; rows: Row[]; operators: Operator[]; companies: { id: number; name: string }[]; total: number }
+interface Violation {
+    occurred_at: string; reference: string; uuid: string; company_id: number | null; operator: string | null; plate_no: string
+    driver_name: string | null; location: string | null; description: string; action_taken: string | null; status: string
+}
+interface Report { from: string; to: string; rule: string; rows: Row[]; operators: Operator[]; companies: { id: number; name: string }[]; total: number; violations: Violation[] }
 
 const api = useApi()
 const { slug } = useWorkspace()
+const { resolveTo } = useOpsShell()
 const from = ref(isoDateKL())
 const to = ref(isoDateKL())
 const companyId = ref<number | undefined>(undefined)
@@ -45,6 +51,7 @@ onMounted(run)
 const companyItems = computed(() => [{ label: 'All', value: undefined }, ...companies.value.map((c) => ({ label: c.name, value: c.id }))])
 const dmy = (ymd: string) => ymd.split('-').reverse().join('/')
 const dmyTime = (v: string | null) => (v ? `${dmy(v.slice(0, 10))} ${v.slice(11, 16)}` : '—')
+const statusLabels: Record<string, string> = { open: 'Open', under_review: 'Under review', closed: 'Closed' }
 const shown = computed(() => (data.value?.rows ?? []).filter((r) => picked.value === undefined || r.company_id === picked.value))
 
 function saveExcel() {
@@ -64,9 +71,16 @@ function saveExcel() {
         ...d.rows.map((r): XlsxRow => [dmyTime(r.checked_in_at), r.operator ?? '', r.reference ?? '', r.trip_no ?? '', dmyTime(r.departs_at), r.route ?? '',
             r.destination ?? '', r.seat_no ?? '', r.passenger ?? '', r.counter ?? (r.channel === 'kiosk' ? 'Kiosk' : ''), r.checked_in_by ?? '', r.reason]),
     ]
+    const violations: XlsxRow[] = [
+        [{ v: `Terminal Rule Violations ${dmy(d.from)} – ${dmy(d.to)}`, s: 'title' }],
+        ['Happened', 'Report no', 'Bus operator', 'Plate', 'Driver', 'Location', 'Details', 'Action taken', 'Status'].map(H),
+        ...d.violations.map((v): XlsxRow => [dmyTime(v.occurred_at), v.reference, v.operator ?? '', v.plate_no, v.driver_name ?? '', v.location ?? '',
+            v.description, v.action_taken ?? '', statusLabels[v.status] ?? v.status]),
+    ]
     downloadXlsx(`APAD Report ${d.from} to ${d.to}.xlsx`, [
         { name: 'By operator', widths: [32, 12, 10], rows: ops },
         { name: 'Check-ins', widths: [17, 28, 18, 12, 17, 40, 18, 7, 24, 16, 22, 26], rows },
+        { name: 'Terminal Rule Violations', widths: [17, 18, 28, 12, 22, 22, 60, 40, 14], rows: violations },
     ])
 }
 
@@ -99,6 +113,7 @@ const footRow = 'border-t border-default bg-elevated font-semibold'
             </div>
             <p class="px-4 pb-4 text-xs text-muted">
                 Check-ins (ticket collections at the counter or kiosk) on trips APAD has not approved. {{ data?.rule ?? '' }}
+                Incident reports marked Terminal Rule Violation are listed too.
             </p>
             <UAlert v-if="error" class="mx-4 mb-4 w-auto" color="error" variant="soft" :title="error" />
         </div>
@@ -181,6 +196,43 @@ const footRow = 'border-t border-default bg-elevated font-semibold'
                                 <td :class="tdLeft">{{ r.counter ?? (r.channel === 'kiosk' ? 'Kiosk' : '—') }}</td>
                                 <td :class="tdLeft">{{ r.checked_in_by ?? '—' }}</td>
                                 <td :class="tdLeft"><UBadge color="warning" variant="subtle" :label="r.reason" /></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div :class="card">
+                <h3 :class="cardTitle">Terminal Rule Violations ({{ data.violations.length }})</h3>
+                <div class="overflow-x-auto">
+                    <table class="min-w-full text-sm">
+                        <thead>
+                            <tr>
+                                <th :class="thLeft">Happened</th>
+                                <th :class="thLeft">Report no</th>
+                                <th :class="thLeft">Bus operator</th>
+                                <th :class="thLeft">Plate</th>
+                                <th :class="thLeft">Driver</th>
+                                <th :class="thLeft">Location</th>
+                                <th :class="thLeft">Details</th>
+                                <th :class="thLeft">Action taken</th>
+                                <th :class="thLeft">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="v in data.violations" :key="v.uuid" class="border-b border-default">
+                                <td :class="tdLeft" class="tabular-nums">{{ dmyTime(v.occurred_at) }}</td>
+                                <td :class="tdLeft"><NuxtLink :to="resolveTo(`/incidents/${v.uuid}`)" class="font-medium text-primary hover:underline">{{ v.reference }}</NuxtLink></td>
+                                <td :class="tdLeft">{{ v.operator ?? '—' }}</td>
+                                <td :class="tdLeft" class="font-mono">{{ v.plate_no }}</td>
+                                <td :class="tdLeft">{{ v.driver_name ?? '—' }}</td>
+                                <td :class="tdLeft">{{ v.location ?? '—' }}</td>
+                                <td class="min-w-64 px-4 py-2.5 whitespace-pre-line text-toned">{{ v.description }}</td>
+                                <td class="min-w-48 px-4 py-2.5 whitespace-pre-line text-toned">{{ v.action_taken ?? '—' }}</td>
+                                <td :class="tdLeft">{{ statusLabels[v.status] ?? v.status }}</td>
+                            </tr>
+                            <tr v-if="!data.violations.length">
+                                <td colspan="9" class="px-4 py-6 text-center text-dimmed">No terminal rule violations reported in this period.</td>
                             </tr>
                         </tbody>
                     </table>
