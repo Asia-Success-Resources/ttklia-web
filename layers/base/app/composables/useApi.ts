@@ -47,6 +47,8 @@ export function useApi() {
             body: opts.body,
             headers,
             credentials: 'include',
+            // Reads ride out a short gap (a release, a dropped connection): 3 more tries, a second apart. Writes never repeat.
+            ...(method === 'GET' ? { retry: 3, retryDelay: 1000, retryStatusCodes: [502, 503, 504] } : {}),
         })
     }
 
@@ -60,6 +62,17 @@ export function useApi() {
         /** Staff endpoints (ops web, counter, handheld) go under `/ops/w/{workspace}/…` (doc 04, Workspace). */
         workspacePath: (workspace: string, path: string) => `/ops/w/${encodeURIComponent(workspace)}${path}`,
     }
+}
+
+/**
+ * True when the API did not answer at all (no connection) or its gateway did for it (502, 503, 504): says nothing about
+ * the user's password, token or input.
+ */
+export function apiUnreachable(error: unknown): boolean {
+    if (error instanceof ConfigMissing) return false
+    const e = error as { name?: string; status?: number; statusCode?: number } | null
+    const status = e?.status ?? e?.statusCode
+    return status ? [502, 503, 504].includes(status) : e?.name === 'FetchError'
 }
 
 /** Reads the problem details out of a failed $fetch call. */

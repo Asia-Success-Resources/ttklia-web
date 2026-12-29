@@ -173,6 +173,12 @@ export default defineAppConfig({
                             "permission": "fleet.drivers_today.read"
                         },
                         {
+                            "label": "Collection & return",
+                            "to": "/vehicles/handovers",
+                            "icon": "i-bx-clipboard-check",
+                            "permission": "fleet.drivers_today.read"
+                        },
+                        {
                             "label": "Issues",
                             "to": "/vehicles/issues",
                             "icon": "i-bx-badge-exclamation",

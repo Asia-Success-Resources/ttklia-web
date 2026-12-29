@@ -48,6 +48,7 @@ async function submitLogin() {
         emit('signed-in')
     } catch (err) {
         if (err instanceof ConfigMissing) error.value = `Sign-in is not configured (${err.setting}).`
+        else if (apiUnreachable(err)) error.value = 'The system cannot be reached right now. Your password was not checked. Try again in a moment.'
         else error.value = toProblem(err)?.detail ?? 'Sign-in failed. Check your email or phone and password.'
     } finally {
         loading.value = false

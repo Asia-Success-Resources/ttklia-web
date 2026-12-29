@@ -121,7 +121,8 @@ export function useAuth() {
 
     /**
      * The token if it is still valid, else null. With `redirect` (the default, as fleet-management)
-     * a missing or rejected token also logs out and goes to the login.
+     * a missing or rejected token also logs out and goes to the login. Throws when the API can't be reached and nobody
+     * is loaded yet: the token is kept, since nothing says it is bad.
      */
     async function getToken(options: { workspace?: string | null; redirect?: boolean } = {}): Promise<string | null> {
         const { workspace = null, redirect = true } = options

@@ -43,7 +43,16 @@ export default defineNuxtRouteMiddleware(async (to) => {
 
     // Check the token against the API on the first page, after a sign-in, or when the cookie is gone.
     if (!loaded.value || !me.value || !token.value) {
-        const valid = await getToken({ workspace: location ?? appWorkspace, redirect: false })
+        let valid: string | null
+        try {
+            valid = await getToken({ workspace: location ?? appWorkspace, redirect: false })
+        } catch {
+            return abortNavigation(createError({
+                statusCode: 503,
+                message: 'The system cannot be reached right now. You are still signed in. Try again in a moment.',
+                fatal: true,
+            }))
+        }
         if (!valid) {
             const target = loginLocation(to.fullPath, location)
             return navigateTo(target.url, { external: target.external })
