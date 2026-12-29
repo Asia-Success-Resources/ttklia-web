@@ -50,6 +50,9 @@ const error = ref('')
 const focus = ref<{ lat: number; lng: number; zoom?: number } | null>(null)
 /** The trip whose road is shown alone; null shows everything. */
 const pickedTrip = ref<number | null>(null)
+/** The stop chosen on the map or in the list: marked in both (user, 28 Dec 2026). */
+const pickedStop = ref<number | null>(null)
+const stopList = ref<HTMLElement | null>(null)
 
 const vehicleItems = computed(() => {
     const items = vehicles.rows.value.map((v) => ({ label: v.plate_no, value: v.id }))
@@ -65,6 +68,7 @@ async function load() {
     error.value = ''
     focus.value = null
     pickedTrip.value = null
+    pickedStop.value = null
     loading.value = false
     if (!vehicleId.value || !from.value || !to.value) return
     const days = (Date.parse(to.value) - Date.parse(from.value)) / 86_400_000 + 1
@@ -93,6 +97,7 @@ watch([vehicleId, from, to], () => {
 watch(view, () => {
     focus.value = null
     pickedTrip.value = null
+    pickedStop.value = null
     remember()
 })
 
@@ -102,6 +107,16 @@ const stops = computed(() => (data.value?.stops ?? []).filter((s) => useInView(s
 function pickTrip(i: number) {
     focus.value = null
     pickedTrip.value = pickedTrip.value === i ? null : i
+}
+/** A stop chosen on the map: its row in the list comes into view. */
+async function pickStopOnMap(i: number) {
+    pickedStop.value = i
+    await nextTick()
+    stopList.value?.querySelector(`[data-stop="${i}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+}
+function pickStopInList(i: number, s: Stop) {
+    pickedStop.value = i
+    focus.value = { lat: s.lat, lng: s.lng, zoom: 16 }
 }
 
 const oneDay = computed(() => data.value?.from === data.value?.to)
@@ -168,8 +183,8 @@ const totals = computed(() => {
             <UAlert v-if="trip && path.length < 2" color="neutral" variant="soft" :title="`The tracker recorded no driving in the hours of ${trip.reference}.`" />
             <UAlert v-else-if="view !== 'all' && !path.length" color="neutral" variant="soft" :title="'No driving of this kind in this period.'" />
             <div class="grid gap-4 lg:grid-cols-[1fr_20rem]">
-                <FleetTrackMap :key="`${data.vehicle.id}-${data.from}-${data.to}-${view}-${pickedTrip}`" :path="path" :places="stopMarks" :focus="focus" class="h-[60vh]" />
-                <div class="max-h-[60vh] overflow-y-auto rounded-md border border-(--ops-border) text-sm">
+                <FleetTrackMap :key="`${data.vehicle.id}-${data.from}-${data.to}-${view}-${pickedTrip}`" :path="path" :places="stopMarks" :picked-place="pickedStop" :focus="focus" class="h-[60vh]" @pick-place="pickStopOnMap" />
+                <div ref="stopList" class="max-h-[60vh] overflow-y-auto rounded-md border border-(--ops-border) text-sm">
                     <template v-if="view === 'all' || view === 'trip'">
                         <p class="border-b border-(--ops-border) px-3 py-2 font-medium">Trips</p>
                         <button
@@ -195,8 +210,11 @@ const totals = computed(() => {
                         v-for="(s, i) in stops"
                         :key="i"
                         type="button"
+                        :data-stop="i"
+                        :aria-pressed="i === pickedStop"
                         class="flex w-full gap-3 border-b border-(--ops-border) px-3 py-2 text-left last:border-b-0 hover:bg-(--ops-nav-hover-bg)"
-                        @click="focus = { lat: s.lat, lng: s.lng, zoom: 16 }"
+                        :class="i === pickedStop ? 'bg-primary/10' : ''"
+                        @click="pickStopInList(i, s)"
                     >
                         <span class="w-5 shrink-0 text-(--gm-text-soft)">{{ i + 1 }}</span>
                         <span class="min-w-0 flex-1">

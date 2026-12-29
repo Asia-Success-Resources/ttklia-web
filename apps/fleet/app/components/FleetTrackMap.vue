@@ -5,18 +5,20 @@ import type { Leaflet } from '../utils/leaflet'
 // them, grey when `muted` (`markers`; click emits `pick`), or one vehicle's way as a line (`path`; a point's `color` colours
 // the road that leads to it). `labels` false hides the plates.
 // `focus` moves the view to one place (`zoom` left out: not closer than it is). An `alert` marker has a red dashed frame.
-// The selected marker opens the `popup` slot. `places` are pickup points and the like; `pin` marks where an alert was.
+// The selected marker opens the `popup` slot. `places` are pickup points and the like (click emits
+// `pickPlace`; `pickedPlace` is drawn larger); `pin` marks where an alert was.
 // The view fits everything the first time there is something to show; a later refresh leaves the user's view alone.
 const props = withDefaults(defineProps<{
     markers?: { id: number; lat: number; lng: number; label: string; shape: ReturnType<typeof vehicleShape>; state: string; heading: number | null; muted?: boolean; selected?: boolean; alert?: boolean }[]
     path?: { lat: number; lng: number; color?: string }[]
     focus?: { lat: number; lng: number; zoom?: number } | null
     places?: { id: number; lat: number; lng: number; name: string }[]
+    pickedPlace?: number | null
     pin?: { lat: number; lng: number; label: string } | null
     popup?: boolean
     labels?: boolean
-}>(), { markers: () => [], path: () => [], focus: null, places: () => [], pin: null, popup: false, labels: true })
-const emit = defineEmits<{ pick: [id: number] }>()
+}>(), { markers: () => [], path: () => [], focus: null, places: () => [], pickedPlace: null, pin: null, popup: false, labels: true })
+const emit = defineEmits<{ pick: [id: number]; pickPlace: [id: number] }>()
 
 const el = ref<HTMLElement | null>(null)
 /** The popup slot's element: Leaflet moves it into its own popup, Vue keeps filling it. */
@@ -67,7 +69,12 @@ function drawPlaces() {
     if (!map) return
     placeLayer?.remove()
     placeLayer = L.layerGroup().addTo(map)
-    for (const p of props.places) L.circleMarker([p.lat, p.lng], { radius: 5, color: '#fff', weight: 1.5, fillColor: '#7c3aed', fillOpacity: 1 }).bindTooltip(text(p.name), { direction: 'top' }).addTo(placeLayer)
+    for (const p of props.places) {
+        const picked = p.id === props.pickedPlace
+        const mark = L.circleMarker([p.lat, p.lng], { radius: picked ? 10 : 5, color: picked ? '#111827' : '#fff', weight: picked ? 3 : 1.5, fillColor: '#7c3aed', fillOpacity: 1 })
+            .bindTooltip(text(p.name), { direction: 'top' }).on('click', () => emit('pickPlace', p.id)).addTo(placeLayer)
+        if (picked) mark.bringToFront()
+    }
 }
 
 function draw() {
@@ -134,7 +141,7 @@ defineExpose({ fitAll })
 watch(() => [props.markers, props.labels, props.pin], draw)
 // After the slot is filled: Leaflet measures the popup when it opens.
 watch(() => props.popup, drawPopup, { flush: 'post' })
-watch(() => props.places, drawPlaces)
+watch(() => [props.places, props.pickedPlace], drawPlaces)
 watch(() => props.path, () => { fitted = false; draw() })
 watch(() => props.focus, look)
 </script>
