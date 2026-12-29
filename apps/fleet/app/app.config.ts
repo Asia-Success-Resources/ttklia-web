@@ -63,7 +63,7 @@ export default defineAppConfig({
                                 "permission": "fleet.limo_pending.read"
                             },
                             {
-                                "label": "Import sheet",
+                                "label": "Import",
                                 "to": "/limo/import",
                                 "icon": "i-bx-arrow-in-down-square-half",
                                 "permission": "fleet.limo.write"

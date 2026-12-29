@@ -1,6 +1,6 @@
 import type { XlsxReadSheet, XlsxReadValue } from '~/utils/xlsxRead'
 import { ggmTime } from '~/utils/ggmSheet'
-import type { LimoSheetDay } from '~/utils/limoSheet'
+import type { LimoImportDay } from '~/utils/limoImport'
 
 // The v1 system's booking export (Reports, bookings.xlsx; user, 29 Dec 2026): one sheet, one booking per row, found by
 // its headings, so v1's daily export (no Commission column) reads too:
@@ -13,8 +13,8 @@ import type { LimoSheetDay } from '~/utils/limoSheet'
 export const LIMO_V1_COLUMNS = 20
 
 /** What the API takes for a row (POST …/fleet/bookings/import-v1). */
-export type LimoV1Row = [string, string, string, string, number, string, string | null, string, string, string, string, number, number, number, string, number]
-export interface LimoV1File { days: (LimoSheetDay & { v1: true })[]; /** Rows with no readable date. */ undated: { line: number; text: string }[]; count: number; total: number; grandTotal: number | null }
+type LimoV1Row = [string, string, string, string, number, string, string | null, string, string, string, string, number, number, number, string, number]
+export interface LimoV1File { days: LimoImportDay[]; /** Rows with no readable date. */ undated: { line: number; text: string }[]; count: number; total: number; grandTotal: number | null }
 
 const text = (v: XlsxReadValue | undefined) => (v === null || v === undefined || typeof v === 'boolean' ? '' : String(v)).replace(/\s+/g, ' ').trim()
 const head = (v: XlsxReadValue | undefined) => text(v).toLowerCase()
@@ -75,7 +75,7 @@ export function parseLimoV1(sheets: XlsxReadSheet[]): LimoV1File | null {
         if (!found) continue
         const { at, col } = found
         const file: LimoV1File = { days: [], undated: [], count: 0, total: 0, grandTotal: null }
-        const days = new Map<string, LimoSheetDay & { v1: true }>()
+        const days = new Map<string, LimoImportDay>()
         const seen = new Map<string, number>()
         for (let i = at + 1; i < sheet.rows.length; i++) {
             const cells = sheet.rows[i]!
@@ -95,7 +95,7 @@ export function parseLimoV1(sheets: XlsxReadSheet[]): LimoV1File | null {
                 file.undated.push({ line: i + 1, text: words })
                 continue
             }
-            if (!days.has(date)) days.set(date, { sheet: sheet.name, date, rows: [], skipped: [], v1: true })
+            if (!days.has(date)) days.set(date, { date, rows: [], skipped: [] })
             const day = days.get(date)!
             const pickup = v1Time(cell('pickup'))
             const extra = amount(cell('extra'))
@@ -122,9 +122,9 @@ export function parseLimoV1(sheets: XlsxReadSheet[]): LimoV1File | null {
             const remark = text(cell('remarks'))
             const both = ([zone, address]: string[]) => [...new Set([zone, address].filter(Boolean))].join(' · ')
             day.rows.push({
-                line: i + 1, no: null, time: pickup!, rsvn: refn, from: both(from), to: both(to), plate, driver, flight: '', remark, color: null,
-                v1: [refn, v1Phone(cell('phone')), driver.slice(0, 255), plate.slice(0, 40), pax, pickup!, v1Time(cell('ret')), from[0]!.slice(0, 255), from[1]!.slice(0, 255),
-                    to[0]!.slice(0, 255), to[1]!.slice(0, 255), extra!, total!, commission!, remark.slice(0, 500), nth],
+                line: i + 1, time: pickup!, rsvn: refn, from: both(from), to: both(to), plate, driver, flight: '', remark, color: null,
+                send: [refn, v1Phone(cell('phone')), driver.slice(0, 255), plate.slice(0, 40), pax, pickup!, v1Time(cell('ret')), from[0]!.slice(0, 255), from[1]!.slice(0, 255),
+                    to[0]!.slice(0, 255), to[1]!.slice(0, 255), extra!, total!, commission!, remark.slice(0, 500), nth] satisfies LimoV1Row,
             })
         }
         file.days = [...days.values()].sort((x, y) => x.date.localeCompare(y.date))

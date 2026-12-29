@@ -1,6 +1,6 @@
 import type { XlsxReadSheet, XlsxReadValue } from '~/utils/xlsxRead'
 import { ggmSheetDate, ggmTime } from '~/utils/ggmSheet'
-import type { LimoV1Row } from '~/utils/limoV1'
+import type { LimoImportDay } from '~/utils/limoImport'
 
 // The limo daily trip sheet (DAILY TRIP SYSTEM <month>.xlsx): the same workbook as the GGM one, one sheet per day named
 // DDMMYYYY, with the limo columns (user, 9 Dec 2026: "Same sheet as GGM Daily but different columns"). The columns
@@ -11,25 +11,6 @@ import type { LimoV1Row } from '~/utils/limoV1'
 // status is the colour of its RSVN cell. A booking row has a time and an RSVN, or a time and a from or to.
 
 export const LIMO_SHEET_COLUMNS = 16 // A to P: the header row is at most 13 columns wide
-
-export interface LimoSheetRow {
-    /** The sheet row (1-based), for staff to find it. */
-    line: number
-    no: number | null
-    time: string
-    rsvn: string
-    from: string
-    to: string
-    plate: string
-    driver: string
-    flight: string
-    remark: string
-    /** The RSVN cell's fill (#rrggbb): the limo status of that colour, if the workspace has one. */
-    color: string | null
-    /** A row of v1's export, as the API takes it (utils/limoV1.ts). */
-    v1?: LimoV1Row
-}
-export interface LimoSheetDay { /** From v1's export, not a daily sheet. */ v1?: boolean; sheet: string; date: string; rows: LimoSheetRow[]; skipped: { line: number; reason: string; text: string }[] }
 
 const text = (v: XlsxReadValue | undefined) => (v === null || v === undefined || typeof v === 'boolean' ? '' : String(v)).replace(/\s+/g, ' ').trim()
 const head = (v: XlsxReadValue | undefined) => text(v).toUpperCase().replace(/[^A-Z' ]/g, '').trim()
@@ -73,12 +54,12 @@ function columns(header: XlsxReadValue[]): Record<string, number> | null {
 }
 
 /** The bookings of each DDMMYYYY sheet. */
-export function parseLimoSheets(sheets: XlsxReadSheet[]): LimoSheetDay[] {
-    const days: LimoSheetDay[] = []
+export function parseLimoSheets(sheets: XlsxReadSheet[]): LimoImportDay[] {
+    const days: LimoImportDay[] = []
     for (const sheet of sheets) {
         const date = ggmSheetDate(sheet.name)
         if (!date) continue
-        const day: LimoSheetDay = { sheet: sheet.name, date, rows: [], skipped: [] }
+        const day: LimoImportDay = { sheet: sheet.name, date, rows: [], skipped: [] }
         const headerAt = sheet.rows.findIndex((cells) => ['NO', 'BIL'].includes(head(cells[0])))
         const at = headerAt >= 0 ? columns(sheet.rows[headerAt]!) : null
         if (!at) {
@@ -92,9 +73,8 @@ export function parseLimoSheets(sheets: XlsxReadSheet[]): LimoSheetDay[] {
             // Some days key the time under DAY/MID and leave TIME empty or with a stray hour ("10").
             const typed = text(cell(cells, 'time'))
             const time = (typed.length <= 2 ? limoTime(cell(cells, 'daymid')) : null) ?? limoTime(cell(cells, 'time'))
-            const row: LimoSheetRow = {
+            const row = {
                 line: i + 1,
-                no: typeof cells[0] === 'number' ? cells[0] : null,
                 time: time ?? '',
                 rsvn: rsvn(cell(cells, 'rsvn')),
                 from: text(cell(cells, 'from')),
@@ -107,7 +87,9 @@ export function parseLimoSheets(sheets: XlsxReadSheet[]): LimoSheetDay[] {
             }
             const keyed = row.rsvn || row.from || row.to
             if (time && keyed) {
-                day.rows.push(row)
+                // As POST …/fleet/bookings/import takes it.
+                const no = typeof cells[0] === 'number' ? cells[0] : null
+                day.rows.push({ ...row, send: [no, row.time, row.rsvn, row.from, row.to, row.plate, row.driver, row.flight.slice(0, 20), row.remark.slice(0, 255), row.color] })
             } else if (keyed && typed) {
                 day.skipped.push({ line: i + 1, reason: 'TIME is not a time', text: [typed, row.rsvn, row.from, row.to].filter(Boolean).join(' · ') })
             } else if (/\d{5,}/.test(row.rsvn)) {
