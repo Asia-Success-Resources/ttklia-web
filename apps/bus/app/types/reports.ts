@@ -391,3 +391,23 @@ export interface CreditDepositReport {
     sources: { source: CreditDepositSource; label: string; count: number; amount_sen: number }[]
     totals: { count: number; amount_sen: number }
 }
+
+// Payment Advice (GET bus/reports/payment-advice): each ticket sold for an operator, per month of sale.
+export interface PaymentAdviceTotals { tickets: number; fare_sen: number; commission_sen: number; platform_sen: number; net_sen: number }
+export interface PaymentAdviceRow {
+    sold_date: string
+    /** Booking code and seat, e.g. "2AA1198A-4B" */
+    ticket: string
+    departure_date: string
+    departure_time: string
+    fare_sen: number
+    commission_sen: number
+    platform_sen: number
+    net_sen: number
+    /** The day's net, on the day's last ticket only */
+    day_net_sen: number | null
+}
+/** `month`: YYYY-MM */
+export interface PaymentAdviceMonth { month: string; rows: PaymentAdviceRow[]; totals: PaymentAdviceTotals }
+export interface PaymentAdviceOperator { id: number; name: string; months: PaymentAdviceMonth[]; totals: PaymentAdviceTotals }
+export interface PaymentAdviceReport { from: string; to: string; company_id: number | null; operators: PaymentAdviceOperator[]; grand_totals: PaymentAdviceTotals }

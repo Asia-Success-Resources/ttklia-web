@@ -4,9 +4,11 @@ import type { BookingRow } from '~/utils/bookingWorkbook'
 
 // Pending Payment (user, 29 Dec 2026): kiosk bookings whose card payment failed and that the customer now pays at the
 // counter. The seats are kept until Pay Before; after that the booking leaves this list. Scan the QR on the kiosk's slip
-// (or type its code) in the search; Take Payment is on the booking page.
+// (or type its code) in the search; Take Payment is on the booking page. A tab of the Sale Dashboard beside Ticket
+// Collection (user, 30 Dec 2026), no longer a page of its own.
 // GET /api/ops/w/{workspace}/bus/bookings?status=pending_payment (ttklia-api). Permission: bus.bookings.read (doc 27).
-useHead({ title: 'Pending Payment' })
+/** `active`: the tab is open; the list is read only then. */
+const props = defineProps<{ active: boolean }>()
 
 const { resolveTo } = useOpsShell()
 const search = ref('')
@@ -23,14 +25,15 @@ const columns: TableColumn<BookingRow>[] = [
     { id: 'time', header: 'Time', cell: ({ row }) => klTime(row.original.departs_at, { hour: '2-digit', minute: '2-digit' }) },
     { id: 'seats', header: 'Seat', cell: ({ row }) => row.original.seats.join(', ') || '-' },
     { accessorKey: 'total_pax', header: 'Pax' },
+    { id: 'action', header: () => h('div', { class: 'text-right' }, 'Action') },
 ]
 
 // The customer walks over within minutes: keep the list current.
 let timer: ReturnType<typeof setInterval> | null = null
+watch(() => props.active, (open) => open && list.load(), { immediate: true })
 onMounted(() => {
-    list.load()
     timer = setInterval(() => {
-        if (!document.hidden && !list.pending.value) list.load(list.pagination.value?.current_page)
+        if (props.active && !document.hidden && !list.pending.value) list.load(list.pagination.value?.current_page)
     }, 15_000)
 })
 onUnmounted(() => {
@@ -39,15 +42,19 @@ onUnmounted(() => {
 </script>
 
 <template>
-    <OpsListPage
-        v-model:search="search"
-        title="Pending Payment"
-        subject="pending payments"
-        :rows="list.rows.value"
-        :columns="columns"
-        :loading="list.pending.value"
-        :pagination="list.pagination.value"
-        :show-to="(row) => resolveTo(`/bookings/${row.uuid}`)"
-        @page="list.load"
-    />
+    <div>
+        <UInput v-model="search" icon="i-bx-search" placeholder="Scan the kiosk slip or type the booking code" size="lg" class="mb-4 w-full sm:max-w-md" />
+        <UAlert v-if="list.error.value" class="mb-4" color="error" variant="soft" :title="list.error.value" />
+        <div class="overflow-x-auto rounded-xl border border-(--ops-border)">
+            <UTable :data="list.rows.value" :columns="columns" :loading="list.pending.value" empty="No pending payments.">
+                <template v-if="list.pending.value" #empty><AppFetching /></template>
+                <template #action-cell="{ row }">
+                    <div class="text-right">
+                        <UButton label="View" variant="link" size="sm" color="neutral" :to="resolveTo(`/bookings/${row.original.uuid}`)" />
+                    </div>
+                </template>
+            </UTable>
+        </div>
+        <OpsPagination v-if="list.pagination.value && list.pagination.value.total > 0" :meta="list.pagination.value" :loading="list.pending.value" @page="list.load" />
+    </div>
 </template>

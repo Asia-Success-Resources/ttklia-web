@@ -118,6 +118,12 @@ const allReports = computed(() => [
     // Lalaport only, as v2.
     ...(slug.value === 'lalaport'
         ? [{
+            to: '/reports/payment-advice',
+            color: 'emerald',
+            icon: 'i-bx-receipt',
+            name: 'Payment Advice',
+            desc: 'One operator at a time: every ticket sold per month, with commission, platform charges and the net amount to pay',
+        }, {
             to: '/reports/lth-revenue',
             color: 'indigo',
             icon: 'i-bx-table',

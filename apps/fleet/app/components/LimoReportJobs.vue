@@ -16,7 +16,7 @@ const tdR = 'border border-default bg-(--ops-card) px-2 py-1.5 text-right tabula
     <AppFetching v-if="!props.jobs" />
     <p v-else-if="!props.jobs.length" class="text-sm text-muted">No trips on this day.</p>
     <table v-else class="min-w-full text-xs">
-        <thead><tr><th v-for="h in ['Pickup', 'Reference', 'Client', 'Guest', 'From', 'To', 'Pax', 'Plate', 'Driver', 'Result', 'Total (RM)', 'Revenue (RM)', 'Cancellation (RM)', 'Third party (RM)']" :key="h" :class="th">{{ h }}</th></tr></thead>
+        <thead><tr><th v-for="h in ['Pickup', 'Reference', 'Client', 'Guest', 'From', 'To', 'Pax', 'Plate', 'Driver', 'Result', 'SST (RM)', 'Total (RM)', 'Revenue (RM)', 'Cancellation (RM)', 'Third party (RM)']" :key="h" :class="th">{{ h }}</th></tr></thead>
         <tbody>
             <tr v-for="j in props.jobs" :key="j.id">
                 <td :class="td" class="tabular-nums">{{ j.time }}</td>
@@ -32,6 +32,7 @@ const tdR = 'border border-default bg-(--ops-card) px-2 py-1.5 text-right tabula
                 <td :class="td">{{ carsText(j, 'plate_no') || '—' }}</td>
                 <td :class="td">{{ carsText(j, 'driver_name') || '—' }}</td>
                 <td :class="[td, tint[j.outcome]]" :title="j.reason ?? undefined">{{ FLEET_OUTCOME[j.outcome] }}</td>
+                <td :class="tdR">{{ rm(j.sst_sen) }}</td>
                 <td :class="tdR">{{ rm(j.amount_sen) }}</td>
                 <td :class="tdR">{{ rm(j.revenue_sen) }}</td>
                 <td :class="tdR">{{ rm(j.cancellation_sen) }}</td>

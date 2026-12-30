@@ -4,7 +4,7 @@ import type { SaleStat } from '~/types/sale'
 
 // Sale Dashboard: the counter's booking screen, laid out like today's ttklia-v2
 // `admin/bus/bookings/dashboard`: title with Session Info and End Session, then one card with
-// tabs for Create Booking, Tour Booking, Ticket Collection, Sell Code and Recent Bookings.
+// tabs for Create Booking, Tour Booking, Ticket Collection, Pending Payment, Sell Code and Recent Bookings.
 // With no open booking session it shows Start New Session instead: pick a counter and the
 // opening cash (doc 09, "Counter sessions").
 // Permission: bus.sales.write (user, 22/12/2026: bus.sales.read alone neither shows it in the menu nor opens it); each tab
@@ -23,6 +23,7 @@ const tabs = computed<TabsItem[]>(() => [
     { label: 'Create Booking', value: 'booking', slot: 'booking' as const, show: allowed('bus.bookings.write') },
     { label: 'Tour Booking', value: 'tour', slot: 'tour' as const, show: allowed('bus.tour_orders.write') },
     { label: 'Ticket Collection', value: 'collection', slot: 'collection' as const, show: allowed('bus.bookings.write') },
+    { label: 'Pending Payment', value: 'pending', slot: 'pending' as const, show: allowed('bus.bookings.read') },
     { label: 'Sell Code', value: 'code', slot: 'code' as const, show: allowed('bus.codes.write') },
     { label: 'Recent Bookings', value: 'recent', slot: 'recent' as const, show: true },
 ].filter((t) => t.show))
@@ -143,6 +144,9 @@ const printer = useBoardingPassPrint()
                 </template>
                 <template #collection>
                     <SaleCollectionForm @created="recent.load()" />
+                </template>
+                <template #pending>
+                    <SalePendingPayments :active="active === 'pending'" />
                 </template>
                 <template #code>
                     <SaleCodeForm @created="recent.load()" />

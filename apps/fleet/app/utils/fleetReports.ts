@@ -47,6 +47,8 @@ export interface FleetTableData { title: string; from: string; to: string; colum
 export interface LimoReportJob {
     id: number; uuid: string; date: string; time: string; reference: string; client_reference: string | null; client: string | null; guest_name: string | null
     from: string | null; to: string | null; pax: number; status: string; status_label: string | null; outcome: FleetOutcome; reason: string | null; transferred_to: string | null
+    /** Inside `amount_sen`. */
+    sst_sen: number
     amount_sen: number; revenue_sen: number; cancellation_sen: number; third_party_sen: number
     cars: { plate_no: string | null; driver_name: string | null }[]
 }
@@ -171,7 +173,7 @@ export function saveFleetTable(name: string, d: FleetTableData, days: boolean, m
 /** The Limo report's trips, one booking a row. */
 export const limoJobsSheet = (jobs: LimoReportJob[]): XlsxSheet => listSheet('Trips',
     [['Date', 12], ['Pickup', 8], ['Reference', 16], ['Client ref', 16], ['Client', 26], ['Guest', 24], ['From', 30], ['To', 30], ['Pax', 7], ['Plate', 16], ['Driver', 28],
-        ['Result', 15], ['Status', 20], ['Reason', 26], ['Transferred to', 22], ['Total (RM)', 12], ['Revenue (RM)', 13], ['Cancellation charges (RM)', 24], ['Third-party cost (RM)', 21]],
+        ['Result', 15], ['Status', 20], ['Reason', 26], ['Transferred to', 22], ['SST (RM)', 11], ['Total (RM)', 12], ['Revenue (RM)', 13], ['Cancellation charges (RM)', 24], ['Third-party cost (RM)', 21]],
     jobs.map((j) => [formatDate(j.date), j.time, j.reference, j.client_reference, j.client, j.guest_name, j.from, j.to, I(j.pax), carsText(j, 'plate_no'), carsText(j, 'driver_name'),
-        FLEET_OUTCOME[j.outcome], j.status_label ?? statusText(j.status), j.reason, j.transferred_to, M(j.amount_sen), M(j.revenue_sen), M(j.cancellation_sen), M(j.third_party_sen)]))
+        FLEET_OUTCOME[j.outcome], j.status_label ?? statusText(j.status), j.reason, j.transferred_to, M(j.sst_sen), M(j.amount_sen), M(j.revenue_sen), M(j.cancellation_sen), M(j.third_party_sen)]))
 export const carsText = (j: LimoReportJob, key: 'plate_no' | 'driver_name') => [...new Set(j.cars.map((c) => c[key]).filter(Boolean))].join(', ')
