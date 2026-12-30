@@ -6,6 +6,7 @@ useHead({ title: 'Reports' })
 const LIMO = 'fleet.reports_limo.read'
 const VAN = 'fleet.reports_ggm_daily.read'
 const DRIVERS = 'fleet.reports_drivers.read'
+const RENTAL = 'fleet.rentals.read'
 const { can } = useMe()
 // One colour per report, full class names so Tailwind keeps them.
 const all = [
@@ -28,6 +29,23 @@ const all = [
     {
         to: '/reports/drivers', icon: 'i-bx-chart-bar-rows', tint: 'bg-rose-50 text-rose-600 dark:bg-rose-500/10 dark:text-rose-400', open: () => can(DRIVERS),
         name: 'Drivers', desc: 'Jobs per driver: days worked, limo and van, completed, taken off, and per-trip pay',
+    },
+    // ttklia-v2's reports that were missing here (user, 30 Dec 2026).
+    {
+        to: '/reports/driver', icon: 'i-bx-user', tint: 'bg-teal-50 text-teal-600 dark:bg-teal-500/10 dark:text-teal-400', open: () => can(DRIVERS),
+        name: 'Driver Report', desc: 'One driver\'s trips, limo and van: places, plate, booking amount and driver charges',
+    },
+    {
+        to: '/reports/van-bookings', icon: 'i-bx-book', tint: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400', open: () => can(VAN),
+        name: 'Van Bookings', desc: 'Every van seat booking: trip, customer, pickup, price, driver and plate',
+    },
+    {
+        to: '/reports/rental-bookings', icon: 'i-bx-key', tint: 'bg-orange-50 text-orange-600 dark:bg-orange-500/10 dark:text-orange-400', open: () => can(RENTAL),
+        name: 'Rental Bookings', desc: 'Rentals by the day sold: period, vehicle, customer, fare, charges, discount, tax and total',
+    },
+    {
+        to: '/reports/density', icon: 'i-bx-chart-bar-columns', tint: 'bg-cyan-50 text-cyan-600 dark:bg-cyan-500/10 dark:text-cyan-400', open: () => can(LIMO),
+        name: 'Density', desc: 'Limo bookings per hour by vehicle type, from Genting, to Genting or others, with the busiest hour',
     },
 ]
 const reports = computed(() => all.filter((r) => r.open()))

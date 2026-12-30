@@ -63,6 +63,17 @@ async function loadPlaces() {
     try { places.value = (await api.get<{ data: typeof places.value }>(path('/tour-schedules/places'))).data } catch { /* filters stay empty */ }
 }
 onMounted(() => { list.load(); tours.load(); loadPlaces() })
+// From the tour's page: `?edit={id}` opens that departure, `?add=1` a new one of the tour.
+onMounted(async () => {
+    if (!canWrite.value) return
+    if (route.query.add) return open()
+    if (!route.query.edit) return
+    try {
+        open((await api.get<{ data: Row }>(path(`/tour-schedules/${Number(route.query.edit)}`))).data)
+    } catch (e) {
+        toast.add({ title: toProblem(e)?.detail ?? 'Unable to open this schedule', color: 'error' })
+    }
+})
 const reload = () => list.load(list.pagination.value?.current_page ?? 1)
 
 // The chosen tour's packages, for the form.

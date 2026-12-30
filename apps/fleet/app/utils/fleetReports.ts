@@ -177,3 +177,43 @@ export const limoJobsSheet = (jobs: LimoReportJob[]): XlsxSheet => listSheet('Tr
     jobs.map((j) => [formatDate(j.date), j.time, j.reference, j.client_reference, j.client, j.guest_name, j.from, j.to, I(j.pax), carsText(j, 'plate_no'), carsText(j, 'driver_name'),
         FLEET_OUTCOME[j.outcome], j.status_label ?? statusText(j.status), j.reason, j.transferred_to, M(j.sst_sen), M(j.amount_sen), M(j.revenue_sen), M(j.cancellation_sen), M(j.third_party_sen)]))
 export const carsText = (j: LimoReportJob, key: 'plate_no' | 'driver_name') => [...new Set(j.cars.map((c) => c[key]).filter(Boolean))].join(', ')
+
+// ---------------------------------------------------------------- ttklia-v2's booking reports (user, 30 Dec 2026)
+
+/** A van seat booking (GET /reports/van-bookings). */
+export interface VanSeatReportRow {
+    id: number; reference: string; date: string; time: string; trip_no: string | null; customer: string | null; pickup: string | null
+    pax: number; total_sen: number; status: string; drivers: string[]; plates: string[]
+}
+/** A rental (GET /reports/rental-bookings). Times are Malaysia's, `Y-m-d H:i`. */
+export interface RentalBookingRow {
+    id: number; reference: string; client_reference: string | null; sold_at: string | null; starts_at: string | null; ends_at: string | null
+    vehicle_class: string; customer: string | null; status: string; drivers: string[]; plates: string[]
+    price_sen: number; extra_sen: number; discount_sen: number; sst_sen: number; total_sen: number
+}
+/** GET /reports/fleet-density; an hour's `classes` are in the order of the report's `classes`. */
+export interface FleetDensityData {
+    from: string; to: string; total: number; max: number; max_date: string | null; max_hour: number | null; average: number
+    classes: { vehicle_class: string; count: number }[]
+    days: { date: string; hours: { hour: number; total: number; classes: number[] }[] }[]
+}
+/** A column of a booking list; `int` and `sen` ones have a total under them. */
+export interface ListColumn<T> { key: string; label: string; kind?: 'int' | 'sen'; width?: number; value: (row: T) => string | number | null }
+export const listTotal = <T>(rows: T[], c: ListColumn<T>) => rows.reduce((sum, r) => sum + Number(c.value(r) ?? 0), 0)
+/** 9 → "09:00 - 10:00", as v2 */
+export const hourText = (h: number) => `${String(h).padStart(2, '0')}:00 - ${String(h + 1).padStart(2, '0')}:00`
+
+export function saveBookingList<T>(name: string, from: string, to: string, columns: ListColumn<T>[], rows: T[]) {
+    const cell = (c: ListColumn<T>, v: string | number | null, total = false): XlsxCell =>
+        c.kind === 'sen' ? M(Number(v ?? 0), total) : c.kind === 'int' ? I(Number(v ?? 0), total) : { v, s: total ? 'total' : undefined }
+    const sheet = listSheet(name, columns.map((c) => [c.kind === 'sen' ? `${c.label} (RM)` : c.label, c.width ?? 16]), rows.map((r) => columns.map((c) => cell(c, c.value(r)))))
+    sheet.rows.push(columns.map((c, i) => cell(c, c.kind ? listTotal(rows, c) : i ? '' : 'Total', true)))
+    downloadXlsx(`${name} ${from} to ${to}.xlsx`, [sheet])
+}
+export function saveDensity(d: FleetDensityData) {
+    downloadXlsx(`Density Report ${d.from} to ${d.to}.xlsx`, d.days.map((day) => ({
+        name: formatDate(day.date).replaceAll('/', '-'), widths: [16, 10, ...d.classes.map(() => 16)],
+        rows: [[{ v: `Density Report ${formatDate(day.date)}`, s: 'title' }], [], [H('Time'), H('Total'), ...d.classes.map((c) => H(statusText(c.vehicle_class)))],
+            ...day.hours.map((h): XlsxRow => [hourText(h.hour), I(h.total), ...h.classes.map((n) => I(n))])],
+    })))
+}

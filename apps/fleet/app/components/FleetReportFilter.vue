@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// A fleet report's top card, as the bus reports': the days, Generate, Save as Excel and Print.
+// A fleet report's top card, as the bus reports': the days, the report's own filters (the default slot), Generate, Save as Excel and Print.
 const from = defineModel<string>('from', { required: true })
 const to = defineModel<string>('to', { required: true })
 defineProps<{ note?: string; loading: boolean; ready: boolean; error: string | null }>()
@@ -12,6 +12,7 @@ const print = () => window.print()
         <div class="flex flex-wrap items-end gap-3 px-4 py-4">
             <UFormField label="Start date"><AppDateInput v-model="from" :max="to" class="w-40" /></UFormField>
             <UFormField label="End date"><AppDateInput v-model="to" :min="from" class="w-40" /></UFormField>
+            <slot />
             <UButton label="Generate" icon="i-bx-file-report" :loading="loading" @click="emit('run')" />
             <UButton label="Save as Excel" icon="i-bx-arrow-in-down-square-half" color="neutral" variant="outline" :disabled="!ready || loading" @click="emit('excel')" />
             <UButton label="Print" icon="i-bx-printer" color="neutral" variant="outline" :disabled="!ready || loading" @click="print" />
