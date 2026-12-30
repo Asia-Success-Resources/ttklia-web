@@ -84,5 +84,5 @@ const d = props.data
     <OpsFormField label="Price (empty: from the limo fare)" :error="props.fieldError('price_sen')"><UInput v-model="d.price_rm" type="number" min="0" step="0.01" class="w-full" /></OpsFormField>
     <OpsFormField label="Toll" :error="props.fieldError('toll_sen')"><UInput v-model="d.toll_rm" type="number" min="0" step="0.01" class="w-full" /></OpsFormField>
     <OpsFormField label="Discount" :error="props.fieldError('discount_sen')"><UInput v-model="d.discount_rm" type="number" min="0" step="0.01" class="w-full" /></OpsFormField>
-    <OpsFormField label="SST" :error="props.fieldError('sst_sen')"><UInput v-model="d.sst_rm" type="number" min="0" step="0.01" class="w-full" /></OpsFormField>
+    <OpsFormField label="SST (empty: from Settings)" :error="props.fieldError('sst_sen')"><UInput v-model="d.sst_rm" type="number" min="0" step="0.01" class="w-full" /></OpsFormField>
 </template>

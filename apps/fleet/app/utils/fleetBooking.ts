@@ -38,7 +38,9 @@ export function draftToBody(d: BookingDraft): Record<string, unknown> {
         vehicle_class: d.vehicle_class, vehicles_needed: Number(d.vehicles_needed || 1), flight_no: s(d.flight_no)?.toUpperCase() ?? null,
         requirements: d.requirements, remarks: s(d.remarks),
         ...(d.price_rm !== '' ? { price_sen: toSen(d.price_rm) } : {}),
-        toll_sen: toSen(d.toll_rm) ?? 0, discount_sen: toSen(d.discount_rm) ?? 0, sst_sen: toSen(d.sst_rm) ?? 0,
+        toll_sen: toSen(d.toll_rm) ?? 0, discount_sen: toSen(d.discount_rm) ?? 0,
+        // Empty: worked out by the API from the Settings rate.
+        sst_sen: toSen(d.sst_rm) ?? null,
     }
 }
 

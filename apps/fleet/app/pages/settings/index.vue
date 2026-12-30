@@ -13,6 +13,7 @@ interface Settings {
     van_penalty_minutes: number
     van_booking_expiry_minutes: number
     van_advance_trip_days: number
+    charter_sst_enabled: boolean
     charter_sst_percent: number
     waiting_charge_per_hour_rm: number
     waiting_commission_per_hour_rm: number
@@ -46,6 +47,7 @@ const form = reactive<Settings>({
     van_penalty_minutes: 0,
     van_booking_expiry_minutes: 15,
     van_advance_trip_days: 1,
+    charter_sst_enabled: true,
     charter_sst_percent: 0,
     waiting_charge_per_hour_rm: 80,
     waiting_commission_per_hour_rm: 6,
@@ -162,8 +164,9 @@ const err = (k: string) => errors.value[k]?.[0] ?? Object.entries(errors.value).
 
                 <UCard>
                     <template #header><h5 class="font-semibold">Car Charter</h5></template>
-                    <UFormField label="Car charter SST (%)" :error="err('charter_sst_percent')" help="SST applied to the car charter subtotal (0 = no tax)." class="md:w-1/4">
-                        <UInput v-model="form.charter_sst_percent" type="number" min="0" max="100" step="0.01" class="w-full" />
+                    <USwitch v-model="form.charter_sst_enabled" label="Charge SST on car charters" description="Added to every new limo and van charter: on the price, waiting and extra charges less the discount, not on the toll. Bookings already made keep their SST." class="mb-5" />
+                    <UFormField label="Car charter SST (%)" :error="err('charter_sst_percent')" help="A new rate applies to bookings made after it." class="md:w-1/4">
+                        <UInput v-model="form.charter_sst_percent" :disabled="!form.charter_sst_enabled" type="number" min="0" max="100" step="0.01" class="w-full" />
                     </UFormField>
                 </UCard>
 
@@ -213,7 +216,7 @@ const err = (k: string) => errors.value[k]?.[0] ?? Object.entries(errors.value).
                     <span class="text-gray-500">
                         Dispatch {{ h.dispatch_enabled ? 'on' : 'off' }} · Toll in commission {{ h.commission_includes_toll ? 'yes' : 'no' }} ·
                         Penalty RM {{ h.van_penalty_fee_rm.toFixed(2) }} after {{ h.van_penalty_minutes }} min · Expiry {{ h.van_booking_expiry_minutes }} min ·
-                        Trips {{ h.van_advance_trip_days }} day(s) ahead · Charter SST {{ h.charter_sst_percent }}% · Waiting RM {{ h.waiting_charge_per_hour_rm.toFixed(2) }}/h, driver RM {{ h.waiting_commission_per_hour_rm.toFixed(2) }}/h · Limo waiting RM {{ (h.limo_waiting_pay_rm ?? 8).toFixed(2) }} from {{ h.limo_waiting_pay_after_minutes ?? 30 }} min
+                        Trips {{ h.van_advance_trip_days }} day(s) ahead · Charter SST {{ h.charter_sst_enabled ? `${h.charter_sst_percent}%` : 'off' }} · Waiting RM {{ h.waiting_charge_per_hour_rm.toFixed(2) }}/h, driver RM {{ h.waiting_commission_per_hour_rm.toFixed(2) }}/h · Limo waiting RM {{ (h.limo_waiting_pay_rm ?? 8).toFixed(2) }} from {{ h.limo_waiting_pay_after_minutes ?? 30 }} min
                     </span>
                 </li>
             </ul>
