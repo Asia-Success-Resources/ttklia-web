@@ -25,10 +25,20 @@ const vehicles = computed(() => {
     const fleet = new Set(options.vehicles.rows.value.filter((v) => ['van', 'mpv', 'car'].includes(v.type)).map((v) => v.id))
     return options.items.vehicles.value.filter((v) => fleet.has(v.value))
 })
+/** The chosen vehicle's paper form: vans have their own. Null until the vehicle is chosen. */
+const newForm = computed<HandoverForm | null>(() => {
+    const type = options.vehicles.rows.value.find((v) => v.id === vehicleId.value)?.type
+    return type ? (type === 'van' ? 'van' : 'limo') : null
+})
+// Marks and ticks belong to one form's drawings and list, so they start again when the form changes.
+watch([newForm, report], () => {
+    const r = report.value
+    if (isNew.value && r && newForm.value && r.form !== newForm.value) report.value = { ...r, form: newForm.value, marks: [], items: {}, jobs: [] }
+})
 useHead({ title: () => (handover.value ? handover.value.vehicle.plate_no : 'Collect vehicle') })
 
 const blank = (): HandoverReport => ({
-    at: toLocalInput(new Date().toISOString()), location: '', purpose: '', mileage: null, fuel: null, marks: [], items: {}, remarks: '',
+    at: toLocalInput(new Date().toISOString()), location: '', purpose: '', mileage: null, fuel: null, marks: [], items: {}, exterior: null, interior: null, jobs: [], symptoms: '', remarks: '',
     person_name: '', person_ic: '', staff_name: me.value?.name ?? '', person_signature: null, staff_signature: null,
 })
 function fill() {
@@ -36,7 +46,7 @@ function fill() {
     errors.value = {}
     formError.value = ''
     if (!h) report.value = blank()
-    else if (returning.value) report.value = { ...blank(), person_name: h.person_name, person_ic: h.collection.person_ic }
+    else if (returning.value) report.value = { ...blank(), form: h.collection.form, person_name: h.person_name, person_ic: h.collection.person_ic }
     else if (!h.returned_at) report.value = { ...JSON.parse(JSON.stringify(h.collection)), items: { ...h.collection.items }, at: toLocalInput(h.collected_at) }
     else report.value = null
     order.value = JSON.parse(JSON.stringify(h?.delivery_order ?? { checks: [] }))
@@ -122,14 +132,14 @@ const title = computed(() => {
             <OpsFormField v-if="isNew" label="Vehicle" required :error="fieldError('vehicle_id')">
                 <USelectMenu v-model="vehicleId" :items="vehicles" value-key="value" placeholder="Choose a van or limo" class="w-full max-w-md" />
             </OpsFormField>
-            <fieldset :disabled="!canWrite">
+            <fieldset v-if="!isNew || report.form" :disabled="!canWrite">
                 <HandoverReportForm
-                    :key="returning ? 'return' : 'collection'" v-model="report" :kind="returning ? 'return' : 'collection'" :error="fieldError"
+                    :key="`${returning ? 'return' : 'collection'}-${report.form}`" v-model="report" :kind="returning ? 'return' : 'collection'" :error="fieldError"
                     :before="returning ? handover?.collection.marks : undefined"
                 />
             </fieldset>
             <UAlert v-if="formError" color="error" variant="soft" :title="formError" />
-            <div v-if="canWrite" class="flex justify-end">
+            <div v-if="canWrite && (!isNew || report.form)" class="flex justify-end">
                 <UButton type="submit" size="lg" :loading="saving" :label="returning ? 'Save return and make delivery order' : 'Save collection report'" />
             </div>
         </form>

@@ -21,6 +21,7 @@ onMounted(async () => {
         error.value = fleetError(e, 'Unable to load the form.')
     }
 })
+const van = computed(() => form.value !== 'do' && report.value?.form === 'van')
 const time = (iso: string | null | undefined) => (iso ? formatTime(iso, { seconds: false }) : '')
 const printPage = () => window.print()
 </script>
@@ -31,18 +32,27 @@ const printPage = () => window.print()
         <p v-if="error" class="text-center text-sm text-red-600">{{ error }}</p>
 
         <article v-else-if="data" class="mx-auto max-w-[800px] bg-white px-10 py-8 text-[13px] leading-snug shadow print:max-w-none print:p-px print:shadow-none" :class="form === 'do' ? 'order' : ''">
+            <!-- The delivery order as `global marque-do.pdf`: title and number on top, the GM seal behind the page. -->
+            <template v-if="form === 'do'">
+                <img src="/img/logo.png" alt="" class="seal">
+                <div class="mb-2 grid grid-cols-3 items-end">
+                    <h1 class="col-start-2 text-center text-base font-bold underline">DELIVERY ORDER</h1>
+                    <p class="whitespace-nowrap text-right text-base font-bold">D/O No: <span class="text-red-600">{{ data.do_no }}</span></p>
+                </div>
+            </template>
             <header class="mb-4 flex items-center gap-5">
                 <img src="/img/logo.png" alt="" class="size-20 object-contain">
                 <div class="flex-1">
-                    <p class="text-lg font-bold">{{ form === 'do' ? 'GLOBAL MARQUE AUTO SDN BHD' : 'GLOBAL MARQUE HOLIDAYS SDN BHD' }} <span class="text-[10px] font-normal">(609934-X)</span></p>
-                    <p class="text-[11px] italic">Company with SPAD License for Hire and Drive Commercial Vehicle{{ form === 'do' ? ' / Imported Car Dealer' : '' }}</p>
+                    <p class="text-lg font-bold">{{ form === 'do' || van ? 'GLOBAL MARQUE AUTO SDN BHD' : 'GLOBAL MARQUE HOLIDAYS SDN BHD' }} <span class="text-[10px] font-normal">(609934-X)</span></p>
+                    <p class="text-[11px] italic">Company with SPAD License for Hire and Drive Commercial Vehicle{{ form === 'do' || van ? ' / Imported Car Dealer' : '' }}</p>
                     <p class="text-[11px]">No. 10-G &amp; 10-2, Street Wing, Sunsuria Avenue, Persiaran Mahogany, Kota Damansara PJU 5, 47810 Petaling Jaya, Selangor, Malaysia</p>
                     <p class="text-[11px]">Tel: +603-6142 2036 · Fax: +603-6142 2568 · info@globalmarqueauto.com · www.gma.my</p>
                 </div>
-                <p v-if="form === 'do'" class="whitespace-nowrap text-base font-bold">D/O No: <span class="text-red-600">{{ data.do_no }}</span></p>
             </header>
 
-            <template v-if="form !== 'do' && report">
+            <HandoverVanSheet v-if="van && report" :report="report" :at="at" :plate="data.vehicle.plate_no" :model="data.vehicle.model" :kind="form === 'return' ? 'return' : 'collection'" :before="form === 'return' ? data.collection.marks : undefined" />
+
+            <template v-else-if="form !== 'do' && report">
                 <h1 class="mb-2 text-center text-base font-bold">{{ form === 'return' ? 'VEHICLE RETURN REPORT' : 'VEHICLE COLLECTION REPORT' }}</h1>
                 <table class="boxed mb-3 w-full">
                     <tbody>
@@ -90,7 +100,6 @@ const printPage = () => window.print()
             </template>
 
             <template v-else-if="form === 'do'">
-                <h1 class="mb-3 text-center text-base font-bold underline">DELIVERY ORDER</h1>
                 <div class="grid grid-cols-2 gap-x-10 gap-y-1">
                     <p class="fill"><b>To :</b><span>{{ line('to') }}</span></p><p class="fill">DATE :<span>{{ formatDate(data.collected_at) }}</span></p>
                     <p class="fill"><span /></p><p class="fill">TIME :<span>{{ time(data.collected_at) }}</span></p>
@@ -100,9 +109,9 @@ const printPage = () => window.print()
                     <p v-for="t in DO_TYPES" :key="t.value" class="flex items-center gap-2 uppercase">{{ t.label }} <span class="tick">{{ order.type === t.value ? '✓' : '' }}</span></p>
                 </div>
                 <div class="grid grid-cols-2 gap-x-10 gap-y-1">
-                    <p class="fill">MODEL :<span>{{ line('model') }}</span></p><p class="fill">COLOUR :<span>{{ line('colour') }}</span></p>
+                    <p class="fill">MODEL :<span>{{ line('model') }}</span></p><p class="fill">COLOR :<span>{{ line('colour') }}</span></p>
                     <p class="fill">CHASSIS NO. :<span>{{ line('chassis_no') }}</span></p><p class="fill">ENGINE NO. :<span>{{ line('engine_no') }}</span></p>
-                    <p class="fill">REGN. NO. :<span>{{ data.vehicle.plate_no }}</span></p><p class="fill">YEAR MANUFACTURED :<span>{{ line('year') }}</span></p>
+                    <p class="fill">REGN. NO. :<span>{{ data.vehicle.plate_no }}</span></p><p class="fill">YEAR MANUFACTURER :<span>{{ line('year') }}</span></p>
                 </div>
                 <div class="my-3 grid grid-cols-2 gap-x-10">
                     <div v-for="(col, c) in DO_CHECKS" :key="c" class="space-y-1">
@@ -156,6 +165,10 @@ const printPage = () => window.print()
 <style scoped>
 @page { size: A4; margin: 10mm; }
 .boxed td { border: 1px solid #000; padding: 2px 6px; }
+/* Watermark: printed even when the browser leaves out backgrounds, as it is an image and not a background. */
+.order { position: relative; }
+.order > :not(.seal) { position: relative; }
+.seal { position: absolute; left: 50%; top: 33%; width: 400px; transform: translate(-50%, -25%); opacity: 0.14; }
 .fill { display: flex; gap: 6px; align-items: flex-end; min-height: 20px; }
 .fill > span { flex: 1; border-bottom: 1px solid #000; min-height: 18px; }
 .tick { display: inline-flex; width: 24px; height: 18px; border: 1px solid #000; align-items: center; justify-content: center; font-weight: 700; }
