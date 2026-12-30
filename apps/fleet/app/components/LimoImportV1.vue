@@ -31,8 +31,8 @@ const v1Off = computed(() => !!v1.value && v1.value.grandTotal !== null && Math.
                 :title="`v1 export: ${v1.count} bookings, ${ringgit(v1.total)}`"
                 description="v1's export does not say which bookings were cancelled, or the vehicle type. Cancelled ones come in like the others, and vans too if the export was for all types: choose the limo type in v1 before exporting."
             />
-            <UAlert v-if="v1Off" color="error" variant="soft" icon="i-bx-error" class="mb-4" :title="`The rows add up to ${ringgit(v1!.total)} but the file's Grand Total is ${ringgit(v1!.grandTotal!)}. Check the file before importing.`" />
-            <UAlert v-if="v1?.undated.length" color="error" variant="soft" icon="i-bx-error" class="mb-4" :title="`${v1.undated.length} row${v1.undated.length === 1 ? '' : 's'} with no readable date, left out`" :description="v1.undated.slice(0, 10).map(u => `Row ${u.line}: ${u.text}`).join('; ')" />
+            <UAlert v-if="v1Off" color="error" variant="soft" icon="i-bx-alert-triangle" class="mb-4" :title="`The rows add up to ${ringgit(v1!.total)} but the file's Grand Total is ${ringgit(v1!.grandTotal!)}. Check the file before importing.`" />
+            <UAlert v-if="v1?.undated.length" color="error" variant="soft" icon="i-bx-alert-triangle" class="mb-4" :title="`${v1.undated.length} row${v1.undated.length === 1 ? '' : 's'} with no readable date, left out`" :description="v1.undated.slice(0, 10).map(u => `Row ${u.line}: ${u.text}`).join('; ')" />
         </template>
         <template #legend>
             <p class="text-xs text-gray-500">Already here: that Refn is booked on that day, so it is left as it is. New: a limo booking with v1's total, the zones, car and driver found, and v1's commission as the driver's pay.</p>

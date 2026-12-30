@@ -88,7 +88,7 @@ export default defineAppConfig({
                         "label": "Pending Payment",
                         "to": "/pending-payments",
                         "permission": "bus.bookings.read",
-                        "icon": "i-bx-time"
+                        "icon": "i-bx-clock"
                     },
                     {
                         "label": "Tour Orders",

@@ -99,7 +99,11 @@ const paxSlots = computed(() => {
 })
 const totalPax = computed(() => tickets.adult + tickets.child + tickets.senior)
 // Shown before the order exists; the order's own total (from the API) is what gets charged.
-const totalSen = computed(() => tickets.adult * unitSen('adult') + tickets.child * unitSen('child') + tickets.senior * unitSen('senior'))
+const promoCode = ref<string | null>(null)
+const promoDiscount = ref(0)
+const promoBusy = ref(false)
+const fareSen = computed(() => tickets.adult * unitSen('adult') + tickets.child * unitSen('child') + tickets.senior * unitSen('senior'))
+const totalSen = computed(() => Math.max(0, fareSen.value - promoDiscount.value))
 const contact = computed(() => passengers.value[paxSlots.value[0]?.key ?? ''] ?? null)
 
 const api = useApi()
@@ -107,7 +111,7 @@ const { slug } = useWorkspace()
 const path = (p: string) => api.workspacePath(slug.value ?? '', p)
 
 async function createTourBooking(allowDuplicate = false) {
-    if (busy.value || !tour.value || !totalPax.value || !payment.value) return
+    if (busy.value || promoBusy.value || !tour.value || !totalPax.value || !payment.value) return
     if (hasSchedules.value && !schedule.value) {
         error.value = 'Select the route and departure time.'
         return
@@ -128,6 +132,7 @@ async function createTourBooking(allowDuplicate = false) {
             contact_name: contact.value.name,
             contact_phone: contact.value.phone,
             contact_email: contact.value.email || undefined,
+            promo_code: promoCode.value || undefined,
         }
         const key = JSON.stringify(body)
         if (pending.value?.key !== key) {
@@ -145,6 +150,8 @@ async function createTourBooking(allowDuplicate = false) {
         passengers.value = {}
         payment.value = null
         paid.value = null
+        promoCode.value = null
+        promoDiscount.value = 0
         // The seats left have changed.
         loadSchedules()
         emit('created')
@@ -269,6 +276,18 @@ async function createTourBooking(allowDuplicate = false) {
                             <dt class="text-sm font-medium text-gray-500 dark:text-gray-400">Senior Pax</dt>
                             <dd class="text-sm font-medium text-gray-900 dark:text-white">{{ tickets.senior }}</dd>
                         </div>
+                        <SalePromoCode
+                            v-model="promoCode"
+                            v-model:discount="promoDiscount"
+                            v-model:busy="promoBusy"
+                            type="tour"
+                            :amount-sen="fareSen"
+                            :disabled="busy"
+                        />
+                        <div v-if="promoCode && promoDiscount" class="flex justify-between">
+                            <dt class="text-sm font-medium text-gray-500 dark:text-gray-400">Discount</dt>
+                            <dd class="text-sm font-medium text-gray-900 dark:text-white">{{ formatSen(-promoDiscount) }}</dd>
+                        </div>
                         <div class="flex justify-between border-t border-(--ops-border) pt-3">
                             <dt class="text-base font-medium text-gray-500 dark:text-gray-400">Total Price</dt>
                             <dd class="text-xl font-bold text-gray-900 dark:text-white">{{ formatSen(totalSen) }}</dd>
@@ -289,7 +308,7 @@ async function createTourBooking(allowDuplicate = false) {
                         ]"
                     />
                     <SalePaymentMethod v-model="payment" v-model:paid="paid" :total-sen="totalSen" />
-                    <UButton block size="xl" label="Confirm Payment" :loading="busy" :disabled="!tour || totalPax === 0 || !payment" @click="createTourBooking()" />
+                    <UButton block size="xl" label="Confirm Payment" :loading="busy" :disabled="!tour || totalPax === 0 || !payment || promoBusy" @click="createTourBooking()" />
                 </SalePanel>
             </div>
         </div>

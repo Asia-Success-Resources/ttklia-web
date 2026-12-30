@@ -148,7 +148,7 @@ type Pick = State | 'alert' | 'unbooked'
 const state = ref<Pick | null>(null)
 const MORE_STATES = [
     { value: 'alert' as const, label: 'Alert in the last hour', icon: 'i-bx-bell', color: 'text-red-600 dark:text-red-400' },
-    { value: 'unbooked' as const, label: 'In use without a booking', icon: 'i-bx-error', color: 'text-red-600 dark:text-red-400' },
+    { value: 'unbooked' as const, label: 'In use without a booking', icon: 'i-bx-alert-triangle', color: 'text-red-600 dark:text-red-400' },
 ]
 const vehicleClass = ref<string | null>(null)
 const classItems = computed(() => [...new Set(vehicles.value.map((r) => r.vehicle_class))].sort().map((c) => ({
@@ -514,7 +514,7 @@ const mapUrl = (r: { lat: number | null; lng: number | null }) => `https://www.g
                 >
                     <UIcon :name="m.icon" class="size-4" />{{ m.label }}
                 </button>
-                <UDropdownMenu :items="[{ label: 'Distance report', icon: 'i-bx-route', onSelect: () => setMethod('distance') }, { label: 'Unbooked use', icon: 'i-bx-error', onSelect: () => setMethod('unbooked') }]" :content="{ align: 'end' }">
+                <UDropdownMenu :items="[{ label: 'Distance report', icon: 'i-bx-route', onSelect: () => setMethod('distance') }, { label: 'Unbooked use', icon: 'i-bx-alert-triangle', onSelect: () => setMethod('unbooked') }]" :content="{ align: 'end' }">
                     <button type="button" aria-label="More" class="border-t-2 px-1.5" :class="method === 'distance' || method === 'unbooked' ? 'border-primary text-primary' : 'border-transparent text-gray-500 hover:text-primary'"><UIcon name="i-bx-chevron-down" class="block size-4" /></button>
                 </UDropdownMenu>
             </div>
@@ -553,7 +553,7 @@ const mapUrl = (r: { lat: number | null; lng: number | null }) => `https://www.g
                             <span class="block truncate font-medium" :class="isLive(r) ? 'text-green-700 dark:text-green-400' : 'text-gray-700 dark:text-gray-300'">{{ r.plate_no }}<template v-if="r.tracker_id"> - {{ r.tracker_id }}</template></span>
                             <span class="block text-xs text-gray-500">{{ r.has_tracker ? ago(r.recorded_at) : 'No tracker fitted' }}</span>
                         </span>
-                        <UIcon v-if="r.unbooked" name="i-bx-error" class="size-3.5 shrink-0 text-red-600 dark:text-red-400" title="In use without a booking" />
+                        <UIcon v-if="r.unbooked" name="i-bx-alert-triangle" class="size-3.5 shrink-0 text-red-600 dark:text-red-400" title="In use without a booking" />
                         <UIcon v-if="alertedNow.has(r.id)" name="i-bx-bell" class="size-3.5 shrink-0 text-red-600 dark:text-red-400" title="Alert in the last hour" />
                         <UIcon :name="stateInfo(r).icon" class="size-4 shrink-0" :class="stateInfo(r).color" :title="stateInfo(r).label" />
                     </button>
@@ -589,7 +589,7 @@ const mapUrl = (r: { lat: number | null; lng: number | null }) => `https://www.g
                             <span class="flex items-center gap-1"><UIcon name="i-bx-calendar" class="size-4" />{{ shown.recorded_at ? formatDateTime(shown.recorded_at) : 'Not seen in 7 days' }}</span>
                             <a v-if="shown.lat !== null" :href="mapUrl(shown)" target="_blank" rel="noopener" title="View on Google Maps" class="flex items-center gap-1 text-blue-700 hover:underline dark:text-blue-400"><UIcon name="i-bx-location" class="size-4" />{{ shown.lat.toFixed(4) }} {{ shown.lng?.toFixed(4) }}</a>
                         </p>
-                        <p v-if="shown.has_tracker" class="flex items-start gap-1 text-xs" :class="{ 'font-semibold text-red-700 dark:text-red-400': shown.unbooked }"><UIcon :name="shown.unbooked ? 'i-bx-error' : 'i-bx-calendar-check'" class="size-4 shrink-0" />{{ jobText(shown) }}</p>
+                        <p v-if="shown.has_tracker" class="flex items-start gap-1 text-xs" :class="{ 'font-semibold text-red-700 dark:text-red-400': shown.unbooked }"><UIcon :name="shown.unbooked ? 'i-bx-alert-triangle' : 'i-bx-calendar-check'" class="size-4 shrink-0" />{{ jobText(shown) }}</p>
                         <p v-if="shown.has_tracker" class="flex justify-between text-xs">
                             <span v-for="l in levels" :key="l.name" class="flex items-center gap-1" :title="l.value === null ? 'Not known' : `${l.value}%`">
                                 {{ l.name }}<span class="block h-1.5 w-7 border border-gray-300"><span class="block h-full" :style="{ width: `${l.value ?? 0}%`, backgroundColor: l.color }" /></span>

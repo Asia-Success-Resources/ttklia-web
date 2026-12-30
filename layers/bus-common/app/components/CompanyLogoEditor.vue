@@ -62,7 +62,7 @@ async function remove() {
         </div>
         <div v-if="editable" class="flex flex-col gap-1">
             <input ref="input" type="file" accept="image/png,image/jpeg,image/gif,image/webp" class="hidden" @change="choose">
-            <UButton size="xs" variant="outline" icon="i-bx-upload" :loading="busy" :label="logoUrl ? 'Change logo' : 'Upload logo'" @click="input?.click()" />
+            <UButton size="xs" variant="outline" icon="i-bx-arrow-out-up-square-half" :loading="busy" :label="logoUrl ? 'Change logo' : 'Upload logo'" @click="input?.click()" />
             <UButton v-if="logoUrl" size="xs" variant="ghost" color="error" icon="i-bx-trash" label="Remove" :disabled="busy" @click="remove" />
         </div>
     </div>

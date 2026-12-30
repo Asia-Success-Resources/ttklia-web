@@ -70,8 +70,8 @@ const columns: TableColumn<Row>[] = [
             const btn = (name: string, label: string, onClick: () => void, cls = 'hover:text-primary') =>
                 h('button', { type: 'button', title: label, 'aria-label': label, class: `text-gray-500 ${cls}`, onClick }, [icon(name)])
             return h('div', { class: 'flex items-center gap-3' }, [
-                h('a', { href: screenUrl(row.original.code), target: '_blank', rel: 'noopener', title: 'Open screen', 'aria-label': 'Open screen', class: 'text-gray-500 hover:text-primary' }, [icon('i-bx-link-external')]),
-                canWrite.value ? btn('i-bx-refresh', 'Reload screen', () => reload(row.original)) : null,
+                h('a', { href: screenUrl(row.original.code), target: '_blank', rel: 'noopener', title: 'Open screen', 'aria-label': 'Open screen', class: 'text-gray-500 hover:text-primary' }, [icon('i-bx-arrow-out-up-right-square')]),
+                canWrite.value ? btn('i-bx-refresh-cw', 'Reload screen', () => reload(row.original)) : null,
                 canWrite.value ? btn('i-bx-edit', 'Edit', () => openForm(row.original)) : null,
                 canWrite.value ? btn('i-bx-trash', 'Delete', () => remove(row.original), 'hover:text-error') : null,
             ])

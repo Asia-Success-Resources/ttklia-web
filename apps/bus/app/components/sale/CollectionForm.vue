@@ -84,7 +84,8 @@ const tripGroups = computed(() => {
     return [...groups].map(([name, items]) => ({ name, items }))
 })
 const seatLabel = computed(() => fetched.value?.seat_no ?? (selectedSeats.value.join(', ') || manualSeatNo.value || '-'))
-const destination = computed(() => fetched.value?.trip?.destination ?? location.value?.name ?? '-')
+// The location belongs to the override: with it off, only a fetched ticket has a destination.
+const destination = computed(() => fetched.value?.trip?.destination ?? (override.value ? location.value?.name : null) ?? '-')
 
 const canConfirm = computed(() => {
     if (!operator.value || !reference.value.trim()) return false

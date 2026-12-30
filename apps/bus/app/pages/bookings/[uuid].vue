@@ -264,7 +264,7 @@ const stats = computed(() => [
     { label: 'Total Price', icon: 'i-bx-dollar-circle', value: b.value ? formatSen(b.value.total_sen) : '-', tone: 'bg-success/10 text-success' },
     {
         label: 'Status',
-        icon: b.value?.status === 'open' ? 'i-bx-time' : b.value && ['cancelled', 'refunded', 'expired'].includes(b.value.status) ? 'i-bx-x-circle' : 'i-bx-check-circle',
+        icon: b.value?.status === 'open' ? 'i-bx-clock' : b.value && ['cancelled', 'refunded', 'expired'].includes(b.value.status) ? 'i-bx-x-circle' : 'i-bx-check-circle',
         value: b.value ? orderStatusLabel(b.value) : '-',
         tone: b.value?.status === 'open' ? 'bg-warning/10 text-warning' : b.value && ['cancelled', 'refunded', 'expired'].includes(b.value.status) ? 'bg-error/10 text-error' : 'bg-success/10 text-success',
     },
@@ -342,7 +342,7 @@ const h3 = 'mb-4 border-b border-(--ops-border) pb-2 text-lg font-semibold text-
                 class="mb-6"
                 color="warning"
                 variant="soft"
-                icon="i-bx-time"
+                icon="i-bx-clock"
                 title="Pending Payment"
                 :description="`The payment at the kiosk failed. The seats are kept until ${klTime(b.hold_expires_at, { hour: '2-digit', minute: '2-digit' })}.`"
             />
@@ -480,7 +480,7 @@ const h3 = 'mb-4 border-b border-(--ops-border) pb-2 text-lg font-semibold text-
 
                     <div class="flex flex-wrap gap-3">
                         <UButton :label="`Back to ${listPage.label}`" icon="i-bx-arrow-left" color="neutral" variant="outline" :to="listPage.to" />
-                        <UButton v-if="payable" label="Take Payment" icon="i-bx-money" @click="askPay" />
+                        <UButton v-if="payable" label="Take Payment" icon="i-bx-wallet" @click="askPay" />
                         <UButton v-if="editable" label="Edit Info" icon="i-bx-edit" color="neutral" variant="outline" @click="askEdit" />
                         <UButton v-if="reschedulable" label="Reschedule" icon="i-bx-calendar" color="neutral" variant="outline" @click="rescheduling = true" />
                         <UButton v-if="cancellable" label="Cancel Booking" icon="i-bx-x-circle" color="error" @click="askCancel" />

@@ -23,7 +23,7 @@ interface Trip {
     fares?: Record<string, number | null>; facility_sen?: number
 }
 type Seat = SaleSeat
-interface SaleOrder { uuid: string; status: string; total_sen: number; charge_lines: ChargeLine[]; hold_expires_at: string | null; change_sen?: number | null }
+interface SaleOrder { uuid: string; status: string; total_sen: number; charge_lines: ChargeLine[]; hold_expires_at: string | null; promo_code?: string | null; change_sen?: number | null }
 
 const api = useApi()
 const { slug } = useWorkspace()
@@ -59,10 +59,13 @@ const payment = ref<PaymentMethod | null>(null)
 const paid = ref<number | null>(null)
 const busy = ref(false)
 const error = ref<string | null>(null)
+const promoCode = ref<string | null>(null)
+const promoDiscount = ref(0)
+const promoBusy = ref(false)
 const totalTickets = computed(() => Object.values(tickets).reduce((a, b) => a + (b || 0), 0))
 // Before the seats are held, the price as v2 showed it (its updatePrice): each ticket type's fare × count plus the
 // terminal & QR fee per ticket, from the chosen trip's `fares`. Once the order exists, its own lines and total.
-const estimate = computed<{ lines: ChargeLine[]; total: number; missing: string[] } | null>(() => {
+const estimate = computed<{ lines: ChargeLine[]; fare: number; total: number; missing: string[] } | null>(() => {
     const trip = selectedTrip.value
     if (!trip?.fares || totalTickets.value === 0) return null
     let fare = 0
@@ -79,13 +82,17 @@ const estimate = computed<{ lines: ChargeLine[]; total: number; missing: string[
             { label: 'Fare', detail: `${totalTickets.value} ticket(s)`, amount_sen: fare },
             ...(fee ? [{ label: 'Terminal & QR fee', detail: null, amount_sen: fee }] : []),
         ],
+        fare,
         total: fare + fee,
         missing,
     }
 })
-const totalSen = computed(() => order.value?.total_sen ?? estimate.value?.total ?? 0)
+const totalSen = computed(() => order.value?.total_sen ?? Math.max(0, (estimate.value?.total ?? 0) - promoDiscount.value))
 // Fare (the same on every channel) + Facility charge (APAD) per ticket (doc 23, TBS structure), from the order.
-const chargeLines = computed<ChargeLine[]>(() => order.value?.charge_lines ?? estimate.value?.lines ?? [])
+const chargeLines = computed<ChargeLine[]>(() => order.value?.charge_lines ?? [
+    ...(estimate.value?.lines ?? []),
+    ...(promoCode.value && promoDiscount.value ? [{ label: 'Discount', detail: null, amount_sen: -promoDiscount.value }] : []),
+])
 
 /** Departure hours and times in Malaysia time, 12- or 24-hour as the workspace is set (useTimeFormat). */
 const clock = useTimeFormat()
@@ -181,6 +188,7 @@ async function confirmSeats() {
             contact_name: contact.value.name,
             contact_phone: contact.value.phone,
             contact_email: contact.value.email || undefined,
+            promo_code: promoCode.value || undefined,
         })
         order.value = res?.data ?? null
     } catch (e) {
@@ -215,6 +223,8 @@ async function confirmPayment() {
 
 function reset(clearAll = true) {
     order.value = null
+    promoCode.value = null
+    promoDiscount.value = 0
     payment.value = null
     paid.value = null
     selectedSeats.value = []
@@ -363,6 +373,16 @@ function reset(clearAll = true) {
                             <dd class="text-sm font-medium text-gray-900 dark:text-white">{{ selectedSeats.length ? selectedSeats.join(', ') : '-' }}</dd>
                         </div>
                         <SaleChargeLines :lines="chargeLines" />
+                        <SalePromoCode
+                            v-model="promoCode"
+                            v-model:discount="promoDiscount"
+                            v-model:busy="promoBusy"
+                            type="booking"
+                            :amount-sen="estimate?.fare ?? 0"
+                            :order="order?.uuid"
+                            :disabled="busy"
+                            @order="(o) => { order = o as SaleOrder }"
+                        />
                         <div class="flex justify-between border-t border-(--ops-border) pt-3">
                             <dt class="text-base font-medium text-gray-500 dark:text-gray-400">Total Price</dt>
                             <dd class="text-xl font-bold text-gray-900 dark:text-white">{{ formatSen(totalSen) }}</dd>
@@ -380,12 +400,12 @@ function reset(clearAll = true) {
                         color="success"
                         label="Confirm Seats"
                         :loading="busy"
-                        :disabled="!tripId || selectedSeats.length === 0"
+                        :disabled="!tripId || selectedSeats.length === 0 || promoBusy"
                         @click="confirmSeats"
                     />
                     <template v-else>
                         <SalePaymentMethod v-model="payment" v-model:paid="paid" :total-sen="totalSen" />
-                        <UButton block size="xl" label="Confirm Payment" :loading="busy" :disabled="!payment" @click="confirmPayment" />
+                        <UButton block size="xl" label="Confirm Payment" :loading="busy" :disabled="!payment || promoBusy" @click="confirmPayment" />
                     </template>
                 </SalePanel>
             </div>
