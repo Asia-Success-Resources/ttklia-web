@@ -6,7 +6,7 @@ import type { PidsAd } from '~/components/PidsAds.vue'
 // screen on the Displays page (its layout and platforms) or a terminal's slug for every platform
 // (display.ttklia.com/lalaport). Opened by the display PC in kiosk mode (display-agent).
 // GET /api/pids/{code} every 20 seconds; only the rows that changed move, the page never reloads, except once when
-// staff press "Reload screen" on the Displays page (reload_token). Headings rotate through the screen's languages.
+// staff press "Reload screen" on the Displays page (reload_token), and after a release (useReloadOnDeploy). Headings rotate through the screen's languages.
 // The look is v2's board (lalaport-pids.asrticket.com?ui=new; user, 31 Dec 2026): black and red, two columns of buses on a
 // landscape screen, one on a portrait or very wide one, the next departures only.
 // A platform screen (layouts platform_landscape and platform_portrait, or {terminal}-{platforms} such as lalaport-3 or
@@ -112,6 +112,7 @@ const soundChoice = ref<string | null>(null)
 const silent = computed(() => screen.value?.type === 'silent')
 const soundOn = computed(() => !silent.value && (soundChoice.value ? soundChoice.value === '1' : screen.value?.plays_audio ?? false))
 const announcer = usePidsAnnouncer(soundOn, langs, () => Date.now() + skew.value)
+useReloadOnDeploy(() => announcer.speaking.value)
 const soundBlocked = computed(() => soundOn.value && announcer.blocked.value)
 const soundMissing = computed(() => soundOn.value && announcer.voiceless.value)
 function toggleSound() {
