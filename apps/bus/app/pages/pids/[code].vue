@@ -304,7 +304,7 @@ onBeforeUnmount(() => {
         </main>
 
         <footer class="st-footer" :class="{ 'st-footer-bare': isPlatformLayout }">
-            <span v-if="!isPlatformLayout" class="st-tip">{{ TIP }}</span>
+            <PidsMarquee v-if="!isPlatformLayout" :text="TIP" class="st-tip" />
             <span v-if="offline" class="flex items-center gap-[8px] text-[0.7em] text-[#ffd23f]">
                 <span class="size-[12px] animate-pulse rounded-full bg-[#ffd23f]" />{{ t('reconnecting') }}
             </span>
@@ -367,7 +367,7 @@ body.pids-body { background: #000; overflow: hidden; }
 .st-status { font-size: 22px; font-weight: 800; line-height: 1.1; }
 .st-footer { display: flex; flex: none; align-items: center; gap: 20px; height: 76px; padding: 0 22px; border-top: 4px solid #ff2f34; font-size: 26px; font-weight: 600; cursor: auto; }
 .pids .st-footer-bare { position: absolute; right: 0; bottom: 0; height: 56px; border: 0; font-size: 24px; }
-.st-tip { flex: 1; min-width: 0; overflow: hidden; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+.st-tip { flex: 1; min-width: 0; }
 
 .pids-portrait .st-header::before { width: 46%; }
 .pids-portrait .st-header-main { flex-wrap: wrap; justify-content: space-between; gap: 0; height: auto; padding-top: 26px; }
@@ -376,7 +376,6 @@ body.pids-body { background: #000; overflow: hidden; }
 .pids-portrait .st-bus-badge { width: 84px; height: 84px; }
 .pids-portrait .st-logo-plate img { height: 66px; }
 .pids-portrait .st-footer { font-size: 28px; line-height: 1.15; }
-.pids-portrait .st-tip { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 22px; white-space: normal; }
 
 .pids-wide .st-header { padding: 0 20px; }
 .pids-wide .st-header-main { height: 62px; gap: 20px; }
