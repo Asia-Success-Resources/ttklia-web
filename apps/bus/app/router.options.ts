@@ -11,6 +11,10 @@ import { createWebHistory } from 'vue-router'
 const pageFiles = Object.keys(import.meta.glob(['./pages/**/*.vue', '../../../layers/ops-shell/app/pages/**/*.vue']))
 const PAGES = new Set(pageFiles.map((file) => file.split('/pages/')[1]!.split('/')[0]!.replace(/\.vue$/, '')))
 
+// display.ttklia.com/{terminal} (user, 31 Dec 2026): the PIDS board alone, on its own host. The same page as
+// bus.ttklia.com/pids/{code}, at the top of the address; no staff page opens there.
+const onDisplayHost = () => import.meta.client && window.location.hostname.startsWith('display.')
+
 /** `/lalaport` when the address starts with a location, else ''. */
 export function busLocationBase(pathname: string): string {
     const first = pathname.split('/').filter(Boolean)[0]
@@ -19,5 +23,10 @@ export function busLocationBase(pathname: string): string {
 }
 
 export default <RouterConfig>{
-    history: (base) => (import.meta.client ? createWebHistory(`${(base ?? '/').replace(/\/+$/, '')}${busLocationBase(window.location.pathname)}`) : undefined),
+    history: (base) => (import.meta.client ? createWebHistory(`${(base ?? '/').replace(/\/+$/, '')}${onDisplayHost() ? '' : busLocationBase(window.location.pathname)}`) : undefined),
+    routes: (routes) => {
+        if (!onDisplayHost()) return routes
+        const board = routes.find((r) => r.path.startsWith('/pids/'))
+        return board ? [{ ...board, path: '/:code?' }] : routes
+    },
 }

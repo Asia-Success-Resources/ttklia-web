@@ -2,8 +2,9 @@
 import type { TableColumn } from '@nuxt/ui'
 
 // Displays: the PIDS screens of this terminal (table `display_screens`; user, 22 Dec 2026: "Build the PIDS screen").
-// Each screen has a code; its board opens at bus.ttklia.com/pids/{code} (Open screen) with its layout and platforms.
-// bus.ttklia.com/pids/{terminal slug} shows every platform without setting a screen up.
+// Each screen has a code; its board opens at display.ttklia.com/{code} (Open screen) with its layout and platforms.
+// display.ttklia.com/{terminal slug} shows every platform without setting a screen up (user, 31 Dec 2026). With no
+// NUXT_PUBLIC_DISPLAY_URL the links use this host: bus.ttklia.com/pids/{code}, which keeps working.
 // Create / Edit in a popup, Delete, and Reload screen (the screen reloads itself once within 20 seconds).
 // GET/POST /api/ops/w/{workspace}/displays, PATCH/DELETE …/{id}, POST …/{id}/refresh. Permission: bus.displays.read / .write.
 useHead({ title: 'Displays' })
@@ -14,7 +15,7 @@ interface Row extends Record<string, unknown> {
     layout: string
     platforms: string[] | null
     languages: string
-    plays_audio: boolean
+    type: string
     show_departed_minutes: number
     last_seen_at: string | null
 }
@@ -31,6 +32,13 @@ const LAYOUTS = [
     { label: 'Platform screen, landscape (next bus large)', value: 'platform_landscape' },
     { label: 'Platform screen, portrait (next bus + list)', value: 'platform_portrait' },
 ]
+// The three types of display (user, 31 Dec 2026).
+const TYPES = [
+    { label: 'Normal', value: 'normal', description: 'Departures, and each final call read out.' },
+    { label: 'No sound', value: 'silent', description: 'Departures only.' },
+    { label: 'With ads', value: 'ads', description: 'Ads on 25% of the screen; final calls read out.' },
+]
+const typeLabel = (v: string) => TYPES.find((t) => t.value === v)?.label ?? v
 const layoutLabel = (v: string) => LAYOUTS.find((l) => l.value === v)?.label.split(' (')[0] ?? v
 const LANGS = [
     { label: 'English', value: 'en' },
@@ -43,7 +51,8 @@ const platformItems = computed(() =>
     [...platforms.rows.value].sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true })).map((p) => ({ label: p.name, value: p.code })),
 )
 
-const screenUrl = (code: string) => `${window.location.origin}/pids/${encodeURIComponent(code)}`
+const displayUrl = String(useRuntimeConfig().public.displayUrl ?? '').trim().replace(/\/+$/, '')
+const screenUrl = (code: string) => `${displayUrl || `${window.location.origin}/pids`}/${encodeURIComponent(code)}`
 const terminalUrl = computed(() => (slug.value ? screenUrl(slug.value) : ''))
 
 // Seen in the last 2 minutes = the screen is showing the board.
@@ -51,6 +60,7 @@ const online = (row: Row) => !!row.last_seen_at && Date.now() - Date.parse(row.l
 
 const columns: TableColumn<Row>[] = [
     { accessorKey: 'code', header: 'Code' },
+    { accessorKey: 'type', header: 'Type', cell: ({ row }) => typeLabel(row.original.type) },
     { accessorKey: 'layout', header: 'Layout', cell: ({ row }) => layoutLabel(row.original.layout) },
     { accessorKey: 'platforms', header: 'Platforms', cell: ({ row }) => (row.original.platforms?.length ? row.original.platforms.join(', ') : 'All') },
     { accessorKey: 'languages', header: 'Languages', cell: ({ row }) => String(row.original.languages ?? '').toUpperCase().replaceAll(',', ' · ') },
@@ -95,6 +105,7 @@ const form = reactive({
     platforms: [] as string[],
     languages: ['en', 'ms', 'zh'] as string[],
     show_departed_minutes: 5,
+    type: 'normal',
 })
 const errors = ref<Record<string, string[]>>({})
 const message = ref<string | null>(null)
@@ -108,6 +119,7 @@ function openForm(row: Row | null) {
     form.platforms = [...(row?.platforms ?? [])]
     form.languages = row ? String(row.languages ?? '').split(',').filter(Boolean) : ['en', 'ms', 'zh']
     form.show_departed_minutes = row?.show_departed_minutes ?? 5
+    form.type = row?.type ?? 'normal'
     errors.value = {}
     message.value = null
     formOpen.value = true
@@ -128,6 +140,7 @@ async function save() {
         platforms: form.platforms.length ? form.platforms : null,
         languages: form.languages,
         show_departed_minutes: Number(form.show_departed_minutes) || 0,
+        type: form.type,
     }
     try {
         if (editing.value) await api.patch(api.workspacePath(slug.value, `/displays/${editing.value.id}`), body)
@@ -205,6 +218,9 @@ async function copy(text: string) {
                     <UAlert v-if="message" color="error" variant="soft" :title="message" />
                     <UFormField label="Code" required :error="fieldError('code')" help="Goes in the screen's address, e.g. LLP-HALL-1 or LLP-P3.">
                         <UInput v-model="form.code" class="w-full" placeholder="LLP-HALL-1" />
+                    </UFormField>
+                    <UFormField label="Type" required :error="fieldError('type')" :help="form.type === 'ads' ? 'Shows this terminal\'s active ads from Global settings, Ads. With none, the board fills the screen.' : 'In a hall with several screens, give only one of them sound.'">
+                        <URadioGroup v-model="form.type" :items="TYPES" />
                     </UFormField>
                     <UFormField label="Layout" required :error="fieldError('layout')">
                         <USelect v-model="form.layout" :items="LAYOUTS" class="w-full" />

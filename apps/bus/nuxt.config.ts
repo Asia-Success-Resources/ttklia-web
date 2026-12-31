@@ -22,6 +22,9 @@ export default defineNuxtConfig({
     runtimeConfig: {
         public: {
             app: 'bus',
+            // NUXT_PUBLIC_DISPLAY_URL, e.g. https://display.ttklia.com: the PIDS screens' own address, used by the links on
+            // the Displays page. Blank: they open on this host at /pids/{code}.
+            displayUrl: '',
         },
     },
 })

@@ -2,9 +2,9 @@
 import type { TableColumn } from '@nuxt/ui'
 
 // Kiosk ads (table `kiosk_ads`, doc 25 "Kiosk ads and kiosk settings"): full-screen images or MP4 videos on the
-// kiosks' attract screen, on every kiosk, one workspace's kiosks or chosen locations, with plays and touches per day.
+// kiosks' attract screen and on the bus terminals' displays of the type "With ads" (user, 31 Dec 2026), on every kiosk, one workspace's kiosks or chosen locations, with plays and touches per day.
 // Delete removes a draft that never played; an ad that has played is ended instead. Permission: global.settings_ads.read / write.
-useHead({ title: 'Kiosk ads' })
+useHead({ title: 'Ads' })
 
 interface Row extends Record<string, unknown> {
     id: number
@@ -37,7 +37,7 @@ const reload = () => list.load(list.pagination.value?.current_page ?? 1)
 
 const workspaces = useApiAll<{ id: number; code: string; name: string }>({ path: '/admin/workspaces' })
 onMounted(() => workspaces.load())
-const workspaceItems = computed(() => [{ label: 'Every kiosk', value: undefined }, ...workspaces.rows.value.map((w) => ({ label: `${w.code} · ${w.name}`, value: w.id }))])
+const workspaceItems = computed(() => [{ label: 'Everywhere', value: undefined }, ...workspaces.rows.value.map((w) => ({ label: `${w.code} · ${w.name}`, value: w.id }))])
 
 const editing = ref<Row | null>(null)
 const media = ref<File | null>(null)
@@ -116,7 +116,7 @@ async function openPlays(row: Row) {
 const columns: TableColumn<Row>[] = [
     { accessorKey: 'title', header: 'Title' },
     { accessorKey: 'media_type', header: 'Media', cell: ({ row }) => statusLabel(row.original.media_type) },
-    { accessorKey: 'workspace_code', header: 'Shown on', cell: ({ row }) => row.original.workspace_code ?? 'Every kiosk' },
+    { accessorKey: 'workspace_code', header: 'Shown on', cell: ({ row }) => row.original.workspace_code ?? 'Everywhere' },
     { accessorKey: 'starts_at', header: 'From', cell: ({ row }) => formatDate(row.original.starts_at) },
     { accessorKey: 'ends_at', header: 'Until', cell: ({ row }) => (row.original.ends_at ? formatDate(row.original.ends_at) : '—') },
     { accessorKey: 'plays_total', header: 'Plays' },
@@ -142,8 +142,8 @@ const dayColumns: TableColumn<Plays['days'][number]>[] = [
 <template>
     <OpsListPage
         v-model:search="search"
-        title="Kiosk ads"
-        subject="kiosk ads"
+        title="Ads"
+        subject="ads"
         :rows="list.rows.value"
         :columns="columns"
         :loading="list.pending.value"

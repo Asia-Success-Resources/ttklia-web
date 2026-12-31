@@ -1,10 +1,15 @@
 <script setup lang="ts">
+import type { PidsAd } from '~/components/PidsAds.vue'
+
 // PIDS screen (user, 22 Dec 2026: "Build the PIDS screen"; doc 21 "The live departure board"). Full screen, no sign-in:
-// bus.ttklia.com/pids/{code}, where code is a screen on the Displays page (its layout and platforms) or a terminal's
-// slug for every platform (bus.ttklia.com/pids/lalaport). Opened by the display PC in kiosk mode (display-agent).
+// display.ttklia.com/{code} (user, 31 Dec 2026; app/router.options.ts) and bus.ttklia.com/pids/{code}, where code is a
+// screen on the Displays page (its layout and platforms) or a terminal's slug for every platform
+// (display.ttklia.com/lalaport). Opened by the display PC in kiosk mode (display-agent).
 // GET /api/pids/{code} every 20 seconds; only the rows that changed move, the page never reloads, except once when
 // staff press "Reload screen" on the Displays page (reload_token). Headings rotate through the screen's languages.
-// Rows page through every 12 seconds when more departures than fit are coming.
+// The look is v2's board (lalaport-pids.asrticket.com?ui=new; user, 31 Dec 2026): black and red, two columns of buses on a
+// landscape screen, one on a portrait or very wide one, the next departures only.
+// Three types of display (user, 31 Dec 2026): normal (with sound), silent, and ads (with sound, and ads on a quarter).
 definePageMeta({ layout: 'blank', public: true })
 
 interface Row {
@@ -22,12 +27,17 @@ interface Row {
     platform_name: string | null
     status: 'on_time' | 'delayed' | 'boarding' | 'final_call' | 'departing' | 'cancelled'
     remark: string | null
+    announcement: PidsCall['announcement']
 }
 interface Screen {
     code: string
     layout: string
     languages: string[]
     platforms: string[] | null
+    /** null: a terminal's own address, not set up on the Displays page. */
+    type: 'normal' | 'silent' | 'ads' | null
+    plays_audio: boolean
+    ads: PidsAd[]
     terminal: string | null
     workspace: string | null
     reload_token: string
@@ -51,6 +61,7 @@ const now = ref(Date.now())
 useHead({ title: computed(() => `Departures · ${screen.value?.terminal ?? code.value}`), bodyAttrs: { class: 'pids-body' } })
 
 async function fetchBoard() {
+    if (!code.value) return
     try {
         const res = await api.get<{ data: Board }>(`/pids/${encodeURIComponent(code.value)}`)
         const board = res.data
@@ -62,6 +73,7 @@ async function fetchBoard() {
             rows.value = board.rows
             version.value = board.version
         }
+        announcer.update(board.rows.map((r) => ({ id: r.id, leaves: r.estimated_at ?? r.departs_at, announcement: r.announcement })))
         offline.value = false
         notFound.value = false
     } catch (e) {
@@ -75,10 +87,10 @@ async function fetchBoard() {
 // ---------------------------------------------------------------- Languages
 type Lang = 'en' | 'ms' | 'zh'
 const T: Record<Lang, Record<string, string>> = {
-    en: { departures: 'Departures', time: 'Time', destination: 'Destination', operator: 'Operator', bus: 'Bus No.', platform: 'Platform', status: 'Status',
+    en: { departures: 'Departure', time: 'Time', destination: 'Destination', operator: 'Company', bus: 'Bus No.', platform: 'Platform', status: 'Status',
         on_time: 'On Time', delayed: 'Delayed', boarding: 'Boarding', final_call: 'Final Call', departing: 'Departing', cancelled: 'Cancelled',
         via: 'via', next: 'Next departures', now: 'Now departing', none: 'No more departures today', reconnecting: 'Reconnecting', expected: 'Expected' },
-    ms: { departures: 'Berlepas', time: 'Masa', destination: 'Destinasi', operator: 'Operator', bus: 'No. Bas', platform: 'Platform', status: 'Status',
+    ms: { departures: 'Berlepas', time: 'Masa', destination: 'Destinasi', operator: 'Syarikat', bus: 'No. Bas', platform: 'Platform', status: 'Status',
         on_time: 'Tepat Masa', delayed: 'Lewat', boarding: 'Menaiki', final_call: 'Panggilan Akhir', departing: 'Berlepas', cancelled: 'Dibatalkan',
         via: 'melalui', next: 'Bas seterusnya', now: 'Sedang berlepas', none: 'Tiada lagi perjalanan hari ini', reconnecting: 'Menyambung semula', expected: 'Dijangka' },
     zh: { departures: '出发', time: '时间', destination: '目的地', operator: '巴士公司', bus: '车牌', platform: '月台', status: '状态',
@@ -89,8 +101,24 @@ const langIndex = ref(0)
 const langs = computed<Lang[]>(() => ((screen.value?.languages ?? ['en']).filter((l) => l in T) as Lang[]).concat().slice(0, 3))
 const lang = computed<Lang>(() => langs.value[langIndex.value % Math.max(langs.value.length, 1)] ?? 'en')
 const t = (key: string) => T[lang.value][key] ?? T.en[key] ?? key
-// The main heading in English and the current second language together, so it never goes blank to a reader.
-const tEn = (key: string) => T.en[key] ?? key
+
+// ---------------------------------------------------------------- Sound: each bus's final call, read once
+// On for the types with sound, never on a silent one. A terminal's own address starts without sound. The speaker button at
+// the bottom right changes it, which this browser remembers.
+const SOUND_KEY = `pids.sound.${code.value}`
+const soundChoice = ref<string | null>(null)
+const silent = computed(() => screen.value?.type === 'silent')
+const soundOn = computed(() => !silent.value && (soundChoice.value ? soundChoice.value === '1' : screen.value?.plays_audio ?? false))
+const announcer = usePidsAnnouncer(soundOn, langs, () => Date.now() + skew.value)
+const soundBlocked = computed(() => soundOn.value && announcer.blocked.value)
+function toggleSound() {
+    if (!soundBlocked.value) {
+        soundChoice.value = soundOn.value ? '0' : '1'
+        localStorage.setItem(SOUND_KEY, soundChoice.value)
+    }
+    if (soundOn.value) announcer.unblock()
+    else announcer.stop()
+}
 
 // ---------------------------------------------------------------- Time
 const KL = 'Asia/Kuala_Lumpur'
@@ -104,164 +132,272 @@ const today = computed(() => fmtDate.format(new Date(now.value + skew.value)).re
 
 // ---------------------------------------------------------------- Rows on screen
 const isPlatformLayout = computed(() => ['platform_landscape', 'platform_portrait'].includes(screen.value?.layout ?? ''))
-const PAGE = 9
-const page = ref(0)
-const pages = computed(() => Math.max(1, Math.ceil(rows.value.length / PAGE)))
-const shown = computed(() => rows.value.slice((page.value % pages.value) * PAGE, (page.value % pages.value) * PAGE + PAGE))
+// The board is drawn on a canvas of a fixed width and scaled to its part of the screen, as in v2, so it looks the same on
+// every screen; the canvas's height follows the shape, and as many buses as fit are shown.
+const ads = computed(() => (screen.value?.ads ?? []).filter((a) => a.url))
+const view = ref({ w: 1920, h: 1080 })
+/** Ads take the right quarter, or the bottom quarter of a portrait screen. */
+const adsBelow = computed(() => view.value.h > view.value.w)
+const area = computed(() => ({
+    w: view.value.w * (ads.value.length && !adsBelow.value ? 0.75 : 1),
+    h: view.value.h * (ads.value.length && adsBelow.value ? 0.75 : 1),
+}))
+const shape = computed<'split' | 'portrait' | 'wide'>(() => {
+    if (isPlatformLayout.value) return 'split'
+    if (area.value.h > area.value.w) return 'portrait'
+    return area.value.w / area.value.h >= 2.5 ? 'wide' : 'split'
+})
+const SHAPES = {
+    split: { width: 1920, panels: 2, around: 257, row: 136 },
+    portrait: { width: 1080, panels: 1, around: 390, row: 124 },
+    wide: { width: 1408, panels: 1, around: 135, row: 40 },
+}
+const canvas = computed(() => {
+    const scale = area.value.w / SHAPES[shape.value].width
+    return { width: SHAPES[shape.value].width, height: area.value.h / scale, scale }
+})
+const perPanel = computed(() => Math.max(1, Math.floor((canvas.value.height - SHAPES[shape.value].around) / SHAPES[shape.value].row)))
+const panels = computed(() => Array.from({ length: SHAPES[shape.value].panels }, (_, i) => rows.value.slice(i * perPanel.value, (i + 1) * perPanel.value)))
+const areaStyle = computed(() => ({ width: `${area.value.w}px`, height: `${area.value.h}px` }))
+const canvasStyle = computed(() => ({ width: `${canvas.value.width}px`, height: `${canvas.value.height}px`, transform: `scale(${canvas.value.scale})` }))
+function measure() {
+    view.value = { w: window.innerWidth, h: window.innerHeight }
+}
+const turn = ref(0)
+const stopsOf = (r: Row) => [...r.via, r.destination]
+const LOGOS: Record<string, string> = { lalaport: '/img/pids/lalaport.png' }
+const logo = computed(() => LOGOS[screen.value?.workspace ?? ''] ?? '/img/logo-full.png')
+const TIP = 'Maximize your travel experience by packing efficiently. Choose versatile clothing, pack travel-sized toiletries, and don\'t forget essentials'
 const first = computed(() => rows.value[0] ?? null)
 const following = computed(() => rows.value.slice(1, isPlatformLayout.value && screen.value?.layout === 'platform_portrait' ? 7 : 3))
 
 const statusClass: Record<Row['status'], string> = {
-    on_time: 'bg-emerald-500/15 text-emerald-300 ring-emerald-400/40',
-    delayed: 'bg-amber-500/15 text-amber-300 ring-amber-400/40',
-    boarding: 'bg-sky-500/20 text-sky-200 ring-sky-300/50',
-    final_call: 'bg-orange-500/25 text-orange-200 ring-orange-300/60 pids-blink',
-    departing: 'bg-rose-500/25 text-rose-200 ring-rose-300/60 pids-blink',
-    cancelled: 'bg-white/5 text-white/50 ring-white/20 line-through',
+    on_time: 'text-[#33e07a]',
+    delayed: 'text-[#ffd23f]',
+    boarding: 'text-[#33e07a]',
+    final_call: 'text-[#ff5b5f] pids-blink',
+    departing: 'text-[#ff5b5f] pids-blink',
+    cancelled: 'text-[#ff5b5f] line-through',
 }
 
 // ---------------------------------------------------------------- Timers
 const timers: ReturnType<typeof setInterval>[] = []
 onMounted(() => {
+    soundChoice.value = localStorage.getItem(SOUND_KEY)
     fetchBoard()
     timers.push(setInterval(fetchBoard, 20_000))
     timers.push(setInterval(() => (now.value = Date.now()), 1_000))
     timers.push(setInterval(() => langIndex.value++, 8_000))
-    timers.push(setInterval(() => page.value++, 12_000))
+    timers.push(setInterval(() => turn.value++, 3_000))
+    measure()
+    window.addEventListener('resize', measure)
 })
-onBeforeUnmount(() => timers.forEach(clearInterval))
+onBeforeUnmount(() => {
+    timers.forEach(clearInterval)
+    window.removeEventListener('resize', measure)
+})
 </script>
 
 <template>
-    <div class="pids flex h-screen w-screen cursor-none flex-col overflow-hidden bg-[#06142e] text-white select-none">
-        <!-- Header: terminal, rotating title, clock -->
-        <header class="flex items-center justify-between gap-6 bg-gradient-to-r from-[#0b2a5b] to-[#06142e] px-[2.2vw] py-[1.4vh] shadow-lg">
-            <div class="flex items-center gap-[1.2vw]">
-                <img src="/img/logo.png" alt="" class="h-[5.5vh] w-auto rounded bg-white p-1">
-                <div>
-                    <div class="text-[1.4vw] leading-tight font-semibold text-white/70">{{ screen?.terminal ?? '' }}</div>
-                    <div class="flex items-baseline gap-[0.8vw] text-[2.6vw] leading-tight font-bold">
-                        <UIcon name="i-bx-bus" class="size-[2.4vw] self-center text-amber-300" />
-                        <span>{{ tEn('departures') }}</span>
-                        <Transition name="pids-fade" mode="out-in">
-                            <span v-if="lang !== 'en'" :key="lang" class="text-[2vw] font-semibold text-amber-300">{{ t('departures') }}</span>
-                        </Transition>
-                        <span v-if="isPlatformLayout && screen?.platforms?.length" class="ml-[1vw] rounded-lg bg-amber-400 px-[0.8vw] text-[2vw] text-[#06142e]">
-                            {{ t('platform') }} {{ screen.platforms.join(' · ') }}
-                        </span>
+    <div class="flex h-screen w-screen cursor-none overflow-hidden bg-black text-white select-none" :class="{ 'flex-col': adsBelow }">
+    <div class="shrink-0 overflow-hidden" :style="areaStyle">
+    <div class="pids flex origin-top-left flex-col" :class="`pids-${shape}`" :style="canvasStyle">
+        <header class="st-header">
+            <div class="st-header-main">
+                <div class="st-logo-plate"><img :src="logo" :alt="screen?.terminal ?? ''"></div>
+                <div class="st-title-row">
+                    <div class="st-bus-badge">
+                        <svg viewBox="0 0 64 64" aria-hidden="true">
+                            <rect x="10" y="4" width="44" height="46" rx="8" fill="#fff" /><rect x="15" y="10" width="34" height="20" rx="3" fill="#ff2f34" />
+                            <circle cx="20" cy="40" r="3.5" fill="#ff2f34" /><circle cx="44" cy="40" r="3.5" fill="#ff2f34" />
+                            <rect x="14" y="50" width="8" height="9" rx="2" fill="#fff" /><rect x="42" y="50" width="8" height="9" rx="2" fill="#fff" />
+                        </svg>
                     </div>
+                    <Transition name="pids-fade" mode="out-in"><span :key="lang" class="st-title">{{ t('departures') }}</span></Transition>
+                    <span v-if="isPlatformLayout && screen?.platforms?.length" class="ml-[20px] rounded-[14px] bg-[#ff2f34] px-[22px] py-[8px] text-[44px] leading-tight font-extrabold uppercase">
+                        {{ t('platform') }} {{ screen.platforms.join(' · ') }}
+                    </span>
+                </div>
+                <div class="st-clock">
+                    <div class="st-clock-date">{{ today }}</div>
+                    <div class="st-clock-time">{{ clock }}</div>
                 </div>
             </div>
-            <div class="text-right">
-                <div class="font-mono text-[3vw] leading-none font-bold tabular-nums">{{ clock }}</div>
-                <div class="mt-[0.4vh] text-[1.1vw] text-white/70">{{ today }}</div>
-            </div>
+            <div class="st-header-rule" />
         </header>
 
-        <div v-if="notFound && !rows.length" class="flex flex-1 items-center justify-center text-[2vw] text-white/60">
+        <div v-if="!code" class="flex flex-1 items-center justify-center text-[36px] text-[#b5b5b5]">
+            Add the terminal to the address, such as /lalaport.
+        </div>
+        <div v-else-if="notFound && !rows.length" class="flex flex-1 items-center justify-center text-[36px] text-[#b5b5b5]">
             Screen “{{ code }}” is not set up. Add it on the Displays page.
         </div>
 
-        <!-- Departure board: a table of the coming buses -->
-        <main v-else-if="!isPlatformLayout" class="flex min-h-0 flex-1 flex-col overflow-hidden px-[1.6vw] pt-[1.2vh] pb-[0.8vh]">
-            <div class="grid grid-cols-[9vw_1fr_19vw_11vw_8vw_13vw] items-center gap-[1vw] border-b-2 border-amber-400/60 px-[1vw] pb-[0.8vh] text-[1.15vw] font-semibold tracking-wide text-amber-300 uppercase">
-                <Transition v-for="k in ['time', 'destination', 'operator', 'bus', 'platform', 'status']" :key="k" name="pids-fade" mode="out-in">
-                    <span :key="lang" :class="{ 'text-center': k === 'platform' || k === 'status' }">{{ t(k) }}</span>
-                </Transition>
-            </div>
-            <TransitionGroup tag="div" name="pids-row" class="relative flex-1">
-                <div
-                    v-for="(r, i) in shown"
-                    :key="r.id"
-                    class="grid h-[8.6vh] grid-cols-[9vw_1fr_19vw_11vw_8vw_13vw] items-center gap-[1vw] px-[1vw]"
-                    :class="i % 2 ? 'bg-white/[0.03]' : 'bg-white/[0.07]'"
-                >
-                    <div class="font-mono tabular-nums">
-                        <div class="text-[2.3vw] leading-none font-bold" :class="r.estimated_at ? 'text-white/50 line-through decoration-2' : ''">{{ hhmm(r.departs_at) }}</div>
-                        <div v-if="r.estimated_at" class="text-[1.5vw] leading-none font-bold text-amber-300">{{ hhmm(r.estimated_at) }}</div>
-                    </div>
-                    <div class="min-w-0">
-                        <div class="truncate text-[2.1vw] leading-tight font-bold">{{ r.destination }}</div>
-                        <div v-if="r.via.length" class="truncate text-[1.05vw] text-white/60">{{ t('via') }} {{ r.via.join(' · ') }}</div>
-                    </div>
-                    <div class="flex min-w-0 items-center gap-[0.7vw]">
-                        <span class="flex size-[3.6vw] shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white">
-                            <img v-if="r.logo_url" :src="r.logo_url" alt="" class="max-h-full max-w-full object-contain">
-                            <span v-else class="text-[1vw] font-bold text-[#06142e]">{{ (r.operator_code ?? '').slice(0, 4) }}</span>
-                        </span>
-                        <span class="truncate text-[1.35vw] font-semibold">{{ r.operator }}</span>
-                    </div>
-                    <div class="truncate font-mono text-[1.35vw] font-semibold tracking-wide text-white/90">{{ r.plate_no ?? '' }}</div>
-                    <div class="text-center">
-                        <span v-if="r.platform" class="inline-flex min-w-[4vw] items-center justify-center rounded-lg bg-amber-400 px-[0.6vw] py-[0.3vh] text-[2.2vw] leading-tight font-extrabold text-[#06142e]">{{ r.platform }}</span>
-                        <span v-else class="text-[1.6vw] text-white/40">–</span>
-                    </div>
-                    <div class="text-center">
+        <!-- Departure board: the coming buses -->
+        <main v-else-if="!isPlatformLayout" class="st-back relative flex min-h-0 flex-1">
+            <div v-for="(panel, p) in panels" :key="p" class="st-panel">
+                <div class="st-grid st-cols">
+                    <Transition v-for="k in ['time', 'operator', 'destination', 'platform', 'status']" :key="k" name="pids-fade" mode="out-in">
+                        <div :key="lang">{{ t(k) }}</div>
+                    </Transition>
+                </div>
+                <TransitionGroup tag="div" name="pids-row" class="st-list">
+                    <div v-for="r in panel" :key="r.id" class="st-grid st-row" :style="{ height: `${100 / perPanel}%` }">
+                        <div class="st-time">
+                            <div :class="{ 'st-time-old': r.estimated_at }">{{ hhmm(r.departs_at) }}</div>
+                            <div v-if="r.estimated_at" class="text-[#ffd23f]">{{ hhmm(r.estimated_at) }}</div>
+                        </div>
+                        <div class="st-company">
+                            <div v-if="r.logo_url" class="st-company-logo"><img :src="r.logo_url" alt=""></div>
+                            <div class="st-company-name">{{ r.operator }}</div>
+                        </div>
+                        <PidsStops :stops="stopsOf(r)" :turn="turn" class="st-dest" />
+                        <div class="st-platform" :class="{ 'is-empty': !r.platform }">{{ r.platform || '–' }}</div>
                         <Transition name="pids-fade" mode="out-in">
-                            <span :key="lang + r.status" class="inline-block w-full rounded-lg px-[0.5vw] py-[0.6vh] text-[1.35vw] font-bold ring-1" :class="statusClass[r.status]">{{ t(r.status) }}</span>
+                            <div :key="lang + r.status" class="st-status" :class="statusClass[r.status]">{{ t(r.status) }}</div>
                         </Transition>
                     </div>
-                </div>
-            </TransitionGroup>
-            <div v-if="!rows.length && screen" class="flex flex-1 items-center justify-center text-[2vw] text-white/60">{{ t('none') }}</div>
+                </TransitionGroup>
+            </div>
+            <div v-if="!rows.length && screen" class="absolute inset-0 flex items-center justify-center text-[36px] text-[#b5b5b5]">{{ t('none') }}</div>
         </main>
 
         <!-- Platform screen: the next bus large, then the ones after it -->
-        <main v-else class="flex min-h-0 flex-1 flex-col gap-[2vh] overflow-hidden p-[2vw]">
-            <section v-if="first" class="rounded-2xl bg-white/[0.07] p-[2.2vw] ring-1 ring-white/10">
-                <div class="flex items-center justify-between gap-[2vw]">
-                    <div class="font-mono text-[6vw] leading-none font-extrabold tabular-nums">
+        <main v-else class="st-back flex min-h-0 flex-1 flex-col gap-[22px] overflow-hidden p-[38px]">
+            <section v-if="first" class="rounded-2xl bg-[#141414] p-[42px] ring-1 ring-white/10">
+                <div class="flex items-center justify-between gap-[38px]">
+                    <div class="text-[115px] leading-none font-extrabold tabular-nums">
                         {{ hhmm(first.estimated_at ?? first.departs_at) }}
                     </div>
-                    <span class="rounded-xl px-[1.4vw] py-[1vh] text-[2.4vw] font-bold ring-2" :class="statusClass[first.status]">{{ t(first.status) }}</span>
+                    <span class="rounded-xl px-[27px] py-[11px] text-[46px] font-bold" :class="statusClass[first.status]">{{ t(first.status) }}</span>
                 </div>
-                <div class="mt-[2vh] text-[4.4vw] leading-tight font-extrabold">{{ first.destination }}</div>
-                <div v-if="first.via.length" class="mt-[0.6vh] text-[1.8vw] text-white/70">{{ t('via') }} {{ first.via.join(' · ') }}</div>
-                <div class="mt-[2.4vh] flex flex-wrap items-center gap-[2vw]">
-                    <span class="flex items-center gap-[1vw]">
-                        <span class="flex size-[5vw] items-center justify-center overflow-hidden rounded-xl bg-white">
+                <PidsStops :stops="stopsOf(first)" :turn="turn" class="mt-[22px] text-[84px] font-extrabold uppercase" style="--cube-h: 130px" />
+                <div class="mt-[26px] flex flex-wrap items-center gap-[38px]">
+                    <span class="flex items-center gap-[19px]">
+                        <span class="flex size-[96px] items-center justify-center overflow-hidden rounded-xl bg-white">
                             <img v-if="first.logo_url" :src="first.logo_url" alt="" class="max-h-full max-w-full object-contain">
-                            <span v-else class="text-[1.4vw] font-bold text-[#06142e]">{{ (first.operator_code ?? '').slice(0, 4) }}</span>
+                            <span v-else class="text-[27px] font-bold text-black">{{ (first.operator_code ?? '').slice(0, 4) }}</span>
                         </span>
-                        <span class="text-[2.2vw] font-semibold">{{ first.operator }}</span>
+                        <span class="text-[42px] font-semibold">{{ first.operator }}</span>
                     </span>
-                    <span v-if="first.plate_no" class="rounded-lg border-2 border-white/60 px-[1vw] font-mono text-[2.2vw] font-bold tracking-wider">{{ first.plate_no }}</span>
-                    <span v-if="first.platform" class="rounded-lg bg-amber-400 px-[1vw] text-[2.2vw] font-extrabold text-[#06142e]">{{ t('platform') }} {{ first.platform }}</span>
+                    <span v-if="first.plate_no" class="rounded-lg border-2 border-white/60 px-[19px] text-[42px] font-bold tracking-wider">{{ first.plate_no }}</span>
+                    <span v-if="first.platform" class="rounded-lg bg-[#ff2f34] px-[19px] text-[42px] font-extrabold text-white">{{ t('platform') }} {{ first.platform }}</span>
                 </div>
             </section>
-            <div v-if="following.length" class="text-[1.5vw] font-semibold tracking-wide text-amber-300 uppercase">{{ t('next') }}</div>
-            <TransitionGroup tag="div" name="pids-row" class="flex flex-col gap-[1vh]">
-                <div v-for="r in following" :key="r.id" class="flex items-center gap-[1.5vw] rounded-xl bg-white/[0.05] px-[1.5vw] py-[1.2vh]">
-                    <span class="font-mono text-[2.4vw] font-bold tabular-nums">{{ hhmm(r.estimated_at ?? r.departs_at) }}</span>
-                    <span class="min-w-0 flex-1 truncate text-[2.1vw] font-bold">{{ r.destination }}</span>
-                    <span class="truncate text-[1.5vw] text-white/80">{{ r.operator }}</span>
-                    <span v-if="r.platform && (screen?.platforms?.length ?? 0) !== 1" class="rounded-md bg-amber-400 px-[0.6vw] text-[1.6vw] font-extrabold text-[#06142e]">{{ r.platform }}</span>
-                    <span class="rounded-lg px-[0.8vw] py-[0.4vh] text-[1.3vw] font-bold ring-1" :class="statusClass[r.status]">{{ t(r.status) }}</span>
+            <div v-if="following.length" class="text-[29px] font-semibold tracking-wide text-[#ff5b5f] uppercase">{{ t('next') }}</div>
+            <TransitionGroup tag="div" name="pids-row" class="flex flex-col gap-[11px]">
+                <div v-for="r in following" :key="r.id" class="flex items-center gap-[29px] rounded-xl bg-[#141414] px-[29px] py-[13px]">
+                    <span class="text-[46px] font-bold tabular-nums">{{ hhmm(r.estimated_at ?? r.departs_at) }}</span>
+                    <PidsStops :stops="stopsOf(r)" :turn="turn" class="min-w-0 flex-1 text-[40px] font-bold uppercase" />
+                    <span class="truncate text-[29px] text-white/80">{{ r.operator }}</span>
+                    <span v-if="r.platform && (screen?.platforms?.length ?? 0) !== 1" class="rounded-md bg-[#ff2f34] px-[12px] text-[31px] font-extrabold text-white">{{ r.platform }}</span>
+                    <span class="rounded-lg px-[15px] py-[4px] text-[25px] font-bold" :class="statusClass[r.status]">{{ t(r.status) }}</span>
                 </div>
             </TransitionGroup>
-            <div v-if="!rows.length && screen" class="flex flex-1 items-center justify-center text-[2.4vw] text-white/60">{{ t('none') }}</div>
+            <div v-if="!rows.length && screen" class="flex flex-1 items-center justify-center text-[46px] text-white/60">{{ t('none') }}</div>
         </main>
 
-        <footer class="flex items-center justify-between bg-[#0b2a5b]/70 px-[2vw] py-[0.8vh] text-[1vw] text-white/60">
-            <span>
-                <span v-if="!isPlatformLayout && pages > 1">{{ (page % pages) + 1 }} / {{ pages }}</span>
+        <footer class="st-footer">
+            <span class="st-tip">{{ TIP }}</span>
+            <span v-if="offline" class="flex items-center gap-[8px] text-[0.7em] text-[#ffd23f]">
+                <span class="size-[12px] animate-pulse rounded-full bg-[#ffd23f]" />{{ t('reconnecting') }}
             </span>
-            <span v-if="offline" class="flex items-center gap-[0.4vw] text-amber-300">
-                <span class="size-[0.7vw] animate-pulse rounded-full bg-amber-300" />{{ t('reconnecting') }}
-            </span>
-            <span>ttklia.com</span>
+            <button
+                v-if="!silent"
+                type="button"
+                class="flex cursor-pointer items-center gap-[8px] text-[0.7em]"
+                :class="soundBlocked ? 'pids-blink text-[#ffd23f]' : 'text-[#777] hover:text-white'"
+                :aria-pressed="soundOn"
+                :aria-label="soundOn ? 'Sound on' : 'Sound off'"
+                @click="toggleSound"
+            >
+                <UIcon :name="soundOn && !soundBlocked ? 'i-bx-volume-full' : 'i-bx-volume-mute'" class="size-[1.4em]" />
+                <template v-if="soundBlocked">Click to turn sound on</template>
+            </button>
         </footer>
+    </div>
+    </div>
+    <PidsAds v-if="ads.length" :ads="ads" class="min-h-0 min-w-0 flex-1" />
     </div>
 </template>
 
 <style>
-body.pids-body { background: #06142e; overflow: hidden; }
+@font-face { font-family: 'Inter PIDS'; src: url('/fonts/Inter.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
+body.pids-body { background: #000; overflow: hidden; }
+.pids { background: #000; color: #fff; font-family: 'Inter PIDS', 'Noto Sans SC', 'Noto Sans CJK SC', sans-serif; }
+
+/* v2's board, class by class */
+.st-header { position: relative; flex: none; overflow: hidden; padding: 0 32px; }
+.st-header::before { content: ''; position: absolute; inset: 0 0 0 auto; width: 30%; background: linear-gradient(115deg, transparent 0 18%, #121212 18% 100%); }
+.st-header-main { position: relative; display: flex; align-items: center; gap: 36px; height: 126px; }
+.st-logo-plate { flex: none; display: flex; padding: 8px 14px; border-radius: 10px; background: #fff; }
+.st-logo-plate img { display: block; width: auto; height: 70px; }
+.st-title-row { display: flex; flex: 1; align-items: center; gap: 18px; min-width: 0; }
+.st-bus-badge { display: flex; flex: none; align-items: center; justify-content: center; width: 76px; height: 76px; border-radius: 14px; background: #ff2f34; }
+.st-bus-badge svg { width: 49px; height: 49px; }
+.st-title { font-size: 64px; font-weight: 800; letter-spacing: 2px; line-height: 1; text-transform: uppercase; white-space: nowrap; }
+.st-clock { flex: none; text-align: right; line-height: 1.05; }
+.st-clock-date { font-size: 22px; font-weight: 600; color: #a3a3a3; }
+.st-clock-time { font-size: 50px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.st-header-rule { position: relative; height: 5px; margin: 0 -32px; background: linear-gradient(90deg, #ff2f34 0%, #ff2f34 35%, rgba(255, 47, 52, 0) 100%); }
+.st-back { background: radial-gradient(ellipse 55% 70% at 100% 100%, #ff2f342e, #ff2f3400 70%), #000; }
+.st-panel { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.st-panel + .st-panel { border-left: 3px solid #2a2a2a; }
+.st-grid { display: grid; grid-template-columns: 100px 150px minmax(0, 1fr) 120px 150px; column-gap: 14px; align-items: center; padding: 0 22px; text-align: center; }
+.st-cols { flex: none; height: 50px; background: #141414; color: #bdbdbd; font-size: 18px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; }
+.st-list { position: relative; flex: 1; min-height: 0; }
+.st-row { border-bottom: 2px solid #1f1f1f; text-transform: uppercase; }
+.st-time { font-size: 36px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.st-time-old { font-size: 0.7em; color: #b5b5b5; text-decoration: line-through; }
+.st-company { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
+.st-company-logo { display: flex; align-items: center; justify-content: center; width: 136px; height: 48px; padding: 4px 8px; border-radius: 6px; background: #fff; }
+.st-company-logo img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.st-company-name { overflow: hidden; max-width: 100%; font-size: 17px; font-weight: 600; color: #b5b5b5; text-overflow: ellipsis; white-space: nowrap; }
+.st-dest { font-size: 28px; font-weight: 700; }
+.st-platform { font-size: 72px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.st-platform.is-empty { color: #b5b5b5; }
+.st-status { font-size: 22px; font-weight: 800; line-height: 1.1; }
+.st-footer { display: flex; flex: none; align-items: center; gap: 20px; height: 76px; padding: 0 22px; border-top: 4px solid #ff2f34; font-size: 26px; font-weight: 600; cursor: auto; }
+.st-tip { flex: 1; min-width: 0; overflow: hidden; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+
+.pids-portrait .st-header::before { width: 46%; }
+.pids-portrait .st-header-main { flex-wrap: wrap; justify-content: space-between; gap: 0; height: auto; padding-top: 26px; }
+.pids-portrait .st-title-row { flex: 0 0 100%; order: 3; gap: 22px; padding: 26px 0 30px; }
+.pids-portrait .st-title { font-size: 80px; }
+.pids-portrait .st-bus-badge { width: 84px; height: 84px; }
+.pids-portrait .st-logo-plate img { height: 66px; }
+.pids-portrait .st-footer { font-size: 28px; line-height: 1.15; }
+.pids-portrait .st-tip { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 22px; white-space: normal; }
+
+.pids-wide .st-header { padding: 0 20px; }
+.pids-wide .st-header-main { height: 62px; gap: 20px; }
+.pids-wide .st-logo-plate { padding: 6px 12px; border-radius: 8px; }
+.pids-wide .st-logo-plate img { height: 38px; }
+.pids-wide .st-title-row { gap: 14px; }
+.pids-wide .st-bus-badge { width: 42px; height: 42px; border-radius: 10px; }
+.pids-wide .st-bus-badge svg { width: 27px; height: 27px; }
+.pids-wide .st-title { font-size: 34px; }
+.pids-wide .st-clock-date { font-size: 13px; }
+.pids-wide .st-clock-time { font-size: 28px; }
+.pids-wide .st-grid { grid-template-columns: 80px 230px minmax(0, 1fr) 110px 140px; padding: 0 18px; }
+.pids-wide .st-cols { height: 28px; font-size: 13px; }
+.pids-wide .st-row { border-bottom-width: 1px; }
+.pids-wide .st-time { font-size: 22px; }
+.pids-wide .st-time-old { display: none; }
+.pids-wide .st-company { flex-direction: row; gap: 10px; }
+.pids-wide .st-company-logo { flex: none; width: 64px; height: 26px; padding: 2px 4px; border-radius: 4px; }
+.pids-wide .st-company-name { font-size: 15px; color: #d0d0d0; }
+.pids-wide .st-dest { --cube-h: 30px; font-size: 21px; }
+.pids-wide .st-platform { font-size: 26px; }
+.pids-wide .st-status { font-size: 17px; }
+.pids-wide .st-footer { height: 40px; font-size: 18px; }
+
 .pids-blink { animation: pids-blink 1.2s ease-in-out infinite; }
 @keyframes pids-blink { 50% { opacity: 0.45; } }
 .pids-fade-enter-active, .pids-fade-leave-active { transition: opacity 0.35s ease; }
 .pids-fade-enter-from, .pids-fade-leave-to { opacity: 0; }
 .pids-row-move, .pids-row-enter-active, .pids-row-leave-active { transition: all 0.6s ease; }
-.pids-row-enter-from { opacity: 0; transform: translateY(1.5vh); }
-.pids-row-leave-to { opacity: 0; transform: translateX(-2vw); }
+.pids-row-enter-from { opacity: 0; transform: translateY(16px); }
+.pids-row-leave-to { opacity: 0; transform: translateX(-40px); }
 .pids-row-leave-active { position: absolute; width: 100%; }
 </style>
