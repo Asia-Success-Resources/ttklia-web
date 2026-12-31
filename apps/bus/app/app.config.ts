@@ -367,6 +367,12 @@ export default defineAppConfig({
                         "icon": "i-bx-tv"
                     },
                     {
+                        "label": "Ads",
+                        "to": "/ads",
+                        "permission": "bus.displays.read",
+                        "icon": "i-bx-megaphone"
+                    },
+                    {
                         "label": "Offers",
                         "to": "/offers",
                         "permission": "bus.offers.read",

@@ -4,7 +4,7 @@ import type { TableColumn } from '@nuxt/ui'
 // Displays: the PIDS screens of this terminal (table `display_screens`; user, 22 Dec 2026: "Build the PIDS screen").
 // Each screen has a code; its board opens at display.ttklia.com/{code} (Open screen) with its layout and platforms.
 // Every type also has an address that needs no setting up (user, 31 Dec 2026): {terminal}, {terminal}-silent,
-// {terminal}-ads and {terminal}-{platform}, listed under the table. With no
+// {terminal}-ads and {terminal}-{platforms} (lalaport-1-2), listed under the table. With no
 // NUXT_PUBLIC_DISPLAY_URL the links use this host: bus.ttklia.com/pids/{code}, which keeps working.
 // Create / Edit in a popup, Delete, and Reload screen (the screen reloads itself once within 20 seconds).
 // GET/POST /api/ops/w/{workspace}/displays, PATCH/DELETE …/{id}, POST …/{id}/refresh. Permission: bus.displays.read / .write.
@@ -63,7 +63,7 @@ const platformItems = computed(() =>
 
 const displayUrl = String(useRuntimeConfig().public.displayUrl ?? '').trim().replace(/\/+$/, '')
 const screenUrl = (code: string) => `${displayUrl || `${window.location.origin}/pids`}/${encodeURIComponent(code)}`
-/** The addresses that work without a screen set up below: one per type, and one per platform. */
+/** The addresses that work without a screen set up below: one per type, and one per platform screen. */
 const boardLinks = computed(() =>
     slug.value
         ? [
@@ -73,7 +73,16 @@ const boardLinks = computed(() =>
           ]
         : [],
 )
-const platformLinks = computed(() => (slug.value ? platformItems.value.map((p) => ({ code: p.value, label: p.label, url: screenUrl(`${slug.value}-${p.value}`) })) : []))
+/** Lalaport hangs one screen between two platforms: 1 and 2, 3 and 4, and so on (user, 31 Dec 2026). */
+const platformLinks = computed(() => {
+    if (!slug.value) return []
+    const size = slug.value === 'lalaport' ? 2 : 1
+    const items = platformItems.value
+    return Array.from({ length: Math.ceil(items.length / size) }, (_, i) => {
+        const codes = items.slice(i * size, (i + 1) * size).map((p) => p.value)
+        return { label: `${codes.length > 1 ? 'Platforms' : 'Platform'} ${codes.join(' & ')}`, url: screenUrl(`${slug.value}-${codes.join('-')}`) }
+    })
+})
 
 // Seen in the last 2 minutes = the screen is showing the board.
 const online = (row: Row) => !!row.last_seen_at && Date.now() - Date.parse(row.last_seen_at) < 120_000
@@ -230,7 +239,7 @@ async function copy(text: string) {
         <section v-if="boardLinks.length" class="mt-4 rounded-xl border border-(--ops-border) bg-(--ops-card) px-5 py-4 text-sm">
             <h2 class="flex items-center gap-2 font-semibold"><UIcon name="i-bx-tv" class="size-5 text-primary" /> Ready-made links</h2>
             <p class="mt-1 text-xs text-gray-500">Open one on the screen's PC in full screen (F11). Nothing to create. A display you create above has its own address: Open screen.</p>
-            <dl class="mt-3 grid items-center gap-x-6 gap-y-2 sm:grid-cols-[7rem_1fr]">
+            <dl class="mt-3 grid items-center gap-x-6 gap-y-2 sm:grid-cols-[9rem_1fr]">
                 <template v-for="l in boardLinks" :key="l.url">
                     <dt class="text-gray-600 dark:text-gray-300">{{ l.label }}</dt>
                     <dd class="flex flex-wrap items-center gap-3">
@@ -238,13 +247,11 @@ async function copy(text: string) {
                         <UButton size="xs" color="neutral" variant="outline" icon="i-bx-copy" label="Copy" :aria-label="`Copy the ${l.label} link`" @click="copy(l.url)" />
                     </dd>
                 </template>
-                <template v-if="platformLinks.length">
-                    <dt class="self-start pt-1 text-gray-600 dark:text-gray-300">Platform</dt>
-                    <dd class="grid gap-2 lg:grid-cols-2">
-                        <div v-for="l in platformLinks" :key="l.url" class="flex flex-wrap items-center gap-3">
-                            <a :href="l.url" target="_blank" rel="noopener" class="font-medium break-all text-primary hover:underline">{{ l.url }}</a>
-                            <UButton size="xs" color="neutral" variant="outline" icon="i-bx-copy" label="Copy" :aria-label="`Copy the ${l.label} link`" @click="copy(l.url)" />
-                        </div>
+                <template v-for="l in platformLinks" :key="l.url">
+                    <dt class="text-gray-600 dark:text-gray-300">{{ l.label }}</dt>
+                    <dd class="flex flex-wrap items-center gap-3">
+                        <a :href="l.url" target="_blank" rel="noopener" class="font-medium break-all text-primary hover:underline">{{ l.url }}</a>
+                        <UButton size="xs" color="neutral" variant="outline" icon="i-bx-copy" label="Copy" :aria-label="`Copy the ${l.label} link`" @click="copy(l.url)" />
                     </dd>
                 </template>
             </dl>
@@ -257,7 +264,7 @@ async function copy(text: string) {
                     <UFormField label="Code" required :error="fieldError('code')" help="Goes in the screen's address, e.g. LLP-HALL-1 or LLP-P3.">
                         <UInput v-model="form.code" class="w-full" placeholder="LLP-HALL-1" />
                     </UFormField>
-                    <UFormField label="Type" required :error="fieldError('type')" :help="form.type === 'platform' ? undefined : form.type === 'ads' ? 'Shows this terminal\'s active ads from Global settings, Ads. With none, the board fills the screen.' : 'In a hall with several screens, give only one of them sound.'">
+                    <UFormField label="Type" required :error="fieldError('type')" :help="form.type === 'platform' ? undefined : form.type === 'ads' ? 'Shows this terminal\'s active ads (Configuration, Ads). With none, the board fills the screen.' : 'In a hall with several screens, give only one of them sound.'">
                         <URadioGroup v-model="form.type" :items="TYPES" />
                     </UFormField>
                     <div v-if="form.type === 'platform'" class="grid gap-4 sm:grid-cols-2">
