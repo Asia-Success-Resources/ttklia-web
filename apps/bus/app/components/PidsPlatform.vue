@@ -54,8 +54,8 @@ defineProps<{
 .pp-rule { flex: none; height: 3px; margin: 30px 0; background: #ddd; }
 .pp-body { display: grid; flex: 1; grid-template: 'trip leaves' auto 'dest leaves' auto 'status status' auto / minmax(0, 1fr) auto; align-content: space-evenly; column-gap: 60px; }
 .pp-trip { grid-area: trip; overflow: hidden; font-size: 116px; text-overflow: ellipsis; white-space: nowrap; }
-.pp-dest { --cube-h: 170px; grid-area: dest; align-self: center; color: #bb86fc; font-size: 96px; }
-.pp-dest.pids-stop-single { text-align: left; }
+.pp-dest { --cube-h: 170px; perspective-origin: 15% 50%; grid-area: dest; align-self: center; color: #bb86fc; font-size: 96px; }
+.pp-dest.pids-stop-single, .pp-dest .pids-cube-face { justify-content: flex-start; text-align: left; }
 .pp-leaves { display: flex; grid-area: leaves; flex-direction: column; justify-content: space-between; text-align: right; text-transform: uppercase; font-size: 116px; }
 .pp-time { color: #ffc477; font-size: 104px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pp-time s { color: #888; font-size: 0.55em; }

@@ -113,6 +113,7 @@ const silent = computed(() => screen.value?.type === 'silent')
 const soundOn = computed(() => !silent.value && (soundChoice.value ? soundChoice.value === '1' : screen.value?.plays_audio ?? false))
 const announcer = usePidsAnnouncer(soundOn, langs, () => Date.now() + skew.value)
 const soundBlocked = computed(() => soundOn.value && announcer.blocked.value)
+const soundMissing = computed(() => soundOn.value && announcer.voiceless.value)
 function toggleSound() {
     if (!soundBlocked.value) {
         soundChoice.value = soundOn.value ? '0' : '1'
@@ -229,7 +230,7 @@ onBeforeUnmount(() => {
                             <rect x="14" y="50" width="8" height="9" rx="2" fill="#fff" /><rect x="42" y="50" width="8" height="9" rx="2" fill="#fff" />
                         </svg>
                     </div>
-                    <Transition name="pids-fade" mode="out-in"><span :key="lang" class="st-title">{{ t('departures') }}</span></Transition>
+                    <Transition name="pids-fade" type="transition" mode="out-in"><span :key="lang" class="st-title">{{ t('departures') }}</span></Transition>
                 </div>
                 <div class="st-clock">
                     <div class="st-clock-date">{{ today }}</div>
@@ -254,7 +255,7 @@ onBeforeUnmount(() => {
         <main v-else-if="!isPlatformLayout" class="st-back relative flex min-h-0 flex-1">
             <div v-for="(panel, p) in panels" :key="p" class="st-panel">
                 <div class="st-grid st-cols">
-                    <Transition v-for="k in ['time', 'operator', 'destination', 'platform', 'status']" :key="k" name="pids-fade" mode="out-in">
+                    <Transition v-for="k in ['time', 'operator', 'destination', 'platform', 'status']" :key="k" name="pids-fade" type="transition" mode="out-in">
                         <div :key="lang">{{ t(k) }}</div>
                     </Transition>
                 </div>
@@ -272,8 +273,9 @@ onBeforeUnmount(() => {
                         <div class="st-platform" :class="{ 'is-empty': !r.platform }">
                             <span :class="{ 'st-bay': colourOf(r.platform) }" :style="{ backgroundColor: colourOf(r.platform) ?? undefined }">{{ r.platform || '–' }}</span>
                         </div>
-                        <Transition name="pids-fade" mode="out-in">
-                            <div :key="lang + r.status" class="st-status" :class="statusClass[r.status]">{{ t(r.status) }}</div>
+                        <Transition name="pids-fade" type="transition" mode="out-in">
+                            <!-- The blink is on the inner word: on the fading element, Vue waits a whole blink before it changes the language. -->
+                            <div :key="lang + r.status" class="st-status"><span class="inline-block" :class="statusClass[r.status]">{{ t(r.status) }}</span></div>
                         </Transition>
                     </div>
                 </TransitionGroup>
@@ -309,13 +311,14 @@ onBeforeUnmount(() => {
                 v-if="!silent"
                 type="button"
                 class="flex cursor-pointer items-center gap-[8px] text-[0.7em]"
-                :class="soundBlocked ? 'pids-blink text-[#ffd23f]' : 'text-[#777] hover:text-white'"
+                :class="soundBlocked || soundMissing ? 'pids-blink text-[#ffd23f]' : 'text-[#777] hover:text-white'"
                 :aria-pressed="soundOn"
                 :aria-label="soundOn ? 'Sound on' : 'Sound off'"
                 @click="toggleSound"
             >
                 <UIcon :name="soundOn && !soundBlocked ? 'i-bx-volume-full' : 'i-bx-volume-mute'" class="size-[1.4em]" />
                 <template v-if="soundBlocked">Click to turn sound on</template>
+                <template v-else-if="soundMissing">No voice on this screen</template>
             </button>
         </footer>
     </div>

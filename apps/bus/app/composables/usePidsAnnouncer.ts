@@ -4,7 +4,8 @@
  * the browser's own voice reads it, and a language the browser has no voice for is left out.
  *
  * One bus at a time, in departure order. What was read is kept in this browser, so a reload does not repeat it; a delay
- * changes the time, so the bus is called again. A browser that blocks sound until someone clicks sets `blocked`.
+ * changes the time, so the bus is called again. A browser that blocks sound until someone clicks sets `blocked`; one that
+ * could read a call in no language at all (no clip and no voice) sets `voiceless`, and the call is tried again.
  */
 export interface PidsCall { id: string; leaves: string; announcement: Record<string, { text: string; url: string | null }> | null }
 
@@ -15,6 +16,7 @@ const MAX_MS = 60_000
 
 export function usePidsAnnouncer(enabled: Ref<boolean>, languages: Ref<string[]>, serverNow: () => number) {
     const blocked = ref(false)
+    const voiceless = ref(false)
     const speaking = ref(false)
     let queue: PidsCall[] = []
     let audio: HTMLAudioElement | null = null
@@ -40,6 +42,7 @@ export function usePidsAnnouncer(enabled: Ref<boolean>, languages: Ref<string[]>
             while (enabled.value && queue.length) {
                 const call = queue.shift()!
                 if (said.includes(key(call)) || Date.parse(call.leaves) <= serverNow()) continue
+                let heard = false
                 for (const lang of languages.value) {
                     const part = call.announcement?.[lang]
                     if (!part || !enabled.value) continue
@@ -49,8 +52,11 @@ export function usePidsAnnouncer(enabled: Ref<boolean>, languages: Ref<string[]>
                         queue.unshift(call) // read after the click
                         return
                     }
+                    if (result === 'done') heard = true
                 }
-                markSaid(call)
+                if (!enabled.value) return // turned off meanwhile
+                voiceless.value = !heard
+                if (heard) markSaid(call)
             }
         } finally {
             speaking.value = false
@@ -75,11 +81,11 @@ export function usePidsAnnouncer(enabled: Ref<boolean>, languages: Ref<string[]>
     }
 
     function speak(lang: string, text: string) {
-        return new Promise<'done' | 'blocked'>((resolve) => {
+        return new Promise<'done' | 'none' | 'blocked'>((resolve) => {
             const synth = window.speechSynthesis
             const voices = synth?.getVoices() ?? []
             const voice = (VOICES[lang] ?? [lang]).map((l) => voices.find((v) => v.lang.replace('_', '-').startsWith(l))).find(Boolean)
-            if (!synth || !voice) return resolve('done')
+            if (!synth || !voice) return resolve('none')
             const u = new SpeechSynthesisUtterance(text)
             u.voice = voice
             u.lang = voice.lang
@@ -104,5 +110,5 @@ export function usePidsAnnouncer(enabled: Ref<boolean>, languages: Ref<string[]>
 
     onMounted(() => window.speechSynthesis?.getVoices()) // Chromium loads its voices on the first ask
     onBeforeUnmount(() => { queue = []; stop() })
-    return { update, unblock, stop, blocked, speaking }
+    return { update, unblock, stop, blocked, voiceless, speaking }
 }

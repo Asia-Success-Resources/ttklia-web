@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Where a bus goes, on the display screens. A bus with several stops (a trip with child trips) shows them one at a time
-// on the faces of a box that turns upwards (user, 31 Dec 2026). `turn` comes from the page, so all boxes turn together.
+// turning upwards like the faces of a box, with only the name drawn, no box (user, 31 Dec 2026). `turn` comes from the page, so all boxes turn together.
 const props = defineProps<{ stops: string[]; turn: number }>()
 const index = computed(() => props.turn % Math.max(props.stops.length, 1))
 </script>
@@ -18,8 +18,7 @@ const index = computed(() => props.turn % Math.max(props.stops.length, 1))
 .pids-stop-single { overflow: hidden; text-align: center; line-height: 1.12; }
 .pids-cube { --h: var(--cube-h, 72px); position: relative; width: 100%; height: var(--h); perspective: 700px; }
 .pids-cube-face {
-    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 0 10px;
-    border: 1px solid #333; border-radius: 6px; background: linear-gradient(#202020, #0f0f0f); text-align: center; line-height: 1.12;
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; text-align: center; line-height: 1.12;
     backface-visibility: hidden; transform-origin: 50% 50% calc(var(--h) / -2);
 }
 .pids-cube-face > span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
