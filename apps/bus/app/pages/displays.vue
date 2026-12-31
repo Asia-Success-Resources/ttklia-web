@@ -3,7 +3,8 @@ import type { TableColumn } from '@nuxt/ui'
 
 // Displays: the PIDS screens of this terminal (table `display_screens`; user, 22 Dec 2026: "Build the PIDS screen").
 // Each screen has a code; its board opens at display.ttklia.com/{code} (Open screen) with its layout and platforms.
-// display.ttklia.com/{terminal slug} shows every platform without setting a screen up (user, 31 Dec 2026). With no
+// Every type also has an address that needs no setting up (user, 31 Dec 2026): {terminal}, {terminal}-silent,
+// {terminal}-ads and {terminal}-{platform}, listed under the table. With no
 // NUXT_PUBLIC_DISPLAY_URL the links use this host: bus.ttklia.com/pids/{code}, which keeps working.
 // Create / Edit in a popup, Delete, and Reload screen (the screen reloads itself once within 20 seconds).
 // GET/POST /api/ops/w/{workspace}/displays, PATCH/DELETE …/{id}, POST …/{id}/refresh. Permission: bus.displays.read / .write.
@@ -27,19 +28,28 @@ const { can } = useMe()
 const canWrite = computed(() => can('bus.displays.write'))
 const toast = useToast()
 
-const LAYOUTS = [
-    { label: 'Departure board (all departures, table)', value: 'departure_board' },
-    { label: 'Platform screen, landscape (next bus of each platform)', value: 'platform_landscape' },
-    { label: 'Platform screen, portrait (next bus of each platform)', value: 'platform_portrait' },
-]
-// The three types of display (user, 31 Dec 2026).
+// The four types of display (user, 31 Dec 2026). Platform is a layout of its own in the table (`layout`), which can also have
+// sound or ads (`type`); the other three are the departure board.
 const TYPES = [
     { label: 'Normal', value: 'normal', description: 'Departures, and each final call read out.' },
     { label: 'No sound', value: 'silent', description: 'Departures only.' },
     { label: 'With ads', value: 'ads', description: 'Ads on 25% of the screen; final calls read out.' },
+    { label: 'Platform', value: 'platform', description: 'The next bus at one or more platforms, large.' },
 ]
-const typeLabel = (v: string) => TYPES.find((t) => t.value === v)?.label ?? v
-const layoutLabel = (v: string) => LAYOUTS.find((l) => l.value === v)?.label.split(' (')[0] ?? v
+const ORIENTATIONS = [
+    { label: 'Landscape', value: 'platform_landscape' },
+    { label: 'Portrait', value: 'platform_portrait' },
+]
+const EXTRAS = [
+    { label: 'No sound', value: 'silent' },
+    { label: 'Final calls read out', value: 'normal' },
+    { label: 'With ads (25%), final calls read out', value: 'ads' },
+]
+const isPlatform = (row: Row) => row.layout !== 'departure_board'
+const typeLabel = (row: Row) =>
+    isPlatform(row)
+        ? `Platform, ${row.layout === 'platform_portrait' ? 'portrait' : 'landscape'}${row.type === 'ads' ? ', with ads' : row.type === 'silent' ? '' : ', with sound'}`
+        : TYPES.find((t) => t.value === row.type)?.label ?? row.type
 const LANGS = [
     { label: 'English', value: 'en' },
     { label: 'Bahasa Melayu', value: 'ms' },
@@ -53,15 +63,24 @@ const platformItems = computed(() =>
 
 const displayUrl = String(useRuntimeConfig().public.displayUrl ?? '').trim().replace(/\/+$/, '')
 const screenUrl = (code: string) => `${displayUrl || `${window.location.origin}/pids`}/${encodeURIComponent(code)}`
-const terminalUrl = computed(() => (slug.value ? screenUrl(slug.value) : ''))
+/** The addresses that work without a screen set up below: one per type, and one per platform. */
+const boardLinks = computed(() =>
+    slug.value
+        ? [
+              { label: 'Normal', url: screenUrl(slug.value) },
+              { label: 'No sound', url: screenUrl(`${slug.value}-silent`) },
+              { label: 'With ads', url: screenUrl(`${slug.value}-ads`) },
+          ]
+        : [],
+)
+const platformLinks = computed(() => (slug.value ? platformItems.value.map((p) => ({ code: p.value, label: p.label, url: screenUrl(`${slug.value}-${p.value}`) })) : []))
 
 // Seen in the last 2 minutes = the screen is showing the board.
 const online = (row: Row) => !!row.last_seen_at && Date.now() - Date.parse(row.last_seen_at) < 120_000
 
 const columns: TableColumn<Row>[] = [
     { accessorKey: 'code', header: 'Code' },
-    { accessorKey: 'type', header: 'Type', cell: ({ row }) => typeLabel(row.original.type) },
-    { accessorKey: 'layout', header: 'Layout', cell: ({ row }) => layoutLabel(row.original.layout) },
+    { accessorKey: 'type', header: 'Type', cell: ({ row }) => typeLabel(row.original) },
     { accessorKey: 'platforms', header: 'Platforms', cell: ({ row }) => (row.original.platforms?.length ? row.original.platforms.join(', ') : 'All') },
     { accessorKey: 'languages', header: 'Languages', cell: ({ row }) => String(row.original.languages ?? '').toUpperCase().replaceAll(',', ' · ') },
     {
@@ -101,7 +120,8 @@ const formOpen = ref(false)
 const editing = ref<Row | null>(null)
 const form = reactive({
     code: '',
-    layout: 'departure_board',
+    orientation: 'platform_landscape',
+    extra: 'silent',
     platforms: [] as string[],
     languages: ['en', 'ms', 'zh'] as string[],
     show_departed_minutes: 5,
@@ -115,11 +135,13 @@ const fieldError = (name: string) => errors.value[name]?.[0] ?? Object.entries(e
 function openForm(row: Row | null) {
     editing.value = row
     form.code = row?.code ?? ''
-    form.layout = row?.layout ?? 'departure_board'
+    const platform = !!row && isPlatform(row)
+    form.orientation = platform ? row.layout : 'platform_landscape'
+    form.extra = platform ? row.type : 'silent'
     form.platforms = [...(row?.platforms ?? [])]
     form.languages = row ? String(row.languages ?? '').split(',').filter(Boolean) : ['en', 'ms', 'zh']
     form.show_departed_minutes = row?.show_departed_minutes ?? 5
-    form.type = row?.type ?? 'normal'
+    form.type = platform ? 'platform' : row?.type ?? 'normal'
     errors.value = {}
     message.value = null
     formOpen.value = true
@@ -131,16 +153,17 @@ async function save() {
     message.value = null
     if (!form.code.trim()) errors.value.code = ['Enter a code.']
     if (!form.languages.length) errors.value.languages = ['Pick at least one language.']
-    if (form.layout !== 'departure_board' && !form.platforms.length) errors.value.platforms = ['Pick the platform(s) this screen stands at.']
+    const platform = form.type === 'platform'
+    if (platform && !form.platforms.length) errors.value.platforms = ['Pick the platform(s) this screen stands at.']
     if (Object.keys(errors.value).length) return
     saving.value = true
     const body = {
         code: form.code.trim(),
-        layout: form.layout,
+        layout: platform ? form.orientation : 'departure_board',
         platforms: form.platforms.length ? form.platforms : null,
         languages: form.languages,
         show_departed_minutes: Number(form.show_departed_minutes) || 0,
-        type: form.type,
+        type: platform ? form.extra : form.type,
     }
     try {
         if (editing.value) await api.patch(api.workspacePath(slug.value, `/displays/${editing.value.id}`), body)
@@ -203,14 +226,29 @@ async function copy(text: string) {
             </template>
         </OpsListPage>
 
-        <!-- The whole terminal's board, no set-up needed -->
-        <div v-if="terminalUrl" class="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-(--ops-border) bg-(--ops-card) px-5 py-4 text-sm">
-            <UIcon name="i-bx-tv" class="size-5 text-primary" />
-            <span class="text-gray-600 dark:text-gray-300">Every platform of this terminal:</span>
-            <a :href="terminalUrl" target="_blank" rel="noopener" class="font-medium text-primary hover:underline">{{ terminalUrl }}</a>
-            <UButton size="xs" color="neutral" variant="outline" icon="i-bx-copy" label="Copy" @click="copy(terminalUrl)" />
-            <span class="w-full text-xs text-gray-500">Open the address on the screen's PC in full screen (F11, or the display-agent). Each screen below has its own address: Open screen.</span>
-        </div>
+        <!-- Addresses that need no set-up: one per type -->
+        <section v-if="boardLinks.length" class="mt-4 rounded-xl border border-(--ops-border) bg-(--ops-card) px-5 py-4 text-sm">
+            <h2 class="flex items-center gap-2 font-semibold"><UIcon name="i-bx-tv" class="size-5 text-primary" /> Ready-made links</h2>
+            <p class="mt-1 text-xs text-gray-500">Open one on the screen's PC in full screen (F11). Nothing to create. A display you create above has its own address: Open screen.</p>
+            <dl class="mt-3 grid items-center gap-x-6 gap-y-2 sm:grid-cols-[7rem_1fr]">
+                <template v-for="l in boardLinks" :key="l.url">
+                    <dt class="text-gray-600 dark:text-gray-300">{{ l.label }}</dt>
+                    <dd class="flex flex-wrap items-center gap-3">
+                        <a :href="l.url" target="_blank" rel="noopener" class="font-medium break-all text-primary hover:underline">{{ l.url }}</a>
+                        <UButton size="xs" color="neutral" variant="outline" icon="i-bx-copy" label="Copy" :aria-label="`Copy the ${l.label} link`" @click="copy(l.url)" />
+                    </dd>
+                </template>
+                <template v-if="platformLinks.length">
+                    <dt class="self-start pt-1 text-gray-600 dark:text-gray-300">Platform</dt>
+                    <dd class="grid gap-2 lg:grid-cols-2">
+                        <div v-for="l in platformLinks" :key="l.url" class="flex flex-wrap items-center gap-3">
+                            <a :href="l.url" target="_blank" rel="noopener" class="font-medium break-all text-primary hover:underline">{{ l.url }}</a>
+                            <UButton size="xs" color="neutral" variant="outline" icon="i-bx-copy" label="Copy" :aria-label="`Copy the ${l.label} link`" @click="copy(l.url)" />
+                        </div>
+                    </dd>
+                </template>
+            </dl>
+        </section>
 
         <UModal v-model:open="formOpen" :title="editing ? `Edit screen ${editing.code}` : 'Create display'">
             <template #body>
@@ -219,17 +257,22 @@ async function copy(text: string) {
                     <UFormField label="Code" required :error="fieldError('code')" help="Goes in the screen's address, e.g. LLP-HALL-1 or LLP-P3.">
                         <UInput v-model="form.code" class="w-full" placeholder="LLP-HALL-1" />
                     </UFormField>
-                    <UFormField label="Type" required :error="fieldError('type')" :help="form.type === 'ads' ? 'Shows this terminal\'s active ads from Global settings, Ads. With none, the board fills the screen.' : 'In a hall with several screens, give only one of them sound.'">
+                    <UFormField label="Type" required :error="fieldError('type')" :help="form.type === 'platform' ? undefined : form.type === 'ads' ? 'Shows this terminal\'s active ads from Global settings, Ads. With none, the board fills the screen.' : 'In a hall with several screens, give only one of them sound.'">
                         <URadioGroup v-model="form.type" :items="TYPES" />
                     </UFormField>
-                    <UFormField label="Layout" required :error="fieldError('layout')">
-                        <USelect v-model="form.layout" :items="LAYOUTS" class="w-full" />
-                    </UFormField>
+                    <div v-if="form.type === 'platform'" class="grid gap-4 sm:grid-cols-2">
+                        <UFormField label="Screen" required :error="fieldError('layout')">
+                            <USelect v-model="form.orientation" :items="ORIENTATIONS" class="w-full" />
+                        </UFormField>
+                        <UFormField label="Sound and ads" required>
+                            <USelect v-model="form.extra" :items="EXTRAS" class="w-full" />
+                        </UFormField>
+                    </div>
                     <UFormField
                         label="Platforms"
-                        :required="form.layout !== 'departure_board'"
+                        :required="form.type === 'platform'"
                         :error="fieldError('platforms')"
-                        :help="form.layout === 'departure_board' ? 'None picked = every platform.' : 'The platform(s) this screen stands at.'"
+                        :help="form.type === 'platform' ? 'The platform(s) this screen stands at.' : 'None picked = every platform.'"
                     >
                         <USelectMenu v-model="form.platforms" :items="platformItems" value-key="value" multiple class="w-full" placeholder="All platforms" />
                     </UFormField>
