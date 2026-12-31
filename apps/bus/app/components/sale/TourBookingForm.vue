@@ -16,6 +16,8 @@ interface Schedule {
     id: number
     date: string
     time: string | null
+    /** The last minute it can be bought, Malaysian time ("2026-12-31 09:30"). */
+    sales_close_at?: string | null
     origin: string | null
     destination: string | null
     available_seats: number
@@ -60,7 +62,11 @@ const timeText = (t: string | null) => {
     return `${String(h % 12 || 12).padStart(2, '0')}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`
 }
 const nowKL = () => new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 16).replace('T', ' ')
-const closedText = (s: Schedule) => s.time && `${s.date} ${s.time}` < nowKL() ? 'Departed' : s.available_seats <= 0 ? 'Full' : null
+const closedText = (s: Schedule) => {
+    if (s.time && `${s.date} ${s.time}` < nowKL()) return 'Departed'
+    if (s.sales_close_at && s.sales_close_at < nowKL()) return 'Sales closed'
+    return s.available_seats <= 0 ? 'Full' : null
+}
 
 async function loadSchedules() {
     const id = info.value?.id
