@@ -9,6 +9,8 @@ import type { PidsAd } from '~/components/PidsAds.vue'
 // staff press "Reload screen" on the Displays page (reload_token). Headings rotate through the screen's languages.
 // The look is v2's board (lalaport-pids.asrticket.com?ui=new; user, 31 Dec 2026): black and red, two columns of buses on a
 // landscape screen, one on a portrait or very wide one, the next departures only.
+// A platform screen (layouts platform_landscape and platform_portrait, or {terminal}-{platforms} such as lalaport-3 or
+// lalaport-3-5 without setting it up) shows the next bus of its bays, as v2's /platforms/3 and /vplatforms/3.
 // Three types of display (user, 31 Dec 2026): normal (with sound), silent, and ads (with sound, and ads on a quarter).
 definePageMeta({ layout: 'blank', public: true })
 
@@ -89,13 +91,13 @@ type Lang = 'en' | 'ms' | 'zh'
 const T: Record<Lang, Record<string, string>> = {
     en: { departures: 'Departure', time: 'Time', destination: 'Destination', operator: 'Company', bus: 'Bus No.', platform: 'Platform', status: 'Status',
         on_time: 'On Time', delayed: 'Delayed', boarding: 'Boarding', final_call: 'Final Call', departing: 'Departing', cancelled: 'Cancelled',
-        via: 'via', next: 'Next departures', now: 'Now departing', none: 'No more departures today', reconnecting: 'Reconnecting', expected: 'Expected' },
+        via: 'via', leaves: 'Departing', now: 'Now departing', none: 'No more departures today', reconnecting: 'Reconnecting', expected: 'Expected' },
     ms: { departures: 'Berlepas', time: 'Masa', destination: 'Destinasi', operator: 'Syarikat', bus: 'No. Bas', platform: 'Platform', status: 'Status',
         on_time: 'Tepat Masa', delayed: 'Lewat', boarding: 'Menaiki', final_call: 'Panggilan Akhir', departing: 'Berlepas', cancelled: 'Dibatalkan',
-        via: 'melalui', next: 'Bas seterusnya', now: 'Sedang berlepas', none: 'Tiada lagi perjalanan hari ini', reconnecting: 'Menyambung semula', expected: 'Dijangka' },
+        via: 'melalui', leaves: 'Berlepas', now: 'Sedang berlepas', none: 'Tiada lagi perjalanan hari ini', reconnecting: 'Menyambung semula', expected: 'Dijangka' },
     zh: { departures: '出发', time: '时间', destination: '目的地', operator: '巴士公司', bus: '车牌', platform: '月台', status: '状态',
         on_time: '准时', delayed: '延误', boarding: '登车中', final_call: '最后登车', departing: '即将出发', cancelled: '已取消',
-        via: '经', next: '下一班车', now: '即将出发', none: '今日已无班次', reconnecting: '重新连接中', expected: '预计' },
+        via: '经', leaves: '发车', now: '即将出发', none: '今日已无班次', reconnecting: '重新连接中', expected: '预计' },
 }
 const langIndex = ref(0)
 const langs = computed<Lang[]>(() => ((screen.value?.languages ?? ['en']).filter((l) => l in T) as Lang[]).concat().slice(0, 3))
@@ -142,8 +144,10 @@ const area = computed(() => ({
     w: view.value.w * (ads.value.length && !adsBelow.value ? 0.75 : 1),
     h: view.value.h * (ads.value.length && adsBelow.value ? 0.75 : 1),
 }))
+/** A platform screen's bays under each other. One opened without setup follows the screen's own shape. */
+const tall = computed(() => (screen.value?.type === null ? area.value.h > area.value.w : screen.value?.layout === 'platform_portrait'))
 const shape = computed<'split' | 'portrait' | 'wide'>(() => {
-    if (isPlatformLayout.value) return 'split'
+    if (isPlatformLayout.value) return tall.value ? 'portrait' : 'split'
     if (area.value.h > area.value.w) return 'portrait'
     return area.value.w / area.value.h >= 2.5 ? 'wide' : 'split'
 })
@@ -165,11 +169,22 @@ function measure() {
 }
 const turn = ref(0)
 const stopsOf = (r: Row) => [...r.via, r.destination]
+const colourOf = (platform: string | null) => bayColour(screen.value?.workspace, platform)
 const LOGOS: Record<string, string> = { lalaport: '/img/pids/lalaport.png' }
 const logo = computed(() => LOGOS[screen.value?.workspace ?? ''] ?? '/img/logo-full.png')
 const TIP = 'Maximize your travel experience by packing efficiently. Choose versatile clothing, pack travel-sized toiletries, and don\'t forget essentials'
-const first = computed(() => rows.value[0] ?? null)
-const following = computed(() => rows.value.slice(1, isPlatformLayout.value && screen.value?.layout === 'platform_portrait' ? 7 : 3))
+// The bays of a platform screen with the next bus of each, two at a time.
+const bays = computed(() => {
+    const codes = screen.value?.platforms?.length ? screen.value.platforms.map(String) : [...new Set(rows.value.map((r) => r.platform).filter((p): p is string => !!p))].sort()
+    return codes.map((platform) => ({ platform, row: rows.value.find((r) => r.platform === platform) ?? null }))
+})
+const bayPage = ref(0)
+const shownBays = computed(() => {
+    const from = (bayPage.value % Math.max(1, Math.ceil(bays.value.length / 2))) * 2
+    return bays.value.slice(from, from + 2)
+})
+const fmtTime12 = new Intl.DateTimeFormat('en-US', { timeZone: KL, hour: '2-digit', minute: '2-digit', hour12: true })
+const time12 = (iso: string | null) => (iso ? fmtTime12.format(new Date(iso)).replace(/\s/g, '') : '')
 
 const statusClass: Record<Row['status'], string> = {
     on_time: 'text-[#33e07a]',
@@ -189,6 +204,7 @@ onMounted(() => {
     timers.push(setInterval(() => (now.value = Date.now()), 1_000))
     timers.push(setInterval(() => langIndex.value++, 8_000))
     timers.push(setInterval(() => turn.value++, 3_000))
+    timers.push(setInterval(() => bayPage.value++, 6_000))
     measure()
     window.addEventListener('resize', measure)
 })
@@ -201,8 +217,8 @@ onBeforeUnmount(() => {
 <template>
     <div class="flex h-screen w-screen cursor-none overflow-hidden bg-black text-white select-none" :class="{ 'flex-col': adsBelow }">
     <div class="shrink-0 overflow-hidden" :style="areaStyle">
-    <div class="pids flex origin-top-left flex-col" :class="`pids-${shape}`" :style="canvasStyle">
-        <header class="st-header">
+    <div class="pids relative flex origin-top-left flex-col" :class="`pids-${shape}`" :style="canvasStyle">
+        <header v-if="!isPlatformLayout" class="st-header">
             <div class="st-header-main">
                 <div class="st-logo-plate"><img :src="logo" :alt="screen?.terminal ?? ''"></div>
                 <div class="st-title-row">
@@ -214,9 +230,6 @@ onBeforeUnmount(() => {
                         </svg>
                     </div>
                     <Transition name="pids-fade" mode="out-in"><span :key="lang" class="st-title">{{ t('departures') }}</span></Transition>
-                    <span v-if="isPlatformLayout && screen?.platforms?.length" class="ml-[20px] rounded-[14px] bg-[#ff2f34] px-[22px] py-[8px] text-[44px] leading-tight font-extrabold uppercase">
-                        {{ t('platform') }} {{ screen.platforms.join(' · ') }}
-                    </span>
                 </div>
                 <div class="st-clock">
                     <div class="st-clock-date">{{ today }}</div>
@@ -225,6 +238,10 @@ onBeforeUnmount(() => {
             </div>
             <div class="st-header-rule" />
         </header>
+
+        <div v-else-if="tall" class="flex shrink-0 justify-center pt-[34px] pb-[6px]">
+            <div class="st-logo-plate"><img :src="logo" :alt="screen?.terminal ?? ''"></div>
+        </div>
 
         <div v-if="!code" class="flex flex-1 items-center justify-center text-[36px] text-[#b5b5b5]">
             Add the terminal to the address, such as /lalaport.
@@ -252,7 +269,9 @@ onBeforeUnmount(() => {
                             <div class="st-company-name">{{ r.operator }}</div>
                         </div>
                         <PidsStops :stops="stopsOf(r)" :turn="turn" class="st-dest" />
-                        <div class="st-platform" :class="{ 'is-empty': !r.platform }">{{ r.platform || '–' }}</div>
+                        <div class="st-platform" :class="{ 'is-empty': !r.platform }">
+                            <span :class="{ 'st-bay': colourOf(r.platform) }" :style="{ backgroundColor: colourOf(r.platform) ?? undefined }">{{ r.platform || '–' }}</span>
+                        </div>
                         <Transition name="pids-fade" mode="out-in">
                             <div :key="lang + r.status" class="st-status" :class="statusClass[r.status]">{{ t(r.status) }}</div>
                         </Transition>
@@ -262,43 +281,27 @@ onBeforeUnmount(() => {
             <div v-if="!rows.length && screen" class="absolute inset-0 flex items-center justify-center text-[36px] text-[#b5b5b5]">{{ t('none') }}</div>
         </main>
 
-        <!-- Platform screen: the next bus large, then the ones after it -->
-        <main v-else class="st-back flex min-h-0 flex-1 flex-col gap-[22px] overflow-hidden p-[38px]">
-            <section v-if="first" class="rounded-2xl bg-[#141414] p-[42px] ring-1 ring-white/10">
-                <div class="flex items-center justify-between gap-[38px]">
-                    <div class="text-[115px] leading-none font-extrabold tabular-nums">
-                        {{ hhmm(first.estimated_at ?? first.departs_at) }}
-                    </div>
-                    <span class="rounded-xl px-[27px] py-[11px] text-[46px] font-bold" :class="statusClass[first.status]">{{ t(first.status) }}</span>
-                </div>
-                <PidsStops :stops="stopsOf(first)" :turn="turn" class="mt-[22px] text-[84px] font-extrabold uppercase" style="--cube-h: 130px" />
-                <div class="mt-[26px] flex flex-wrap items-center gap-[38px]">
-                    <span class="flex items-center gap-[19px]">
-                        <span class="flex size-[96px] items-center justify-center overflow-hidden rounded-xl bg-white">
-                            <img v-if="first.logo_url" :src="first.logo_url" alt="" class="max-h-full max-w-full object-contain">
-                            <span v-else class="text-[27px] font-bold text-black">{{ (first.operator_code ?? '').slice(0, 4) }}</span>
-                        </span>
-                        <span class="text-[42px] font-semibold">{{ first.operator }}</span>
-                    </span>
-                    <span v-if="first.plate_no" class="rounded-lg border-2 border-white/60 px-[19px] text-[42px] font-bold tracking-wider">{{ first.plate_no }}</span>
-                    <span v-if="first.platform" class="rounded-lg bg-[#ff2f34] px-[19px] text-[42px] font-extrabold text-white">{{ t('platform') }} {{ first.platform }}</span>
-                </div>
-            </section>
-            <div v-if="following.length" class="text-[29px] font-semibold tracking-wide text-[#ff5b5f] uppercase">{{ t('next') }}</div>
-            <TransitionGroup tag="div" name="pids-row" class="flex flex-col gap-[11px]">
-                <div v-for="r in following" :key="r.id" class="flex items-center gap-[29px] rounded-xl bg-[#141414] px-[29px] py-[13px]">
-                    <span class="text-[46px] font-bold tabular-nums">{{ hhmm(r.estimated_at ?? r.departs_at) }}</span>
-                    <PidsStops :stops="stopsOf(r)" :turn="turn" class="min-w-0 flex-1 text-[40px] font-bold uppercase" />
-                    <span class="truncate text-[29px] text-white/80">{{ r.operator }}</span>
-                    <span v-if="r.platform && (screen?.platforms?.length ?? 0) !== 1" class="rounded-md bg-[#ff2f34] px-[12px] text-[31px] font-extrabold text-white">{{ r.platform }}</span>
-                    <span class="rounded-lg px-[15px] py-[4px] text-[25px] font-bold" :class="statusClass[r.status]">{{ t(r.status) }}</span>
-                </div>
-            </TransitionGroup>
-            <div v-if="!rows.length && screen" class="flex flex-1 items-center justify-center text-[46px] text-white/60">{{ t('none') }}</div>
+        <!-- Platform screen: the next bus of each bay -->
+        <main v-else class="flex min-h-0 flex-1" :class="{ 'flex-col': tall }">
+            <PidsPlatform
+                v-for="b in shownBays"
+                :key="b.platform"
+                :platform="b.platform"
+                :colour="colourOf(b.platform)"
+                :row="b.row"
+                :stops="b.row ? stopsOf(b.row) : []"
+                :turn="turn"
+                :time="time12(b.row?.estimated_at ?? b.row?.departs_at ?? null)"
+                :old-time="b.row?.estimated_at ? time12(b.row.departs_at) : ''"
+                :status-class="b.row ? statusClass[b.row.status] : ''"
+                :labels="{ platform: t('platform'), leaves: t('leaves'), status: t('status'), statusText: b.row ? t(b.row.status) : '', none: t('none') }"
+                :tall="tall"
+                :half="bays.length > 1"
+            />
         </main>
 
-        <footer class="st-footer">
-            <span class="st-tip">{{ TIP }}</span>
+        <footer class="st-footer" :class="{ 'st-footer-bare': isPlatformLayout }">
+            <span v-if="!isPlatformLayout" class="st-tip">{{ TIP }}</span>
             <span v-if="offline" class="flex items-center gap-[8px] text-[0.7em] text-[#ffd23f]">
                 <span class="size-[12px] animate-pulse rounded-full bg-[#ffd23f]" />{{ t('reconnecting') }}
             </span>
@@ -355,9 +358,11 @@ body.pids-body { background: #000; overflow: hidden; }
 .st-company-name { overflow: hidden; max-width: 100%; font-size: 17px; font-weight: 600; color: #b5b5b5; text-overflow: ellipsis; white-space: nowrap; }
 .st-dest { font-size: 28px; font-weight: 700; }
 .st-platform { font-size: 72px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.st-bay { display: inline-flex; align-items: center; justify-content: center; min-width: 104px; height: 100px; padding: 0 8px; border-radius: 14px; }
 .st-platform.is-empty { color: #b5b5b5; }
 .st-status { font-size: 22px; font-weight: 800; line-height: 1.1; }
 .st-footer { display: flex; flex: none; align-items: center; gap: 20px; height: 76px; padding: 0 22px; border-top: 4px solid #ff2f34; font-size: 26px; font-weight: 600; cursor: auto; }
+.pids .st-footer-bare { position: absolute; right: 0; bottom: 0; height: 56px; border: 0; font-size: 24px; }
 .st-tip { flex: 1; min-width: 0; overflow: hidden; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
 
 .pids-portrait .st-header::before { width: 46%; }
@@ -389,6 +394,7 @@ body.pids-body { background: #000; overflow: hidden; }
 .pids-wide .st-company-name { font-size: 15px; color: #d0d0d0; }
 .pids-wide .st-dest { --cube-h: 30px; font-size: 21px; }
 .pids-wide .st-platform { font-size: 26px; }
+.pids-wide .st-bay { min-width: 60px; height: 32px; border-radius: 6px; }
 .pids-wide .st-status { font-size: 17px; }
 .pids-wide .st-footer { height: 40px; font-size: 18px; }
 

@@ -29,8 +29,8 @@ const toast = useToast()
 
 const LAYOUTS = [
     { label: 'Departure board (all departures, table)', value: 'departure_board' },
-    { label: 'Platform screen, landscape (next bus large)', value: 'platform_landscape' },
-    { label: 'Platform screen, portrait (next bus + list)', value: 'platform_portrait' },
+    { label: 'Platform screen, landscape (next bus of each platform)', value: 'platform_landscape' },
+    { label: 'Platform screen, portrait (next bus of each platform)', value: 'platform_portrait' },
 ]
 // The three types of display (user, 31 Dec 2026).
 const TYPES = [
