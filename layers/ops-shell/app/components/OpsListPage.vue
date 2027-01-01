@@ -17,7 +17,7 @@ import { downloadXlsx, xlsxFilterRange } from '../../../bus-common/app/utils/xls
 // gets the list as Excel from here: the table's own columns (their headers, and the text each cell shows: badges,
 // links, dates), every row of `exportAll` (useApiList().loadAll: all pages with the current filters and search),
 // else the rows on screen, with filter dropdowns on every column.
-// Slots: #actions, #search, #table, #export.
+// Slots: #actions, #search, #table, #export, #before (between the page title and the list).
 const props = withDefaults(
     defineProps<{
         title: string
@@ -213,6 +213,7 @@ const tableColumns = computed<TableColumn<T>[]>(() => {
 <template>
     <div>
         <OpsBreadcrumb :title="props.title" />
+        <slot name="before" />
         <div class="rounded-xl border border-(--ops-border) bg-(--ops-card)">
             <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
                 <div>

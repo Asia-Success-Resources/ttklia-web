@@ -24,6 +24,14 @@ interface Row extends Record<string, unknown> {
     advertiser_name: string | null
     plays_total: number
 }
+/** One screen that shows ads, and what plays on it now (GET …/ads/places). */
+interface Place {
+    code: string
+    name: string
+    workspace_name: string
+    open: boolean
+    ads: { id: number; title: string; media_type: string; media_url: string | null; duration_s: number; everywhere: boolean }[]
+}
 interface Plays {
     plays: number
     touches: number
@@ -40,8 +48,37 @@ const { slug } = useWorkspace()
 const canWrite = computed(() => can(props.global ? 'global.settings_ads.write' : 'bus.displays.write'))
 const list = useApiList<Row>(props.global ? { search, path: '/admin/settings/ads' } : { search, path: '/ads', workspaceScoped: true })
 const base = () => (props.global ? '/admin/settings/ads' : api.workspacePath(slug.value ?? '', '/ads'))
-onMounted(() => list.load())
-const reload = () => list.load(list.pagination.value?.current_page ?? 1)
+const reload = () => Promise.all([list.load(list.pagination.value?.current_page ?? 1), loadPlaces()])
+
+// Where the ads show, screen by screen (user, 1 Jan 2027: "make sure it breaks down by where it's displaying").
+const places = ref<Place[] | null>(null)
+const placesFailed = ref(false)
+async function loadPlaces() {
+    try {
+        places.value = (await api.get<{ data: Place[] }>(`${base()}/places`)).data
+        placesFailed.value = false
+    } catch {
+        placesFailed.value = true
+    }
+}
+const terminals = computed(() => [...new Set((places.value ?? []).map((p) => p.workspace_name))].map((name) => ({ name, places: places.value!.filter((p) => p.workspace_name === name) })))
+const displayUrl = String(useRuntimeConfig().public.displayUrl ?? '').trim().replace(/\/+$/, '') || 'https://display.ttklia.com'
+const screenUrl = (code: string) => `${displayUrl}/${encodeURIComponent(code)}`
+const placeLabel = (p: Place) => (props.global ? `${p.workspace_name}: ${p.code}` : p.code)
+/** Why an ad is on no screen now. */
+function notShowing(row: Row) {
+    if (row.status !== 'active') return `Nowhere: ${statusLabel(row.status).toLowerCase()}`
+    if (Date.parse(row.starts_at) > Date.now()) return `Nowhere until ${formatDate(row.starts_at)}`
+    if (row.ends_at && Date.parse(row.ends_at) <= Date.now()) return `Nowhere: ended ${formatDate(row.ends_at)}`
+    return 'Nowhere: no screen for it'
+}
+let timer: ReturnType<typeof setInterval> | undefined
+onMounted(() => {
+    list.load()
+    loadPlaces()
+    timer = setInterval(loadPlaces, 30_000)
+})
+onBeforeUnmount(() => clearInterval(timer))
 
 const workspaces = useApiAll<{ id: number; code: string; name: string }>({ path: '/admin/workspaces' })
 onMounted(() => { if (props.global) workspaces.load() })
@@ -150,7 +187,16 @@ const columns: TableColumn<Row>[] = [
     },
     { accessorKey: 'title', header: 'Title' },
     { accessorKey: 'media_type', header: 'Media', cell: ({ row }) => statusLabel(row.original.media_type) },
-    ...(props.global ? [{ accessorKey: 'workspace_name', header: 'Shown on', cell: ({ row }: { row: { original: Row } }) => row.original.workspace_name ?? 'Everywhere' }] : []),
+    ...(props.global ? [{ accessorKey: 'workspace_name', header: 'Terminal', cell: ({ row }: { row: { original: Row } }) => row.original.workspace_name ?? 'Everywhere' }] : []),
+    {
+        id: 'showing',
+        header: 'Showing on',
+        cell: ({ row }) => {
+            if (!places.value) return placesFailed.value ? 'Unable to load' : '…'
+            const on = places.value.filter((p) => p.ads.some((a) => a.id === row.original.id))
+            return on.length ? h('div', { class: 'space-y-0.5' }, on.map((p) => h('a', { href: screenUrl(p.code), target: '_blank', rel: 'noopener', class: 'block text-primary hover:underline' }, placeLabel(p)))) : h('span', { class: 'text-gray-500' }, notShowing(row.original))
+        },
+    },
     { accessorKey: 'starts_at', header: 'From', cell: ({ row }) => formatDate(row.original.starts_at) },
     { accessorKey: 'ends_at', header: 'Until', cell: ({ row }) => (row.original.ends_at ? formatDate(row.original.ends_at) : '—') },
     { accessorKey: 'plays_total', header: 'Plays' },
@@ -189,12 +235,42 @@ const dayColumns: TableColumn<Plays['days'][number]>[] = [
             @status="setStatus"
             @page="list.load"
         >
+            <template #before>
+                <section class="mb-4 rounded-xl border border-(--ops-border) bg-(--ops-card) px-5 py-4 text-sm">
+                    <h2 class="flex items-center gap-2 font-semibold"><UIcon name="i-bx-tv" class="size-5 text-primary" /> Where ads are showing</h2>
+                    <p v-if="placesFailed" class="mt-2 text-error">Unable to load the screens. Refresh the page to try again.</p>
+                    <p v-else-if="!places" class="mt-2 text-gray-500">Loading…</p>
+                    <div v-for="t in terminals" :key="t.name" class="mt-3">
+                        <h3 v-if="global" class="mb-2 font-medium">{{ t.name }}</h3>
+                        <ul class="divide-y divide-(--ops-border) rounded-lg border border-(--ops-border)">
+                            <li v-for="p in t.places" :key="p.code" class="grid gap-x-6 gap-y-3 px-4 py-3 md:grid-cols-[18rem_1fr]">
+                                <div>
+                                    <a :href="screenUrl(p.code)" target="_blank" rel="noopener" class="font-medium break-all text-primary hover:underline">{{ p.code }}</a>
+                                    <p class="text-xs text-gray-500">{{ p.name }}</p>
+                                    <p class="mt-1 inline-flex items-center gap-1.5 text-xs font-medium" :class="p.open ? 'text-success' : 'text-gray-500'">
+                                        <span class="size-2 rounded-full" :class="p.open ? 'bg-success' : 'bg-gray-300'" />{{ p.open ? 'Open on a screen now' : 'Not open on any screen' }}
+                                    </p>
+                                </div>
+                                <ol v-if="p.ads.length" class="flex flex-wrap gap-3">
+                                    <li v-for="a in p.ads" :key="a.id" class="w-32">
+                                        <video v-if="a.media_type === 'video'" :src="a.media_url ?? undefined" class="h-16 w-32 rounded bg-black/5 object-contain dark:bg-white/10" muted preload="metadata" />
+                                        <img v-else :src="a.media_url ?? undefined" alt="" class="h-16 w-32 rounded bg-black/5 object-contain dark:bg-white/10" />
+                                        <p class="mt-1 truncate text-xs font-medium" :title="a.title">{{ a.title }}</p>
+                                        <p class="text-xs text-gray-500">{{ a.duration_s }} s{{ a.everywhere ? ', everywhere' : '' }}</p>
+                                    </li>
+                                </ol>
+                                <p v-else class="self-center text-gray-500">No active ads, so the departure board fills the screen.</p>
+                            </li>
+                        </ul>
+                    </div>
+                </section>
+            </template>
             <template #actions>
                 <UButton v-if="canWrite" label="Create Ad" icon="i-bx-plus" @click="open()" />
             </template>
         </OpsListPage>
         <p class="mt-3 text-sm text-gray-500">
-            Active ads show on displays of the type With ads. {{ global ? '' : 'Ads set to show everywhere are managed in Global settings and play here too.' }}
+            Active ads show on every screen listed above, which are the displays of the type With ads. {{ global ? '' : 'Ads set to show everywhere are managed in Global settings and play here too.' }}
         </p>
 
         <OpsFormModal v-model:open="form.open" :title="editing ? 'Edit Ad' : 'New Ad'" :saving="form.saving" :error="form.error" submit-label="Save Ad" @submit="save">
