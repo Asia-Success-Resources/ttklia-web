@@ -33,7 +33,7 @@ const toast = useToast()
 const TYPES = [
     { label: 'Normal', value: 'normal', description: 'Departures, and each final call read out.' },
     { label: 'No sound', value: 'silent', description: 'Departures only.' },
-    { label: 'With ads', value: 'ads', description: 'Ads on 25% of the screen; final calls read out.' },
+    { label: 'With ads', value: 'ads', description: 'Ads on 20% of the screen; final calls read out.' },
     { label: 'Platform', value: 'platform', description: 'The next bus at one or more platforms, large.' },
 ]
 const ORIENTATIONS = [
@@ -43,7 +43,7 @@ const ORIENTATIONS = [
 const EXTRAS = [
     { label: 'No sound', value: 'silent' },
     { label: 'Final calls read out', value: 'normal' },
-    { label: 'With ads (25%), final calls read out', value: 'ads' },
+    { label: 'With ads (20%), final calls read out', value: 'ads' },
 ]
 const isPlatform = (row: Row) => row.layout !== 'departure_board'
 const typeLabel = (row: Row) =>

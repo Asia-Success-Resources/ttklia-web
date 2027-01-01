@@ -304,7 +304,7 @@ const dayColumns: TableColumn<Plays['days'][number]>[] = [
             </OpsFormField>
             <OpsFormField label="Where it shows" required :error="fieldError('show_on')">
                 <USelect v-model="form.data.show_on" :items="SHOW_ON" class="w-full" />
-                <p v-if="form.data.show_on !== 'kiosks'" class="mt-1 text-xs text-gray-500">Displays: 480 × 1080 pixels (width × height). Another shape is cut to fill the space.</p>
+                <p v-if="form.data.show_on !== 'kiosks'" class="mt-1 text-xs text-gray-500">Displays: 384 × 1080 pixels (width × height). Another shape is cut to fill the space.</p>
                 <p v-if="form.data.show_on !== 'displays'" class="mt-1 text-xs text-gray-500">Kiosks: 1080 × 1437 pixels (width × height), images only.</p>
             </OpsFormField>
             <OpsFormField label="Seconds on screen" :error="fieldError('duration_s')"><UInput v-model="form.data.duration_s" type="number" min="3" max="120" placeholder="10" class="w-full" /></OpsFormField>

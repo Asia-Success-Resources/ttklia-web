@@ -11,7 +11,7 @@ import type { PidsAd } from '~/components/PidsAds.vue'
 // landscape screen, one on a portrait or very wide one, the next departures only.
 // A platform screen (layouts platform_landscape and platform_portrait, or {terminal}-{platforms} such as lalaport-3 or
 // lalaport-3-5 without setting it up) shows the next bus of its bays, as v2's /platforms/3 and /vplatforms/3.
-// Three types of display (user, 31 Dec 2026): normal (with sound), silent, and ads (with sound, and ads on a quarter).
+// Three types of display (user, 31 Dec 2026): normal (with sound), silent, and ads (with sound, and ads on a fifth).
 definePageMeta({ layout: 'blank', public: true })
 
 interface Row {
@@ -140,11 +140,12 @@ const isPlatformLayout = computed(() => ['platform_landscape', 'platform_portrai
 // every screen; the canvas's height follows the shape, and as many buses as fit are shown.
 const ads = computed(() => (screen.value?.ads ?? []).filter((a) => a.url))
 const view = ref({ w: 1920, h: 1080 })
-/** Ads take the right quarter, or the bottom quarter of a portrait screen. */
+/** Ads take the right fifth, or the bottom fifth of a portrait screen (user, 1 Jan 2027: a quarter was too big). */
+const BOARD_SHARE = 0.8
 const adsBelow = computed(() => view.value.h > view.value.w)
 const area = computed(() => ({
-    w: view.value.w * (ads.value.length && !adsBelow.value ? 0.75 : 1),
-    h: view.value.h * (ads.value.length && adsBelow.value ? 0.75 : 1),
+    w: view.value.w * (ads.value.length && !adsBelow.value ? BOARD_SHARE : 1),
+    h: view.value.h * (ads.value.length && adsBelow.value ? BOARD_SHARE : 1),
 }))
 /** A platform screen's bays under each other. One opened without setup follows the screen's own shape. */
 const tall = computed(() => (screen.value?.type === null ? area.value.h > area.value.w : screen.value?.layout === 'platform_portrait'))

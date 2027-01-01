@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The ads beside the board on a display of the type "With ads" (user, 31 Dec 2026): one after another, an image for its
 // seconds, a video to its end. Videos are muted, so they never talk over a bus's final call. A file that fails is skipped.
-// An ad fills its whole area (user, 1 Jan 2027: no borders), so one of another shape loses its edges: 480 x 1080 fits exactly.
+// An ad fills its whole area (user, 1 Jan 2027: no borders), so one of another shape loses its edges: 384 x 1080 fits exactly.
 export interface PidsAd { id: number; type: string; url: string | null; duration_s: number }
 const props = defineProps<{ ads: PidsAd[] }>()
 
