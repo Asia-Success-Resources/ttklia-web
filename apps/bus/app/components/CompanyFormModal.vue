@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Create or edit a bus company, as ttklia-v2's Company createFields / updateFields: Name, Operator Code, System
-// Provider, Show Online; plus v3's Show in Kiosk, Status, how its trips arrive and who holds its seats, and the
+// Provider, Show Online; plus v3's Show in Kiosk, Show on PIDS (the display screens), Status, how its trips arrive and who holds its seats, and the
 // platform charge override. Not here: v2's Logo upload and API Password (the password lives in the secrets store).
 // POST /api/ops/w/{workspace}/bus/companies, PATCH …/{id}. Permission: bus.operators.write.
 export interface CompanyFormData extends Record<string, unknown> {
@@ -10,6 +10,7 @@ export interface CompanyFormData extends Record<string, unknown> {
     system_provider_id: number
     sell_online: boolean
     show_in_kiosk: boolean
+    show_on_pids: boolean
     status: string
     trip_source: string
     seat_authority: string
@@ -26,7 +27,7 @@ const toast = useToast()
 const path = (p: string) => api.workspacePath(slug.value ?? '', p)
 
 const blank = (): CompanyFormData => ({
-    id: 0, name: '', operator_code: '', system_provider_id: 0, sell_online: true, show_in_kiosk: true, status: 'active',
+    id: 0, name: '', operator_code: '', system_provider_id: 0, sell_online: true, show_in_kiosk: true, show_on_pids: true, status: 'active',
     trip_source: 'terminal_schedule', seat_authority: 'terminal', platform_charge_override_rm: '',
 })
 const f = useFormModal(blank)
@@ -61,7 +62,7 @@ async function save() {
     const d = f.form.data
     const body = {
         name: d.name, operator_code: d.operator_code, system_provider_id: d.system_provider_id || null,
-        sell_online: d.sell_online, show_in_kiosk: d.show_in_kiosk, status: d.status, trip_source: d.trip_source,
+        sell_online: d.sell_online, show_in_kiosk: d.show_in_kiosk, show_on_pids: d.show_on_pids, status: d.status, trip_source: d.trip_source,
         seat_authority: d.seat_authority, platform_charge_override_rm: d.platform_charge_override_rm === '' ? null : d.platform_charge_override_rm,
     }
     let id = d.id
@@ -97,6 +98,9 @@ async function save() {
         </OpsFormField>
         <OpsFormField label="Show in Kiosk" :error="f.fieldError('show_in_kiosk')">
             <USelect v-model="f.form.data.show_in_kiosk" :items="yesNo" />
+        </OpsFormField>
+        <OpsFormField label="Show on PIDS" :error="f.fieldError('show_on_pids')">
+            <USelect v-model="f.form.data.show_on_pids" :items="yesNo" />
         </OpsFormField>
         <OpsFormField label="Trips come from" :error="f.fieldError('trip_source')">
             <USelect v-model="f.form.data.trip_source" :items="tripSources" />

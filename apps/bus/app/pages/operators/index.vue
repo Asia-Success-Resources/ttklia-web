@@ -7,6 +7,7 @@ import type { TableColumn } from '@nuxt/ui'
 // Delete cleans up a company that never carried a passenger here (with its trips, routes and fare rules); the API
 // refuses one with sales, gate, APAD or credit history. GET …/{id}/delete, DELETE …/{id}. Permission: bus.operators.write.
 // Add Company (CompanyFormModal, POST …/bus/companies) opens the new company's page; Edit is on that page.
+// Show on PIDS (user, 1 Jan 2027): off = the company's buses are not on the display screens. PATCH …/{id} {show_on_pids}.
 useHead({ title: 'Operators' })
 
 interface Row extends Record<string, unknown> {
@@ -16,6 +17,7 @@ interface Row extends Record<string, unknown> {
     credit_balance_sen: number | null
     system_provider: string | null
     sales_open: boolean
+    show_on_pids: boolean
 }
 
 const { resolveTo } = useOpsShell()
@@ -49,6 +51,21 @@ async function confirmDelete() {
         toast.add({ title: toProblem(e)?.detail ?? 'Unable to delete', color: 'error' })
     }
 }
+const savingPids = ref(0)
+async function setPids(row: Row, on: boolean) {
+    const name = row.name ?? row.operator_code
+    savingPids.value = row.id
+    try {
+        await api.patch(path(`/bus/companies/${row.id}`), { show_on_pids: on })
+        const shown = list.rows.value.find((r) => r.id === row.id)
+        if (shown) shown.show_on_pids = on
+        toast.add({ title: on ? `${name} shows on PIDS` : `${name} is off PIDS`, description: on ? undefined : 'Its buses leave the display screens and are not called out there. Ticket sales are not affected.', color: 'success' })
+    } catch (e) {
+        toast.add({ title: toProblem(e)?.detail ?? 'Unable to change it', color: 'error' })
+    } finally {
+        savingPids.value = 0
+    }
+}
 const adding = ref(false)
 const added = (newId: number) => navigateTo(resolveTo(`/operators/${newId}`))
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
@@ -71,6 +88,17 @@ const columns = computed<TableColumn<Row>[]>(() => [
         cell: ({ row }) => h(resolveComponent('UBadge'), row.original.sales_open
             ? { label: 'On sale', color: 'success', variant: 'soft' }
             : { label: 'Paused', color: 'warning', variant: 'soft' }),
+    },
+    {
+        accessorKey: 'show_on_pids',
+        header: 'Show on PIDS',
+        cell: ({ row }) => h(resolveComponent('USwitch'), {
+            modelValue: row.original.show_on_pids,
+            disabled: !canDelete.value || savingPids.value === row.original.id,
+            'aria-label': `Show ${row.original.name ?? row.original.operator_code} on PIDS`,
+            'onUpdate:modelValue': (on: boolean) => setPids(row.original, on),
+            onClick: (e: Event) => e.stopPropagation(),
+        }),
     },
 ])
 

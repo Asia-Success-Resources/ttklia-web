@@ -30,6 +30,7 @@ interface Company {
     seat_authority: string
     sell_online: boolean
     show_in_kiosk: boolean
+    show_on_pids: boolean
     platform_charge_override_rm: string | null
     sales_open: boolean
     sales_paused_at: string | null
