@@ -15,6 +15,7 @@ interface Row extends Record<string, unknown> {
     media_type: string
     duration_s: number
     priority: number
+    show_on: 'both' | 'displays' | 'kiosks'
     starts_at: string
     ends_at: string | null
     status: string
@@ -26,6 +27,8 @@ interface Row extends Record<string, unknown> {
 }
 /** One screen that shows ads, and what plays on it now (GET …/ads/places). */
 interface Place {
+    /** A "With ads" display, or a kiosk's "Touch to start" screen (its `code` is the kiosk's name). */
+    kind: 'display' | 'kiosk'
     code: string
     name: string
     workspace_name: string
@@ -64,6 +67,17 @@ async function loadPlaces() {
 const terminals = computed(() => [...new Set((places.value ?? []).map((p) => p.workspace_name))].map((name) => ({ name, places: places.value!.filter((p) => p.workspace_name === name) })))
 const displayUrl = String(useRuntimeConfig().public.displayUrl ?? '').trim().replace(/\/+$/, '') || 'https://display.ttklia.com'
 const screenUrl = (code: string) => `${displayUrl}/${encodeURIComponent(code)}`
+const SHOW_ON = [
+    { label: 'Displays and kiosks', value: 'both' },
+    { label: 'Displays only', value: 'displays' },
+    { label: 'Kiosks only', value: 'kiosks' },
+]
+const groups = (list: Place[]) =>
+    [
+        { kind: 'display', title: 'Displays with ads', places: list.filter((p) => p.kind === 'display') },
+        { kind: 'kiosk', title: 'Kiosks, Touch to start screen', places: list.filter((p) => p.kind === 'kiosk') },
+    ].filter((g) => g.places.length)
+const openLabel = (p: Place) => (p.kind === 'kiosk' ? (p.open ? 'Kiosk is on' : 'Not getting ads: off, or its app is not updated yet') : p.open ? 'Open on a screen now' : 'Not open on any screen')
 const placeLabel = (p: Place) => (props.global ? `${p.workspace_name}: ${p.code}` : p.code)
 /** Why an ad is on no screen now. */
 function notShowing(row: Row) {
@@ -95,6 +109,7 @@ const { form, fieldError, show, submit } = useFormModal(() => ({
     workspace_id: undefined as number | undefined,
     duration_s: '',
     priority: '5',
+    show_on: 'both',
     starts_at: '',
     ends_at: '',
     status: 'active',
@@ -108,6 +123,7 @@ function open(row?: Row) {
                   title: row.title,
                   duration_s: String(row.duration_s ?? ''),
                   priority: String(row.priority),
+                  show_on: row.show_on ?? 'both',
                   starts_at: day(row.starts_at),
                   ends_at: day(row.ends_at),
                   status: row.status,
@@ -123,6 +139,7 @@ async function save() {
         if (props.global && !editing.value && d.workspace_id) body.append('workspace_id', String(d.workspace_id))
         if (d.duration_s) body.append('duration_s', d.duration_s)
         body.append('priority', d.priority)
+        body.append('show_on', d.show_on)
         body.append('starts_at', d.starts_at ? at(d.starts_at, '00:00:00') : '')
         if (d.ends_at) body.append('ends_at', at(d.ends_at, '23:59:59'))
         else if (editing.value) body.append('ends_at', '')
@@ -194,7 +211,7 @@ const columns: TableColumn<Row>[] = [
         cell: ({ row }) => {
             if (!places.value) return placesFailed.value ? 'Unable to load' : '…'
             const on = places.value.filter((p) => p.ads.some((a) => a.id === row.original.id))
-            return on.length ? h('div', { class: 'space-y-0.5' }, on.map((p) => h('a', { href: screenUrl(p.code), target: '_blank', rel: 'noopener', class: 'block text-primary hover:underline' }, placeLabel(p)))) : h('span', { class: 'text-gray-500' }, notShowing(row.original))
+            return on.length ? h('div', { class: 'space-y-0.5' }, on.map((p) => (p.kind === 'kiosk' ? h('span', { class: 'block' }, placeLabel(p)) : h('a', { href: screenUrl(p.code), target: '_blank', rel: 'noopener', class: 'block text-primary hover:underline' }, placeLabel(p))))) : h('span', { class: 'text-gray-500' }, notShowing(row.original))
         },
     },
     { accessorKey: 'starts_at', header: 'From', cell: ({ row }) => formatDate(row.original.starts_at) },
@@ -242,26 +259,30 @@ const dayColumns: TableColumn<Plays['days'][number]>[] = [
                     <p v-else-if="!places" class="mt-2 text-gray-500">Loading…</p>
                     <div v-for="t in terminals" :key="t.name" class="mt-3">
                         <h3 v-if="global" class="mb-2 font-medium">{{ t.name }}</h3>
-                        <ul class="divide-y divide-(--ops-border) rounded-lg border border-(--ops-border)">
-                            <li v-for="p in t.places" :key="p.code" class="grid gap-x-6 gap-y-3 px-4 py-3 md:grid-cols-[18rem_1fr]">
-                                <div>
-                                    <a :href="screenUrl(p.code)" target="_blank" rel="noopener" class="font-medium break-all text-primary hover:underline">{{ p.code }}</a>
-                                    <p class="text-xs text-gray-500">{{ p.name }}</p>
-                                    <p class="mt-1 inline-flex items-center gap-1.5 text-xs font-medium" :class="p.open ? 'text-success' : 'text-gray-500'">
-                                        <span class="size-2 rounded-full" :class="p.open ? 'bg-success' : 'bg-gray-300'" />{{ p.open ? 'Open on a screen now' : 'Not open on any screen' }}
-                                    </p>
-                                </div>
-                                <ol v-if="p.ads.length" class="flex flex-wrap gap-3">
-                                    <li v-for="a in p.ads" :key="a.id" class="w-32">
-                                        <video v-if="a.media_type === 'video'" :src="a.media_url ?? undefined" class="h-16 w-32 rounded bg-black/5 object-contain dark:bg-white/10" muted preload="metadata" />
-                                        <img v-else :src="a.media_url ?? undefined" alt="" class="h-16 w-32 rounded bg-black/5 object-contain dark:bg-white/10" />
-                                        <p class="mt-1 truncate text-xs font-medium" :title="a.title">{{ a.title }}</p>
-                                        <p class="text-xs text-gray-500">{{ a.duration_s }} s{{ a.everywhere ? ', everywhere' : '' }}</p>
-                                    </li>
-                                </ol>
-                                <p v-else class="self-center text-gray-500">No active ads, so the departure board fills the screen.</p>
-                            </li>
-                        </ul>
+                        <div v-for="g in groups(t.places)" :key="g.kind" class="mb-3 last:mb-0">
+                            <h4 class="mb-1.5 text-xs font-medium text-gray-500">{{ g.title }}</h4>
+                            <ul class="divide-y divide-(--ops-border) rounded-lg border border-(--ops-border)">
+                                <li v-for="p in g.places" :key="p.code" class="grid gap-x-6 gap-y-3 px-4 py-3 md:grid-cols-[18rem_1fr]">
+                                    <div>
+                                        <span v-if="p.kind === 'kiosk'" class="font-medium">{{ p.code }}</span>
+                                        <a v-else :href="screenUrl(p.code)" target="_blank" rel="noopener" class="font-medium break-all text-primary hover:underline">{{ p.code }}</a>
+                                        <p class="text-xs text-gray-500">{{ p.name }}</p>
+                                        <p class="mt-1 inline-flex items-center gap-1.5 text-xs font-medium" :class="p.open ? 'text-success' : 'text-gray-500'">
+                                            <span class="size-2 rounded-full" :class="p.open ? 'bg-success' : 'bg-gray-300'" />{{ openLabel(p) }}
+                                        </p>
+                                    </div>
+                                    <ol v-if="p.ads.length" class="flex flex-wrap gap-3">
+                                        <li v-for="a in p.ads" :key="a.id" class="w-32">
+                                            <video v-if="a.media_type === 'video'" :src="a.media_url ?? undefined" class="h-16 w-32 rounded bg-black/5 object-contain dark:bg-white/10" muted preload="metadata" />
+                                            <img v-else :src="a.media_url ?? undefined" alt="" class="h-16 w-32 rounded bg-black/5 object-contain dark:bg-white/10" />
+                                            <p class="mt-1 truncate text-xs font-medium" :title="a.title">{{ a.title }}</p>
+                                            <p class="text-xs text-gray-500">{{ a.duration_s }} s{{ a.everywhere ? ', everywhere' : '' }}</p>
+                                        </li>
+                                    </ol>
+                                    <p v-else class="self-center text-gray-500">{{ p.kind === 'kiosk' ? 'No active ads, so the kiosk shows its own picture.' : 'No active ads, so the departure board fills the screen.' }}</p>
+                                </li>
+                            </ul>
+                        </div>
                     </div>
                 </section>
             </template>
@@ -270,7 +291,7 @@ const dayColumns: TableColumn<Plays['days'][number]>[] = [
             </template>
         </OpsListPage>
         <p class="mt-3 text-sm text-gray-500">
-            Active ads show on every screen listed above, which are the displays of the type With ads. {{ global ? '' : 'Ads set to show everywhere are managed in Global settings and play here too.' }}
+            Active ads show on the displays of the type With ads and on the kiosks' Touch to start screen, as each ad's "Where it shows" says. Kiosks show images only. {{ global ? '' : 'Ads set to show everywhere are managed in Global settings and play here too.' }}
         </p>
 
         <OpsFormModal v-model:open="form.open" :title="editing ? 'Edit Ad' : 'New Ad'" :saving="form.saving" :error="form.error" submit-label="Save Ad" @submit="save">
@@ -280,6 +301,11 @@ const dayColumns: TableColumn<Plays['days'][number]>[] = [
             </OpsFormField>
             <OpsFormField v-if="global && !editing" label="Shown on" :error="fieldError('workspace_id')">
                 <USelectMenu v-model="form.data.workspace_id" :items="workspaceItems" value-key="value" class="w-full" />
+            </OpsFormField>
+            <OpsFormField label="Where it shows" required :error="fieldError('show_on')">
+                <USelect v-model="form.data.show_on" :items="SHOW_ON" class="w-full" />
+                <p v-if="form.data.show_on !== 'kiosks'" class="mt-1 text-xs text-gray-500">Displays: 480 × 1080 pixels (width × height). Another shape is cut to fill the space.</p>
+                <p v-if="form.data.show_on !== 'displays'" class="mt-1 text-xs text-gray-500">Kiosks: 1080 × 1437 pixels (width × height), images only.</p>
             </OpsFormField>
             <OpsFormField label="Seconds on screen" :error="fieldError('duration_s')"><UInput v-model="form.data.duration_s" type="number" min="3" max="120" placeholder="10" class="w-full" /></OpsFormField>
             <OpsFormField label="Priority (1–10)" :error="fieldError('priority')"><UInput v-model="form.data.priority" type="number" min="1" max="10" class="w-full" /></OpsFormField>

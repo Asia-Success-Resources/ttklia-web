@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // The ads beside the board on a display of the type "With ads" (user, 31 Dec 2026): one after another, an image for its
 // seconds, a video to its end. Videos are muted, so they never talk over a bus's final call. A file that fails is skipped.
+// An ad fills its whole area (user, 1 Jan 2027: no borders), so one of another shape loses its edges: 480 x 1080 fits exactly.
 export interface PidsAd { id: number; type: string; url: string | null; duration_s: number }
 const props = defineProps<{ ads: PidsAd[] }>()
 
@@ -33,14 +34,14 @@ function failed() {
                 v-if="ad?.type === 'video'"
                 :key="`v${ad.id}-${round}`"
                 :src="ad.url ?? ''"
-                class="absolute inset-0 size-full object-contain"
+                class="absolute inset-0 size-full object-cover"
                 autoplay
                 muted
                 playsinline
                 @ended="next"
                 @error="failed"
             />
-            <img v-else-if="ad" :key="`i${ad.id}`" :src="ad.url ?? ''" alt="" class="absolute inset-0 size-full object-contain" @error="failed">
+            <img v-else-if="ad" :key="`i${ad.id}`" :src="ad.url ?? ''" alt="" class="absolute inset-0 size-full object-cover" @error="failed">
         </Transition>
     </aside>
 </template>
