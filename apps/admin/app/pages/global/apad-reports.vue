@@ -4,7 +4,7 @@ import type { TableColumn } from '@nuxt/ui'
 // Compliance → APAD reports (doc 23): every collection on a route APAD has not verified, flagged quietly and e-mailed
 // to APAD, with the e-mail's status. Nothing about it shows at the counter, on the kiosk or to the passenger.
 // Passenger fields are masked unless the user also holds bus.customers.pii.read (doc 27).
-// GET /api/admin/apad-reports?workspace=&status=&reason=, POST …/{id}/resend. Permission: bus.apad_reports.read / resend.
+// GET /api/admin/apad-reports?workspace=&status=&reason=&organisation_id=, GET …/operators (the filter's choices), POST …/{id}/resend. Permission: bus.apad_reports.read / resend.
 useHead({ title: 'APAD reports' })
 
 interface Row extends Record<string, unknown> {
@@ -43,9 +43,19 @@ const STATUSES = [
 
 const search = ref('')
 const status = ref<string | undefined>(undefined)
-const list = useApiList<Row>({ search, path: '/admin/apad-reports', query: () => ({ status: status.value }) })
-onMounted(() => list.load())
-watch(status, () => list.load())
+const operatorId = ref<number | undefined>(undefined)
+const operators = ref<{ id: number; name: string }[]>([])
+const operatorItems = computed(() => [{ label: 'All operators', value: undefined }, ...operators.value.map((o) => ({ label: o.name, value: o.id }))])
+const list = useApiList<Row>({ search, path: '/admin/apad-reports', query: () => ({ status: status.value, organisation_id: operatorId.value }) })
+onMounted(async () => {
+    list.load()
+    try {
+        operators.value = (await api.get<{ data: { id: number; name: string }[] }>('/admin/apad-reports/operators')).data
+    } catch (e) {
+        toast.add({ title: toProblem(e)?.detail ?? 'Unable to load the bus operators', color: 'error' })
+    }
+})
+watch([status, operatorId], () => list.load())
 
 async function resend(row: Row) {
     try {
@@ -86,6 +96,7 @@ const columns: TableColumn<Row>[] = [
         @page="list.load"
     >
         <template #actions>
+            <USelectMenu v-model="operatorId" :items="operatorItems" value-key="value" placeholder="All operators" class="w-64" />
             <USelect v-model="status" :items="STATUSES" placeholder="All statuses" class="w-44" />
         </template>
     </OpsListPage>

@@ -8,6 +8,8 @@ import type { TableColumn } from '@nuxt/ui'
 // refuses one with sales, gate, APAD or credit history. GET …/{id}/delete, DELETE …/{id}. Permission: bus.operators.write.
 // Add Company (CompanyFormModal, POST …/bus/companies) opens the new company's page; Edit is on that page.
 // Show on PIDS (user, 1 Jan 2027): off = the company's buses are not on the display screens. PATCH …/{id} {show_on_pids}.
+// APAD Only (user, 2 Jan 2027): on = only the company's routes marked APAD verified (Routes page) are sold and shown on PIDS;
+// its other trips are for ticket collection only, listed in the APAD Report. PATCH …/{id} {apad_approved_only}.
 // Trip Link (user, 1 Jan 2027; Lalaport, temporary: remove once every company is on the new link): old = the company sends
 // its trips to v2 and v3 copies them, new = it sends them to v3. PATCH …/{id} {trip_link}.
 useHead({ title: 'Operators' })
@@ -20,6 +22,7 @@ interface Row extends Record<string, unknown> {
     system_provider: string | null
     sales_open: boolean
     show_on_pids: boolean
+    apad_approved_only: boolean
     trip_link: 'old' | 'new' | null
 }
 
@@ -67,6 +70,25 @@ async function setPids(row: Row, on: boolean) {
         toast.add({ title: toProblem(e)?.detail ?? 'Unable to change it', color: 'error' })
     } finally {
         savingPids.value = 0
+    }
+}
+const savingApad = ref(0)
+async function setApad(row: Row, on: boolean) {
+    const name = row.name ?? row.operator_code
+    savingApad.value = row.id
+    try {
+        await api.patch(path(`/bus/companies/${row.id}`), { apad_approved_only: on })
+        const shown = list.rows.value.find((r) => r.id === row.id)
+        if (shown) shown.apad_approved_only = on
+        toast.add({
+            title: on ? `${name}: APAD approved routes only` : `${name}: all routes`,
+            description: on ? 'Routes not marked APAD verified are not sold or shown on PIDS. Their tickets can still be collected.' : 'All its routes can be sold and shown on PIDS.',
+            color: 'success',
+        })
+    } catch (e) {
+        toast.add({ title: toProblem(e)?.detail ?? 'Unable to change it', color: 'error' })
+    } finally {
+        savingApad.value = 0
     }
 }
 // Trip Link: asked first, as the company's trips stop coming from the other link at once.
@@ -119,6 +141,17 @@ const columns = computed<TableColumn<Row>[]>(() => [
             disabled: !canDelete.value || savingPids.value === row.original.id,
             'aria-label': `Show ${row.original.name ?? row.original.operator_code} on PIDS`,
             'onUpdate:modelValue': (on: boolean) => setPids(row.original, on),
+            onClick: (e: Event) => e.stopPropagation(),
+        }),
+    },
+    {
+        accessorKey: 'apad_approved_only',
+        header: 'APAD Only',
+        cell: ({ row }) => h(resolveComponent('USwitch'), {
+            modelValue: row.original.apad_approved_only,
+            disabled: !canDelete.value || savingApad.value === row.original.id,
+            'aria-label': `Sell and show only the APAD approved routes of ${row.original.name ?? row.original.operator_code}`,
+            'onUpdate:modelValue': (on: boolean) => setApad(row.original, on),
             onClick: (e: Event) => e.stopPropagation(),
         }),
     },

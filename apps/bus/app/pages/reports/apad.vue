@@ -47,6 +47,8 @@ async function run() {
     }
 }
 onMounted(run)
+// Picking an operator filters at once; the dates wait for Generate.
+watch(companyId, run)
 
 const companyItems = computed(() => [{ label: 'All', value: undefined }, ...companies.value.map((c) => ({ label: c.name, value: c.id }))])
 const dmy = (ymd: string) => ymd.split('-').reverse().join('/')
