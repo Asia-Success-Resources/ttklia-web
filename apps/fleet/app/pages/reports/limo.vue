@@ -47,7 +47,7 @@ async function toggle(row: number) {
     }
 }
 
-/** Every trip of the report's days; the API gives at most 93 days a call. */
+/** Every trip of the report's days, 90 days a call so a long range does not come as one large answer. */
 async function allJobs(d: FleetTableData): Promise<LimoReportJob[]> {
     const jobs: LimoReportJob[] = []
     const add = (ymd: string, n: number) => new Date(Date.parse(`${ymd}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
@@ -85,7 +85,7 @@ const openAll = () => withAll((d, jobs) => {
         <OpsBreadcrumb title="Limo report" :parent="{ label: 'Reports', to: '/reports' }" />
         <FleetReportFilter
             v-model:from="from" v-model:to="to" :loading="loading || busy" :ready="!!data" :error="error"
-            note="Limo jobs per day: completed, cancelled, cannot provide (lost revenue) and transferred, with revenue. Revenue includes the SST; a day's SST and revenue count completed jobs only. Click a day to see its trips; Excel has every trip."
+            note="Limo jobs per day: completed, cancelled, cannot provide (lost revenue) and transferred, with revenue. Revenue includes the SST; a day's SST and revenue count completed jobs only. Driver payout is as Driver payout: commission, waiting pay and toll. Click a day to see its trips; Excel has every trip."
             @run="run" @excel="excel"
         />
         <AppFetching v-if="loading && !data" />

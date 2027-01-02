@@ -299,8 +299,9 @@ export interface CommissionDay extends CommissionMoneySplit {
 }
 
 /** GET /bus/reports/entry-ranking: operators ranked by how many times their buses came in at the entry gate. */
-/** Density Report (GET /bus/reports/density): paid bookings made per hour and channel, Malaysia time, at most 2 days. */
+/** Density Report (GET /bus/reports/density): paid bookings made per hour and channel, Malaysia time. */
 export type DensityChannel = 'kiosk' | 'counter' | 'online' | 'ota'
+export type DensityHour = { hour: number; total: number } & Record<DensityChannel, number>
 export interface DensityReport {
     from: string
     to: string
@@ -310,7 +311,9 @@ export interface DensityReport {
     max_date: string | null
     max_hour: number | null
     average: number
-    days: { date: string; hours: ({ hour: number; total: number } & Record<DensityChannel, number>)[] }[]
+    /** All days together, per hour */
+    hours: DensityHour[]
+    days: { date: string; hours: DensityHour[] }[]
 }
 
 export interface EntryRankingRow {

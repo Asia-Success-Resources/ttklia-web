@@ -43,7 +43,7 @@ const allReports = computed(() => [
         color: 'indigo',
         icon: 'i-bx-time-five',
         name: 'Density Report',
-        desc: 'Bookings made in each hour of the day by kiosk, counter, online and QR - OTA, with the peak hour; 2 days at most',
+        desc: 'Bookings made in each hour of the day by kiosk, counter, online and QR - OTA, with the peak hour of each day',
     },
     {
         to: '/reports/bus-entry',

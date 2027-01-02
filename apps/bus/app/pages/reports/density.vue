@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import type { DensityChannel, DensityReport } from '~/types/reports'
+import type { DensityChannel, DensityHour, DensityReport } from '~/types/reports'
 import type { XlsxRow } from '../../../../../layers/bus-common/app/utils/xlsx'
 
-// Density Report, as ttklia-v2's (user, 02/01/2027): paid bookings made in each hour by channel, two days at most; the
-// busiest hour is highlighted. GET /bus/reports/density?from&to. Permission: bus.reports.read.
+// Density Report, as ttklia-v2's (user, 02/01/2027): paid bookings made in each hour by channel, for any range. Each day
+// has its own peak hour marked. More than one day starts with all days together; over LONG days, each day's table opens
+// on click. GET /bus/reports/density?from&to. Permission: bus.reports.read.
 useHead({ title: 'Density Report' })
 
 const api = useApi()
@@ -35,10 +36,28 @@ const CHANNELS: { key: DensityChannel; label: string; note: string; text: string
     { key: 'online', label: 'Online', note: 'Bookings made on the website or app.', text: 'text-purple-600 dark:text-purple-400' },
     { key: 'ota', label: 'QR - OTA', note: 'Bookings sent in by operators and other sellers.', text: 'text-amber-600 dark:text-amber-400' },
 ]
+const LONG = 3
 const n = (v: number) => v.toLocaleString('en-MY')
 const dmy = (ymd: string) => ymd.split('-').reverse().join('/')
 const hourText = (h: number) => `${String(h).padStart(2, '0')}:00 - ${String(h + 1).padStart(2, '0')}:00`
-const isPeak = (date: string, hour: number) => data.value?.max_date === date && data.value.max_hour === hour
+
+/** The busiest hour of a table; ties keep the earliest. */
+function peakOf(hours: DensityHour[]): DensityHour | null {
+    const top = hours.reduce<DensityHour | null>((best, h) => (h.total > (best?.total ?? 0) ? h : best), null)
+    return top
+}
+/** The tables to show: all days together first, then each day, each with its own busiest hour. */
+const tables = computed(() => {
+    const d = data.value
+    if (!d) return []
+    const table = (key: string, title: string, hours: DensityHour[]) => ({ key, title, hours, peak: peakOf(hours), total: hours.reduce((t, h) => t + h.total, 0) })
+    const days = d.days.map((day) => table(day.date, dmy(day.date), day.hours))
+    return days.length === 1 ? days : [table('all', `All ${n(days.length)} days together`, d.hours), ...days]
+})
+/** The open tables: a closed one is not drawn, so a long range stays quick. */
+const open = ref<Record<string, boolean>>({})
+watch(data, (d) => { open.value = Object.fromEntries(['all', ...(d && d.days.length <= LONG ? d.days.map((x) => x.date) : [])].map((k) => [k, true])) })
+const setAll = (on: boolean) => { open.value = Object.fromEntries(tables.value.map((t) => [t.key, on])) }
 
 const groups = computed(() => {
     const d = data.value
@@ -60,17 +79,37 @@ function saveExcel() {
     const H = (v: string) => ({ v, s: 'header' as const })
     const I = (v: number) => ({ v, s: 'int' as const })
     const TI = (v: number) => ({ v, s: 'totalInt' as const })
-    downloadXlsx(`Density Report ${d.from} to ${d.to}.xlsx`, d.days.map((day) => {
-        const sum = (key: 'total' | DensityChannel) => day.hours.reduce((t, h) => t + h[key], 0)
+    const P = { v: 'Peak', s: 'total' as const }
+    const sum = (hours: DensityHour[], key: 'total' | DensityChannel) => hours.reduce((t, h) => t + h[key], 0)
+    const sheet = (name: string, title: string, hours: DensityHour[]) => {
+        const peak = peakOf(hours)
         const rows: XlsxRow[] = [
-            [{ v: `Density Report ${dmy(day.date)}`, s: 'title' }],
+            [{ v: `Density Report ${title}`, s: 'title' }],
             [],
-            [H('Time'), H('Total'), ...CHANNELS.map((c) => H(c.label))],
-            ...day.hours.map((h): XlsxRow => [hourText(h.hour), I(h.total), ...CHANNELS.map((c) => I(h[c.key]))]),
-            [{ v: 'Total', s: 'total' }, TI(sum('total')), ...CHANNELS.map((c) => TI(sum(c.key)))],
+            [H('Time'), H('Total'), ...CHANNELS.map((c) => H(c.label)), H('')],
+            ...hours.map((h): XlsxRow => [hourText(h.hour), I(h.total), ...CHANNELS.map((c) => I(h[c.key])), h === peak ? P : '']),
+            [{ v: 'Total', s: 'total' }, TI(sum(hours, 'total')), ...CHANNELS.map((c) => TI(sum(hours, c.key)))],
         ]
-        return { name: dmy(day.date).replaceAll('/', '-'), widths: [16, 10, 10, 10, 10, 10], rows }
-    }))
+        return { name, widths: [16, 10, 10, 10, 10, 10, 8], rows }
+    }
+    const period = `${dmy(d.from)} – ${dmy(d.to)}`
+    // One line a day with its peak, and every hour of every day under one header, however long the range is.
+    const byDay: XlsxRow[] = d.days.map((day) => {
+        const peak = peakOf(day.hours)
+        return [dmy(day.date), I(sum(day.hours, 'total')), peak ? hourText(peak.hour) : '', I(peak?.total ?? 0), ...CHANNELS.map((c) => I(sum(day.hours, c.key)))]
+    })
+    const everyHour: XlsxRow[] = d.days.flatMap((day) => {
+        const peak = peakOf(day.hours)
+        return day.hours.map((h): XlsxRow => [dmy(day.date), hourText(h.hour), I(h.total), ...CHANNELS.map((c) => I(h[c.key])), h === peak ? P : ''])
+    })
+    downloadXlsx(`Density Report ${d.from} to ${d.to}.xlsx`, d.days.length === 1
+        ? [sheet(dmy(d.days[0]!.date).replaceAll('/', '-'), dmy(d.days[0]!.date), d.days[0]!.hours)]
+        : [
+                sheet('All days', period, d.hours),
+                { name: 'By day', widths: [13, 10, 16, 12, 10, 10, 10, 10], rows: [[{ v: `Density Report ${period}`, s: 'title' }], [],
+                    [H('Date'), H('Total'), H('Peak hour'), H('Peak count'), ...CHANNELS.map((c) => H(c.label))], ...byDay] },
+                { name: 'Every hour', widths: [13, 16, 10, 10, 10, 10, 10, 8], rows: [[H('Date'), H('Time'), H('Total'), ...CHANNELS.map((c) => H(c.label)), H('')], ...everyHour] },
+            ])
 }
 const printReport = () => window.print()
 
@@ -95,7 +134,7 @@ const td = 'px-4 py-2.5 text-right tabular-nums'
                 <UButton label="Save as Excel" icon="i-bx-arrow-in-down-square-half" color="neutral" variant="outline" :disabled="!data" @click="saveExcel" />
                 <UButton label="Print" icon="i-bx-printer" color="neutral" variant="outline" :disabled="!data" @click="printReport" />
             </div>
-            <p class="px-4 pb-4 text-xs text-muted">Paid bookings by the hour they were made, at most 2 days. The busiest hour is highlighted.</p>
+            <p class="px-4 pb-4 text-xs text-muted">Paid bookings by the hour they were made. The peak hour of each day is marked.</p>
             <UAlert v-if="error" class="mx-4 mb-4 w-auto" color="error" variant="soft" :title="error" />
         </div>
 
@@ -113,9 +152,18 @@ const td = 'px-4 py-2.5 text-right tabular-nums'
                 </div>
             </div>
 
-            <div v-for="d in data.days" :key="d.date" :class="card">
-                <h3 class="border-b border-default px-4 py-3 text-sm font-semibold text-highlighted">{{ dmy(d.date) }}</h3>
-                <div class="overflow-x-auto">
+            <div v-if="tables.length > 1" class="mb-3 flex justify-end gap-2 print:hidden">
+                <UButton label="Open all days" size="sm" color="neutral" variant="outline" @click="setAll(true)" />
+                <UButton label="Close all" size="sm" color="neutral" variant="outline" @click="setAll(false)" />
+            </div>
+            <div v-for="d in tables" :key="d.key" :class="card">
+                <button type="button" class="flex w-full flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-left text-sm" :aria-expanded="!!open[d.key]" @click="open[d.key] = !open[d.key]">
+                    <UIcon name="i-bx-chevron-down" class="size-5 transition-transform print:hidden" :class="open[d.key] ? '' : '-rotate-90'" />
+                    <span class="font-semibold text-highlighted">{{ d.title }}</span>
+                    <span class="text-muted">{{ n(d.total) }} bookings</span>
+                    <span v-if="d.peak" class="ml-auto font-medium text-success">Peak {{ hourText(d.peak.hour) }}: {{ n(d.peak.total) }}</span>
+                </button>
+                <div v-if="open[d.key]" class="overflow-x-auto">
                     <table class="min-w-full text-sm">
                         <thead>
                             <tr>
@@ -125,12 +173,12 @@ const td = 'px-4 py-2.5 text-right tabular-nums'
                             </tr>
                         </thead>
                         <tbody>
-                            <tr v-for="h in d.hours" :key="h.hour" class="border-b border-default" :class="isPeak(d.date, h.hour) ? 'bg-success/10' : ''">
-                                <td class="px-4 py-2.5 whitespace-nowrap" :class="isPeak(d.date, h.hour) ? 'font-semibold text-success' : 'text-highlighted'">
+                            <tr v-for="h in d.hours" :key="h.hour" class="border-b border-default" :class="d.peak === h ? 'bg-success/10' : ''">
+                                <td class="px-4 py-2.5 whitespace-nowrap" :class="d.peak === h ? 'font-semibold text-success' : 'text-highlighted'">
                                     {{ hourText(h.hour) }}
-                                    <UBadge v-if="isPeak(d.date, h.hour)" label="Peak" color="success" variant="soft" size="sm" class="ml-2" />
+                                    <UBadge v-if="d.peak === h" label="Peak" color="success" variant="soft" size="sm" class="ml-2" />
                                 </td>
-                                <td :class="[td, isPeak(d.date, h.hour) ? 'text-success' : 'text-highlighted']" class="font-semibold">{{ n(h.total) }}</td>
+                                <td :class="[td, d.peak === h ? 'text-success' : 'text-highlighted']" class="font-semibold">{{ n(h.total) }}</td>
                                 <td v-for="c in CHANNELS" :key="c.key" :class="td" class="text-toned">{{ n(h[c.key]) }}</td>
                             </tr>
                         </tbody>

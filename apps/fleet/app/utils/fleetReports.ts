@@ -50,6 +50,8 @@ export interface LimoReportJob {
     /** Inside `amount_sen`. */
     sst_sen: number
     amount_sen: number; revenue_sen: number; cancellation_sen: number; third_party_sen: number
+    /** Driver payout of the booking (commission, waiting pay, toll); null without fleet.reports_drivers.read. */
+    driver_pay_sen: number | null
     cars: { plate_no: string | null; driver_name: string | null }[]
 }
 export const FLEET_SERVICE: Record<FleetService, string> = { limo: 'Limo', van: 'Van' }
@@ -173,9 +175,9 @@ export function saveFleetTable(name: string, d: FleetTableData, days: boolean, m
 /** The Limo report's trips, one booking a row. */
 export const limoJobsSheet = (jobs: LimoReportJob[]): XlsxSheet => listSheet('Trips',
     [['Date', 12], ['Pickup', 8], ['Reference', 16], ['Client ref', 16], ['Client', 26], ['Guest', 24], ['From', 30], ['To', 30], ['Pax', 7], ['Plate', 16], ['Driver', 28],
-        ['Result', 15], ['Status', 20], ['Reason', 26], ['Transferred to', 22], ['SST (RM)', 11], ['Total (RM)', 12], ['Revenue (RM)', 13], ['Cancellation charges (RM)', 24], ['Third-party cost (RM)', 21]],
+        ['Result', 15], ['Status', 20], ['Reason', 26], ['Transferred to', 22], ['SST (RM)', 11], ['Total (RM)', 12], ['Revenue (RM)', 13], ['Cancellation charges (RM)', 24], ['Third-party cost (RM)', 21], ...(jobs.some((j) => j.driver_pay_sen !== null) ? [['Driver payout (RM)', 19] as [string, number]] : [])],
     jobs.map((j) => [formatDate(j.date), j.time, j.reference, j.client_reference, j.client, j.guest_name, j.from, j.to, I(j.pax), carsText(j, 'plate_no'), carsText(j, 'driver_name'),
-        FLEET_OUTCOME[j.outcome], j.status_label ?? statusText(j.status), j.reason, j.transferred_to, M(j.sst_sen), M(j.amount_sen), M(j.revenue_sen), M(j.cancellation_sen), M(j.third_party_sen)]))
+        FLEET_OUTCOME[j.outcome], j.status_label ?? statusText(j.status), j.reason, j.transferred_to, M(j.sst_sen), M(j.amount_sen), M(j.revenue_sen), M(j.cancellation_sen), M(j.third_party_sen), ...(j.driver_pay_sen === null ? [] : [M(j.driver_pay_sen)])]))
 export const carsText = (j: LimoReportJob, key: 'plate_no' | 'driver_name') => [...new Set(j.cars.map((c) => c[key]).filter(Boolean))].join(', ')
 
 // ---------------------------------------------------------------- ttklia-v2's booking reports (user, 30 Dec 2026)
@@ -210,10 +212,22 @@ export function saveBookingList<T>(name: string, from: string, to: string, colum
     sheet.rows.push(columns.map((c, i) => cell(c, c.kind ? listTotal(rows, c) : i ? '' : 'Total', true)))
     downloadXlsx(`${name} ${from} to ${to}.xlsx`, [sheet])
 }
+/** A day's busiest hour; ties keep the earliest. */
+export const densityPeak = (hours: FleetDensityData['days'][number]['hours']) => hours.reduce<(typeof hours)[number] | null>((best, h) => (h.total > (best?.total ?? 0) ? h : best), null)
+/** A line a day with its peak hour, then every hour of every day, however long the range is. */
 export function saveDensity(d: FleetDensityData) {
-    downloadXlsx(`Density Report ${d.from} to ${d.to}.xlsx`, d.days.map((day) => ({
-        name: formatDate(day.date).replaceAll('/', '-'), widths: [16, 10, ...d.classes.map(() => 16)],
-        rows: [[{ v: `Density Report ${formatDate(day.date)}`, s: 'title' }], [], [H('Time'), H('Total'), ...d.classes.map((c) => H(statusText(c.vehicle_class)))],
-            ...day.hours.map((h): XlsxRow => [hourText(h.hour), I(h.total), ...h.classes.map((n) => I(n))])],
-    })))
+    const classes = d.classes.map((c) => statusText(c.vehicle_class))
+    const title = titleRow('Density Report', d)
+    downloadXlsx(`Density Report ${d.from} to ${d.to}.xlsx`, [
+        { name: 'By day', widths: [13, 10, 16, 12, ...classes.map(() => 16)], rows: [title, [], [H('Date'), H('Total'), H('Peak hour'), H('Peak count'), ...classes.map(H)],
+            ...d.days.map((day): XlsxRow => {
+                const peak = densityPeak(day.hours)
+                return [formatDate(day.date), I(day.hours.reduce((t, h) => t + h.total, 0)), peak ? hourText(peak.hour) : '', I(peak?.total ?? 0), ...classes.map((_, i) => I(day.hours.reduce((t, h) => t + (h.classes[i] ?? 0), 0)))]
+            })] },
+        listSheet('Every hour', [['Date', 13], ['Time', 16], ['Total', 10], ...classes.map((c): [string, number] => [c, 16]), ['Peak', 8]],
+            d.days.flatMap((day) => {
+                const peak = densityPeak(day.hours)
+                return day.hours.map((h): XlsxRow => [formatDate(day.date), hourText(h.hour), I(h.total), ...h.classes.map((n) => I(n)), h === peak ? 'Peak' : ''])
+            })),
+    ])
 }

@@ -24,11 +24,11 @@ const all = [
     },
     {
         to: '/reports/limo', icon: 'i-bx-chart-line', tint: 'bg-amber-50 text-amber-600 dark:bg-amber-500/10 dark:text-amber-400', open: () => can(LIMO),
-        name: 'Limo', desc: 'Limo jobs per day: completed, cancelled, cannot provide (lost revenue) and transferred, with revenue',
+        name: 'Limo', desc: 'Limo jobs per day: completed, cancelled, cannot provide (lost revenue) and transferred, with revenue and driver payout',
     },
     {
         to: '/reports/drivers', icon: 'i-bx-chart-bar-rows', tint: 'bg-rose-50 text-rose-600 dark:bg-rose-500/10 dark:text-rose-400', open: () => can(DRIVERS),
-        name: 'Drivers', desc: 'Jobs per driver: days worked, limo and van, completed, taken off, and per-trip pay',
+        name: 'Drivers', desc: 'Jobs per driver: days worked, limo and van, completed, taken off, and payout for limo and van',
     },
     // ttklia-v2's reports that were missing here (user, 30 Dec 2026).
     {
@@ -45,7 +45,7 @@ const all = [
     },
     {
         to: '/reports/density', icon: 'i-bx-chart-bar-columns', tint: 'bg-cyan-50 text-cyan-600 dark:bg-cyan-500/10 dark:text-cyan-400', open: () => can(LIMO),
-        name: 'Density', desc: 'Limo bookings per hour by vehicle type, from Genting, to Genting or others, with the busiest hour',
+        name: 'Density', desc: 'Limo bookings per hour by vehicle type, from Genting, to Genting or others, with the peak hour of each day',
     },
 ]
 const reports = computed(() => all.filter((r) => r.open()))

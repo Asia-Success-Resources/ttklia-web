@@ -1,8 +1,8 @@
 <script setup lang="ts">
-// Density Report, as ttklia-v2's (user, 30 Dec 2026): limo bookings per pickup hour and vehicle type, two days at most,
-// from Genting, to Genting or others; the busiest hour is highlighted. GET /reports/fleet-density?from&to&direction.
+// Density Report, as ttklia-v2's (user, 30 Dec 2026): limo bookings per pickup hour and vehicle type, any range,
+// from Genting, to Genting or others; each day's peak hour is marked. GET /reports/fleet-density?from&to&direction.
 // Permission: fleet.reports_limo.read (doc 27).
-import { hourText, saveDensity, statusText, type FleetDensityData } from '~/utils/fleetReports'
+import { densityPeak, hourText, saveDensity, statusText, type FleetDensityData } from '~/utils/fleetReports'
 
 useHead({ title: 'Density Report' })
 const DIRECTIONS = [{ label: 'All', value: 'all' }, { label: 'From Genting', value: 'from_genting' }, { label: 'To Genting', value: 'to_genting' }, { label: 'Others', value: 'others' }]
@@ -21,6 +21,12 @@ const cards = computed(() => {
         ...d.classes.map((c) => ({ label: `Total ${statusText(c.vehicle_class)}`, value: c.count.toLocaleString('en-MY'), sub: '' })),
     ]
 })
+/** Each day with its peak; over LONG days a day's table opens on click, and a closed one is not drawn. */
+const LONG = 3
+const days = computed(() => (data.value?.days ?? []).map((d) => ({ ...d, peak: densityPeak(d.hours), total: d.hours.reduce((t, h) => t + h.total, 0) })))
+const open = ref<Record<string, boolean>>({})
+const setAll = (on: boolean) => { open.value = Object.fromEntries(days.value.map((d) => [d.date, on])) }
+watch(data, () => setAll(days.value.length <= LONG))
 const th = 'border border-accented bg-elevated px-3 py-2 text-center font-bold text-highlighted'
 const td = 'border border-default px-3 py-2 text-right tabular-nums text-toned'
 </script>
@@ -30,7 +36,7 @@ const td = 'border border-default px-3 py-2 text-right tabular-nums text-toned'
         <OpsBreadcrumb title="Density Report" :parent="{ label: 'Reports', to: '/reports' }" />
         <FleetReportFilter
             v-model:from="from" v-model:to="to" :loading="loading" :ready="!!data" :error="error"
-            note="Limo bookings by pickup hour, at most 2 days. Cancelled bookings are left out. The busiest hour is highlighted."
+            note="Limo bookings by pickup hour. Cancelled bookings are left out. The peak hour of each day is marked."
             @run="run" @excel="data && saveDensity(data)"
         >
             <UFormField label="Direction"><USelect v-model="direction" :items="DIRECTIONS" class="w-40" /></UFormField>
@@ -44,14 +50,23 @@ const td = 'border border-default px-3 py-2 text-right tabular-nums text-toned'
                     <span v-if="c.sub" class="text-xs text-muted">{{ c.sub }}</span>
                 </div>
             </div>
-            <div v-for="d in data.days" :key="d.date" class="mb-6 rounded-xl border border-(--ops-border) bg-(--ops-card) p-4">
-                <h3 class="mb-3 text-lg font-semibold text-highlighted">{{ formatDate(d.date) }}</h3>
-                <div class="overflow-x-auto">
+            <div v-if="days.length > 1" class="mb-3 flex justify-end gap-2 print:hidden">
+                <UButton label="Open all days" size="sm" color="neutral" variant="outline" @click="setAll(true)" />
+                <UButton label="Close all" size="sm" color="neutral" variant="outline" @click="setAll(false)" />
+            </div>
+            <div v-for="d in days" :key="d.date" class="mb-4 rounded-xl border border-(--ops-border) bg-(--ops-card) p-4">
+                <button type="button" class="flex w-full flex-wrap items-center gap-x-3 gap-y-1 text-left" :aria-expanded="!!open[d.date]" @click="open[d.date] = !open[d.date]">
+                    <UIcon name="i-bx-chevron-down" class="size-5 transition-transform print:hidden" :class="open[d.date] ? '' : '-rotate-90'" />
+                    <span class="text-lg font-semibold text-highlighted">{{ formatDate(d.date) }}</span>
+                    <span class="text-sm text-muted">{{ d.total }} bookings</span>
+                    <span v-if="d.peak" class="ml-auto text-sm font-medium text-success">Peak {{ hourText(d.peak.hour) }}: {{ d.peak.total }}</span>
+                </button>
+                <div v-if="open[d.date]" class="mt-3 overflow-x-auto">
                     <table class="min-w-full text-sm">
                         <thead><tr><th :class="th">Time</th><th :class="th">Total</th><th v-for="c in data.classes" :key="c.vehicle_class" :class="th">{{ statusText(c.vehicle_class) }}</th></tr></thead>
                         <tbody>
-                            <tr v-for="h in d.hours" :key="h.hour" :class="h.total && h.total === data.max ? 'bg-warning/10' : ''">
-                                <td class="border border-default px-3 py-2 whitespace-nowrap text-toned">{{ hourText(h.hour) }}</td>
+                            <tr v-for="h in d.hours" :key="h.hour" :class="h === d.peak ? 'bg-success/10' : ''">
+                                <td class="border border-default px-3 py-2 whitespace-nowrap text-toned">{{ hourText(h.hour) }}<UBadge v-if="h === d.peak" label="Peak" color="success" variant="soft" size="sm" class="ml-2" /></td>
                                 <td :class="td" class="font-semibold">{{ h.total }}</td>
                                 <td v-for="(n, i) in h.classes" :key="i" :class="td">{{ n }}</td>
                             </tr>

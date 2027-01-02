@@ -78,6 +78,12 @@ export function apiUnreachable(error: unknown): boolean {
 /** Reads the problem details out of a failed $fetch call. */
 export function toProblem(error: unknown): Problem | null {
     const data = (error as { data?: unknown } | null)?.data
-    if (data && typeof data === 'object' && 'code' in data) return data as Problem
+    if (!data || typeof data !== 'object') return null
+    if ('code' in data) return data as Problem
+    // A check made after the field rules ("Choose at most 93 days.") comes as Laravel's own {message, errors}.
+    const plain = data as { message?: unknown; errors?: Record<string, string[]> }
+    if (typeof plain.message === 'string' && plain.errors) {
+        return { type: 'about:blank', title: 'Unprocessable Content', status: 422, code: 'validation_failed', detail: plain.message, errors: plain.errors } as Problem
+    }
     return null
 }

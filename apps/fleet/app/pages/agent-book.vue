@@ -129,6 +129,12 @@ function tick(id: number, on: boolean) {
     form.passenger_ids = on ? [...form.passenger_ids, id] : form.passenger_ids.filter((x) => x !== id)
 }
 
+const paxNote = computed(() => {
+    if (draft.mode) return 'Save the people first, then tick who is going. 请先保存，再勾选出行的人。'
+    if (!group.value) return 'Enter the phone number, then tick who is going. 请先输入电话号码，再勾选出行的人。'
+    return `Of ${group.value.passengers.length} in the group 团体共 ${group.value.passengers.length} 人`
+})
+
 const submit = () => run(async () => {
     booked.value = (await api.post<{ data: Booked }>('/fleet/online-booking/agent', { ...form, group: groupId.value })).data
     window.scrollTo({ top: 0 })
@@ -196,7 +202,7 @@ const showDate = (d: string) => d.split('-').reverse().join('/')
                         <UButton label="Register 注册" icon="i-bx-user-plus" :loading="saving" @click="register" />
                     </template>
                     <div v-if="groups?.length" class="flex flex-wrap gap-2">
-                        <UButton v-for="g in groups" :key="g.uuid" :label="g.name" :variant="g.uuid === groupId && draft.mode !== 'group' ? 'solid' : 'outline'" @click="groupId = g.uuid; draft.mode = ''" />
+                        <UButton v-for="g in groups" :key="g.uuid" :label="`${g.name} (${g.passengers.length})`" :variant="g.uuid === groupId && draft.mode !== 'group' ? 'solid' : 'outline'" @click="groupId = g.uuid; draft.mode = ''" />
                         <UButton label="New group 新团体" icon="i-bx-plus" color="neutral" variant="ghost" @click="startDraft('group')" />
                     </div>
 
@@ -238,12 +244,17 @@ const showDate = (d: string) => d.split('-').reverse().join('/')
                             </ul>
                             <p v-if="errors.passenger_ids" class="text-sm text-error">{{ errors.passenger_ids }}</p>
                         </fieldset>
-                        <div class="flex items-center justify-between rounded-lg border border-(--ops-border) px-4 py-3">
-                            <span class="text-sm font-medium">人数 Number of Pax</span>
-                            <span class="text-2xl font-semibold" aria-live="polite">{{ form.passenger_ids.length }}</span>
-                        </div>
                         <UButton label="Add people 加人" icon="i-bx-user-plus" size="sm" variant="outline" @click="startDraft('people')" />
                     </template>
+
+                    <!-- Always there, also before a group is open or while people are added (user, 2 Jan 2027). -->
+                    <div class="flex items-center justify-between rounded-lg border border-(--ops-border) px-4 py-3">
+                        <div>
+                            <p class="text-sm font-medium">人数 Number of Pax</p>
+                            <p class="text-xs text-gray-500">{{ paxNote }}</p>
+                        </div>
+                        <span class="text-2xl font-semibold" aria-live="polite">{{ form.passenger_ids.length }}</span>
+                    </div>
                 </div>
 
                 <div class="space-y-4 rounded-2xl bg-(--ops-card) p-6 shadow-sm">
