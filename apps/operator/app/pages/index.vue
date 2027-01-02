@@ -35,6 +35,23 @@ onMounted(async () => {
     }
 })
 
+// The operator licence to renew (user, 2 Jan 2027): from 120 days before it expires, as APAD wants it 90 days before. GET /operator-portal/permits.
+interface Permit { id: number; name: string; expires_on: string | null; renew_by: string | null; days_left: number | null; state: string; submitted: boolean; missing_terminal: string | null }
+const permits = ref<Permit[]>([])
+const licences = ref<Permit[]>([]) // in force, not yet due for renewal: only its end date is shown
+const missing = ref<Permit[]>([]) // the terminal is not on the latest permit uploaded
+onMounted(async () => {
+    if (!can('operator.permits.read')) return
+    try {
+        const res = await api.get<{ data: { operators: Permit[] } }>('/operator-portal/permits')
+        licences.value = res.data.operators.filter((p) => p.state === 'valid')
+        missing.value = res.data.operators.filter((p) => p.missing_terminal)
+        permits.value = res.data.operators.filter((p) => ['renew', 'expired'].includes(p.state) && !p.submitted)
+    } catch {
+        permits.value = [] // the Permits page shows the error
+    }
+})
+
 const rm = (sen: number | null | undefined) => sen == null ? '-' : `RM ${(sen / 100).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const ENTRY: Record<string, string> = { wallet_topup: 'Top-up', wallet_deduction: 'Deduction', gate_charge: 'Entry charge', legacy_catchup: 'Brought forward', payout: 'Payout' }
 const statusOf = (t: TodayTrip) => t.display_status ?? t.status
@@ -79,6 +96,32 @@ const logColumns: TableColumn<Log>[] = [
             class="mt-4"
             :title="`${data.pending_count} top-up request${data.pending_count === 1 ? '' : 's'} waiting for approval`"
             :actions="[{ label: 'View', to: '/credit', color: 'warning', variant: 'outline' }]"
+        />
+
+        <UAlert
+            v-for="p in permits"
+            :key="p.id"
+            :color="p.state === 'expired' ? 'error' : 'warning'"
+            variant="soft"
+            icon="i-bx-file"
+            class="mt-4"
+            :title="p.state === 'expired' ? `${p.name}: your APAD operator licence expired on ${formatDate(p.expires_on!)}` : `${p.name}: renew your APAD operator licence by ${formatDate(p.renew_by!)} (it ends on ${formatDate(p.expires_on!)})`"
+            :actions="[{ label: 'Upload renewal', to: '/permits', color: p.state === 'expired' ? 'error' : 'warning', variant: 'outline' }]"
+        />
+
+        <p v-for="p in licences" :key="`licence-${p.id}`" class="mt-4 text-sm text-gray-500">
+            {{ p.name }}: your APAD operator licence ends on <NuxtLink to="/permits" class="font-medium text-gray-800 hover:underline dark:text-white/90">{{ formatDate(p.expires_on!) }}</NuxtLink>
+        </p>
+        <UAlert
+            v-for="p in missing"
+            :key="`missing-${p.id}`"
+            color="warning"
+            variant="soft"
+            icon="i-bx-file"
+            class="mt-4"
+            :title="`${p.name}: ${p.missing_terminal} is not on your APAD permit`"
+            description="Ask APAD to add it, then upload the new permit."
+            :actions="[{ label: 'View', to: '/permits', color: 'warning', variant: 'outline' }]"
         />
 
         <!-- Company logo (user, 18 Dec 2026: operators could not update their logo): one per terminal the operator runs from. -->

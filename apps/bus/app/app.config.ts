@@ -201,6 +201,12 @@ export default defineAppConfig({
                         "icon": "i-bx-buildings"
                     },
                     {
+                        "label": "Operator Permits",
+                        "to": "/operator-permits",
+                        "permission": "bus.operators.read",
+                        "icon": "i-bx-file"
+                    },
+                    {
                         "label": "System Providers",
                         "to": "/system-providers",
                         "permission": "bus.system_providers.read",

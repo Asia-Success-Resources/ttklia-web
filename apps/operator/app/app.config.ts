@@ -49,6 +49,12 @@ export default defineAppConfig({
                     "permission": "operator.buses.read"
                 },
                 {
+                    "label": "Permits",
+                    "to": "/permits",
+                    "icon": "i-bx-file",
+                    "permission": "operator.permits.read"
+                },
+                {
                     "label": "Drop-off Declaration",
                     "to": "/drop-offs",
                     "icon": "i-bx-calendar-check",
