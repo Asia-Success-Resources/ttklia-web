@@ -7,11 +7,7 @@ import type { TableColumn } from '@nuxt/ui'
 // Delete cleans up a company that never carried a passenger here (with its trips, routes and fare rules); the API
 // refuses one with sales, gate, APAD or credit history. GET …/{id}/delete, DELETE …/{id}. Permission: bus.operators.write.
 // Add Company (CompanyFormModal, POST …/bus/companies) opens the new company's page; Edit is on that page.
-// Show on PIDS (user, 1 Jan 2027): off = the company's buses are not on the display screens. PATCH …/{id} {show_on_pids}.
-// APAD Only (user, 2 Jan 2027): on = only the company's routes marked APAD verified (Routes page) are sold and shown on PIDS;
-// its other trips are for ticket collection only, listed in the APAD Report. PATCH …/{id} {apad_approved_only}.
-// Trip Link (user, 1 Jan 2027; Lalaport, temporary: remove once every company is on the new link): old = the company sends
-// its trips to v2 and v3 copies them, new = it sends them to v3. PATCH …/{id} {trip_link}.
+// Show on PIDS, APAD Only and Trip Link are switched on the company page, not here (user, 2 Jan 2027).
 useHead({ title: 'Operators' })
 
 interface Row extends Record<string, unknown> {
@@ -21,9 +17,6 @@ interface Row extends Record<string, unknown> {
     credit_balance_sen: number | null
     system_provider: string | null
     sales_open: boolean
-    show_on_pids: boolean
-    apad_approved_only: boolean
-    trip_link: 'old' | 'new' | null
 }
 
 const { resolveTo } = useOpsShell()
@@ -57,59 +50,6 @@ async function confirmDelete() {
         toast.add({ title: toProblem(e)?.detail ?? 'Unable to delete', color: 'error' })
     }
 }
-const savingPids = ref(0)
-async function setPids(row: Row, on: boolean) {
-    const name = row.name ?? row.operator_code
-    savingPids.value = row.id
-    try {
-        await api.patch(path(`/bus/companies/${row.id}`), { show_on_pids: on })
-        const shown = list.rows.value.find((r) => r.id === row.id)
-        if (shown) shown.show_on_pids = on
-        toast.add({ title: on ? `${name} shows on PIDS` : `${name} is off PIDS`, description: on ? undefined : 'Its buses leave the display screens and are not called out there. Ticket sales are not affected.', color: 'success' })
-    } catch (e) {
-        toast.add({ title: toProblem(e)?.detail ?? 'Unable to change it', color: 'error' })
-    } finally {
-        savingPids.value = 0
-    }
-}
-const savingApad = ref(0)
-async function setApad(row: Row, on: boolean) {
-    const name = row.name ?? row.operator_code
-    savingApad.value = row.id
-    try {
-        await api.patch(path(`/bus/companies/${row.id}`), { apad_approved_only: on })
-        const shown = list.rows.value.find((r) => r.id === row.id)
-        if (shown) shown.apad_approved_only = on
-        toast.add({
-            title: on ? `${name}: APAD approved routes only` : `${name}: all routes`,
-            description: on ? 'Routes not marked APAD verified are not sold or shown on PIDS. Their tickets can still be collected.' : 'All its routes can be sold and shown on PIDS.',
-            color: 'success',
-        })
-    } catch (e) {
-        toast.add({ title: toProblem(e)?.detail ?? 'Unable to change it', color: 'error' })
-    } finally {
-        savingApad.value = 0
-    }
-}
-// Trip Link: asked first, as the company's trips stop coming from the other link at once.
-const linking = reactive({ open: false, row: null as Row | null, to: 'new' as 'old' | 'new', saving: false })
-const askLink = (row: Row, on: boolean) => Object.assign(linking, { open: true, row, to: on ? 'new' : 'old' })
-async function confirmLink() {
-    const { row, to } = linking
-    if (!row) return
-    const name = row.name ?? row.operator_code
-    linking.saving = true
-    try {
-        await api.patch(path(`/bus/companies/${row.id}`), { trip_link: to })
-        const shown = list.rows.value.find((r) => r.id === row.id)
-        if (shown) shown.trip_link = to
-        toast.add({ title: `${name} is on the ${to} link`, color: 'success' })
-    } catch (e) {
-        toast.add({ title: toProblem(e)?.detail ?? 'Unable to change it', color: 'error' })
-    } finally {
-        linking.saving = false
-    }
-}
 const adding = ref(false)
 const added = (newId: number) => navigateTo(resolveTo(`/operators/${newId}`))
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
@@ -133,42 +73,6 @@ const columns = computed<TableColumn<Row>[]>(() => [
             ? { label: 'On sale', color: 'success', variant: 'soft' }
             : { label: 'Paused', color: 'warning', variant: 'soft' }),
     },
-    {
-        accessorKey: 'show_on_pids',
-        header: 'Show on PIDS',
-        cell: ({ row }) => h(resolveComponent('USwitch'), {
-            modelValue: row.original.show_on_pids,
-            disabled: !canDelete.value || savingPids.value === row.original.id,
-            'aria-label': `Show ${row.original.name ?? row.original.operator_code} on PIDS`,
-            'onUpdate:modelValue': (on: boolean) => setPids(row.original, on),
-            onClick: (e: Event) => e.stopPropagation(),
-        }),
-    },
-    {
-        accessorKey: 'apad_approved_only',
-        header: 'APAD Only',
-        cell: ({ row }) => h(resolveComponent('USwitch'), {
-            modelValue: row.original.apad_approved_only,
-            disabled: !canDelete.value || savingApad.value === row.original.id,
-            'aria-label': `Sell and show only the APAD approved routes of ${row.original.name ?? row.original.operator_code}`,
-            'onUpdate:modelValue': (on: boolean) => setApad(row.original, on),
-            onClick: (e: Event) => e.stopPropagation(),
-        }),
-    },
-    ...(list.rows.value.some((r) => r.trip_link)
-        ? [{
-            accessorKey: 'trip_link',
-            header: 'Trip Link',
-            cell: ({ row }) => h(resolveComponent('USwitch'), {
-                modelValue: row.original.trip_link === 'new',
-                label: row.original.trip_link === 'new' ? 'New' : 'Old',
-                disabled: !canDelete.value || linking.saving,
-                'aria-label': `${row.original.name ?? row.original.operator_code} sends its trips to the new link`,
-                'onUpdate:modelValue': (on: boolean) => askLink(row.original, on),
-                onClick: (e: Event) => e.stopPropagation(),
-            }),
-        } as TableColumn<Row>]
-        : []),
 ])
 
 const search = ref('')
@@ -196,18 +100,6 @@ onMounted(() => list.load())
         </template>
     </OpsListPage>
     <CompanyFormModal v-model:open="adding" @saved="added" />
-    <OpsModal
-        v-model:open="linking.open"
-        :title="`Move ${linking.row?.name ?? linking.row?.operator_code ?? 'company'} to the ${linking.to} link?`"
-        :confirm-label="`Move to ${linking.to} link`"
-        @confirm="confirmLink"
-    >
-        <template v-if="linking.to === 'new'">
-            <p class="text-sm">From now on its trips come only from the new link. Anything it still sends to the old system is ignored here.</p>
-            <p class="mt-2 text-sm text-gray-500">Switch it when the company is ready to send to the new link. Trips already here stay.</p>
-        </template>
-        <p v-else class="text-sm">Its trips are copied from the old system again, and trip changes it sends to the new link are refused.</p>
-    </OpsModal>
     <OpsModal
         v-model:open="deleting.open"
         :title="`Delete ${deleting.row?.name ?? deleting.row?.operator_code ?? 'company'}`"

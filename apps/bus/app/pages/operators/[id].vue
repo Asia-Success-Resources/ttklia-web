@@ -14,6 +14,11 @@ import type { TableColumn, TabsItem } from '@nuxt/ui'
 // /bus/trips, /seat-layouts, /vehicles and /bus/bookings. Permission: bus.operators.read (doc 27).
 // Ticket sales switch (v3, not in v2): PATCH …/bus/companies/{id}/sales {open}; off = its tickets cannot be sold at the
 // counter, kiosks, app or web. Shown to bus.operators.write.
+// Show on PIDS (user, 1 Jan 2027): off = the company's buses are not on the display screens. PATCH …/{id} {show_on_pids}.
+// APAD Only (user, 2 Jan 2027): on = only the company's routes marked APAD verified (Routes page) are sold and shown on PIDS;
+// its other trips are for ticket collection only, listed in the APAD Report. PATCH …/{id} {apad_approved_only}.
+// Trip Link (user, 1 Jan 2027; Lalaport, temporary: remove once every company is on the new link): old = the company sends
+// its trips to v2 and v3 copies them, new = it sends them to v3. PATCH …/{id} {trip_link}. null = not used at this terminal.
 // Edit (CompanyFormModal, PATCH …/{id}), Edit Pricing (/operators/pricing/{id}) and Delete (GET …/{id}/delete, then
 // DELETE …/{id}; refused for a company with sales, gate, APAD or credit history) for bus.operators.write.
 useHead({ title: 'Company' })
@@ -31,6 +36,8 @@ interface Company {
     sell_online: boolean
     show_in_kiosk: boolean
     show_on_pids: boolean
+    apad_approved_only: boolean
+    trip_link: 'old' | 'new' | null
     platform_charge_override_rm: string | null
     sales_open: boolean
     sales_paused_at: string | null
@@ -152,6 +159,31 @@ async function setSales(open: boolean) {
         salesSaving.value = false
     }
 }
+
+// --- Show on PIDS, APAD Only and Trip Link switches ---
+type Switches = Pick<Company, 'show_on_pids' | 'apad_approved_only' | 'trip_link'>
+const switching = ref(false)
+async function setSwitch(change: Partial<Switches>, title: string, description?: string) {
+    if (!company.value) return
+    switching.value = true
+    try {
+        await api.patch(path(`/bus/companies/${id}`), change)
+        Object.assign(company.value, change)
+        toast.add({ title, description, color: 'success' })
+    } catch (e) {
+        toast.add({ title: toProblem(e)?.detail ?? 'Unable to change it', color: 'error' })
+    } finally {
+        switching.value = false
+    }
+}
+const setPids = (on: boolean) => setSwitch({ show_on_pids: on }, on ? `${company.value?.name} shows on PIDS` : `${company.value?.name} is off PIDS`,
+    on ? undefined : 'Its buses leave the display screens and are not called out there. Ticket sales are not affected.')
+const setApad = (on: boolean) => setSwitch({ apad_approved_only: on }, on ? `${company.value?.name}: APAD approved routes only` : `${company.value?.name}: all routes`,
+    on ? 'Routes not marked APAD verified are not sold or shown on PIDS. Their tickets can still be collected.' : 'All its routes can be sold and shown on PIDS.')
+// Trip Link: asked first, as the company's trips stop coming from the other link at once.
+const linking = reactive({ open: false, to: 'new' as 'old' | 'new' })
+const askLink = (on: boolean) => Object.assign(linking, { open: true, to: on ? 'new' : 'old' })
+const confirmLink = () => setSwitch({ trip_link: linking.to }, `${company.value?.name} is on the ${linking.to} link`)
 
 // --- Edit and Delete ---
 const editing = ref(false)
@@ -359,6 +391,45 @@ const card = 'rounded-2xl border border-(--ops-border) bg-(--ops-card)'
                     @update:model-value="(on: boolean) => setSales(on)"
                 />
             </div>
+            <div v-if="company" class="mt-4 flex flex-wrap items-center justify-between gap-4 border-t border-(--ops-border) pt-4">
+                <div>
+                    <p class="text-sm font-semibold text-gray-800 dark:text-white/90">Show on PIDS</p>
+                    <p class="mt-0.5 text-xs text-gray-500">{{ company.show_on_pids ? 'Its buses are on the display screens.' : 'Its buses are not on the display screens. Ticket sales are not affected.' }}</p>
+                </div>
+                <USwitch
+                    :model-value="company.show_on_pids"
+                    :disabled="!canManage || switching"
+                    :label="company.show_on_pids ? 'Shown' : 'Hidden'"
+                    aria-label="Show on PIDS"
+                    @update:model-value="(on: boolean) => setPids(on)"
+                />
+            </div>
+            <div v-if="company" class="mt-4 flex flex-wrap items-center justify-between gap-4 border-t border-(--ops-border) pt-4">
+                <div>
+                    <p class="text-sm font-semibold text-gray-800 dark:text-white/90">APAD Only</p>
+                    <p class="mt-0.5 text-xs text-gray-500">{{ company.apad_approved_only ? 'Only its routes marked APAD verified are sold and shown on PIDS. Its other trips are for ticket collection only.' : 'All its routes can be sold and shown on PIDS.' }}</p>
+                </div>
+                <USwitch
+                    :model-value="company.apad_approved_only"
+                    :disabled="!canManage || switching"
+                    :label="company.apad_approved_only ? 'On' : 'Off'"
+                    aria-label="APAD Only"
+                    @update:model-value="(on: boolean) => setApad(on)"
+                />
+            </div>
+            <div v-if="company?.trip_link" class="mt-4 flex flex-wrap items-center justify-between gap-4 border-t border-(--ops-border) pt-4">
+                <div>
+                    <p class="text-sm font-semibold text-gray-800 dark:text-white/90">Trip Link</p>
+                    <p class="mt-0.5 text-xs text-gray-500">{{ company.trip_link === 'new' ? 'Its trips come from the new link.' : 'Its trips are copied from the old system.' }}</p>
+                </div>
+                <USwitch
+                    :model-value="company.trip_link === 'new'"
+                    :disabled="!canManage || switching"
+                    :label="company.trip_link === 'new' ? 'New' : 'Old'"
+                    aria-label="Trip Link"
+                    @update:model-value="(on: boolean) => askLink(on)"
+                />
+            </div>
         </div>
 
         <!-- Credit Balance -->
@@ -466,6 +537,18 @@ const card = 'rounded-2xl border border-(--ops-border) bg-(--ops-card)'
         </div>
 
         <CompanyFormModal v-model:open="editing" :company="company ? { ...company, system_provider_id: company.system_provider_id ?? 0, platform_charge_override_rm: company.platform_charge_override_rm ?? '' } : null" @saved="loadCompany" />
+        <OpsModal
+            v-model:open="linking.open"
+            :title="`Move ${company?.name ?? 'company'} to the ${linking.to} link?`"
+            :confirm-label="`Move to ${linking.to} link`"
+            @confirm="confirmLink"
+        >
+            <template v-if="linking.to === 'new'">
+                <p class="text-sm">From now on its trips come only from the new link. Anything it still sends to the old system is ignored here.</p>
+                <p class="mt-2 text-sm text-gray-500">Switch it when the company is ready to send to the new link. Trips already here stay.</p>
+            </template>
+            <p v-else class="text-sm">Its trips are copied from the old system again, and trip changes it sends to the new link are refused.</p>
+        </OpsModal>
         <OpsModal
             v-model:open="deleting.open"
             :title="`Delete ${company?.name ?? 'company'}`"
