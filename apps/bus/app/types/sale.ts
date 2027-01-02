@@ -50,6 +50,14 @@ export interface SaleCounter {
     open_session: { user_name: string; opened_at: string } | null
 }
 
+export interface ClosingFix {
+    at: string
+    user_id: number
+    name: string | null
+    reason: string | null
+    changes: Record<string, [Sen | null, Sen]>
+}
+
 /** One cash session as GET /cash-sessions/{id} returns it (the Session page and its receipt). */
 export interface CashSessionDetail extends SaleSession {
     user_name: string | null
@@ -63,6 +71,8 @@ export interface CashSessionDetail extends SaleSession {
     card_settled_sen: Sen | null
     ewallet_settled_sen: Sen | null
     closing_note: string | null
+    /** Corrections after closing, oldest first: changes is {field: [old, new]} in sen. */
+    closing_fixes: ClosingFix[]
     supervisor_name: string | null
 }
 

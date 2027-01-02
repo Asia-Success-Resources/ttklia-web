@@ -1,9 +1,7 @@
 <script setup lang="ts">
-import type { ClosingForm } from '~/composables/useClosingForm'
-
 // The paper FORM CLOSING BUS, column B only: the cashier keys in the two slips and does not see the system's figures.
-// Sits under Closing Cash in the End Session box.
-const props = defineProps<{ form: ClosingForm }>()
+// Sits under Closing Cash in the End Session and Fix Closing Amount boxes.
+const props = defineProps<{ form: { card: number | null; ewallet: number | null } }>()
 const f = toRef(props, 'form')
 </script>
 

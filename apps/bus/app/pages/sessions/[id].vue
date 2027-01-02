@@ -118,6 +118,43 @@ async function endSession() {
     }
 }
 
+// Fix Closing Amount: an amount keyed in wrong at closing (user, 2 Jan 2027). PATCH /cash-sessions/{id}/closing, bus.sessions.fix.
+const canFix = computed(() => !!session.value?.closed_at && can('bus.sessions.fix'))
+const fixOpen = ref(false)
+const fixing = ref(false)
+const fix = reactive<{ cash: number | null; card: number | null; ewallet: number | null; reason: string }>({ cash: null, card: null, ewallet: null, reason: '' })
+const FIX_LABELS: Record<string, string> = { counted_sen: 'Closing Cash', card_settled_sen: 'Sales Credit Card By Settlement', ewallet_settled_sen: 'Sales E-Wallet by Merchant' }
+const toSen = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.round(v * 100) : null)
+const fixAmounts = computed<Record<string, number | null>>(() => ({
+    counted_sen: toSen(fix.cash),
+    ...(hasClosingForm.value ? { card_settled_sen: toSen(fix.card), ewallet_settled_sen: toSen(fix.ewallet) } : {}),
+}))
+const fixReady = computed(() => {
+    const amounts = Object.entries(fixAmounts.value)
+    return amounts.every(([, v]) => v !== null) && amounts.some(([k, v]) => v !== session.value?.[k as 'counted_sen'])
+})
+function openFix() {
+    const s = session.value
+    if (!s) return
+    const ringgit = (sen: number | null) => (sen === null ? null : sen / 100)
+    Object.assign(fix, { cash: ringgit(s.counted_sen), card: ringgit(s.card_settled_sen), ewallet: ringgit(s.ewallet_settled_sen), reason: '' })
+    fixOpen.value = true
+}
+async function saveFix() {
+    if (!session.value || !fixReady.value) return
+    fixing.value = true
+    try {
+        session.value = (await api.patch<{ data: CashSessionDetail }>(api.workspacePath(slug.value ?? '', `/cash-sessions/${session.value.id}/closing`),
+            { ...fixAmounts.value, reason: fix.reason.trim() || null })).data
+        fixOpen.value = false
+        toast.add({ title: 'Closing amount fixed', color: 'success' })
+    } catch (e) {
+        toast.add({ title: toProblem(e)?.detail ?? 'Unable to fix the closing amount.', color: 'error' })
+    } finally {
+        fixing.value = false
+    }
+}
+
 const card = 'rounded-xl border border-(--ops-border) bg-(--ops-card) shadow-sm'
 const dt = 'text-sm font-medium text-muted'
 const dd = 'mt-1 text-base font-semibold text-highlighted'
@@ -128,6 +165,7 @@ const dd = 'mt-1 text-base font-semibold text-highlighted'
         <div class="mb-6 flex flex-wrap items-center justify-between gap-3 print:hidden">
             <OpsBreadcrumb :title="`View Session #${id}`" :parent="{ label: 'Sessions', to: resolveTo('/sessions') }" />
             <UButton v-if="canEnd" label="End Session" icon="i-bx-arrow-out-right-square-half" color="error" @click="openEnd" />
+            <UButton v-if="canFix" label="Fix Closing Amount" icon="i-bx-edit" color="neutral" variant="outline" @click="openFix" />
         </div>
 
         <UAlert v-if="error" class="mb-6" color="error" variant="soft" :title="error" />
@@ -203,6 +241,19 @@ const dd = 'mt-1 text-base font-semibold text-highlighted'
                         </div>
                         <p v-if="session.closing_note" class="mt-3 whitespace-pre-line text-sm text-toned">{{ session.closing_note }}</p>
                     </div>
+
+                    <div v-if="session.closing_fixes.length" :class="card" class="p-6">
+                        <h3 class="mb-4 border-b border-default pb-2 text-lg font-semibold text-highlighted">Closing Amount Fixes</h3>
+                        <ul class="divide-y divide-default">
+                            <li v-for="f in [...session.closing_fixes].reverse()" :key="f.at" class="py-3 first:pt-0 last:pb-0">
+                                <p class="text-sm text-muted">Fixed by <span class="font-semibold text-highlighted">{{ f.name ?? '-' }}</span> at {{ longTime(f.at) }}</p>
+                                <p v-for="(c, field) in f.changes" :key="field" class="mt-1 text-sm text-toned">
+                                    {{ FIX_LABELS[field] ?? field }}: <span class="line-through">{{ rm(c[0]) }}</span> to <span class="font-semibold text-highlighted">{{ rm(c[1]) }}</span>
+                                </p>
+                                <p v-if="f.reason" class="mt-1 text-sm text-toned">Reason: {{ f.reason }}</p>
+                            </li>
+                        </ul>
+                    </div>
                 </div>
 
                 <!-- Session receipt -->
@@ -225,6 +276,27 @@ const dd = 'mt-1 text-base font-semibold text-highlighted'
             <ClosingFormPrint v-else :session="session" />
         </template>
         <AppFetching v-else-if="!error" />
+
+        <UModal v-model:open="fixOpen" title="Fix Closing Amount" :ui="{ overlay: 'bg-black/50' }">
+            <template #body>
+                <div class="space-y-4">
+                    <UFormField label="Closing Cash (RM)" required>
+                        <UInput v-model.number="fix.cash" type="number" step="0.01" min="0" size="lg" class="w-full" />
+                    </UFormField>
+                    <ClosingFormFields v-if="hasClosingForm" :form="fix" />
+                    <UFormField label="Reason">
+                        <UInput v-model="fix.reason" maxlength="255" size="lg" class="w-full" />
+                    </UFormField>
+                    <p class="text-sm text-muted">Your name, the time, and the old and new amounts are kept on this session.</p>
+                </div>
+            </template>
+            <template #footer>
+                <div class="flex w-full justify-end gap-3">
+                    <UButton label="Cancel" color="neutral" variant="outline" @click="fixOpen = false" />
+                    <UButton label="Save" :loading="fixing" :disabled="!fixReady" @click="saveFix" />
+                </div>
+            </template>
+        </UModal>
 
         <!-- End Session (v2 end-session modal) -->
         <UModal v-model:open="endOpen" title="End Session" :ui="{ overlay: 'bg-black/50', content: 'sm:max-w-2xl' }">

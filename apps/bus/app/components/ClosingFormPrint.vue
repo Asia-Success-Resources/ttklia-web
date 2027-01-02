@@ -15,6 +15,11 @@ const date = computed(() => {
     const [from, to] = [day(s.value.opened_at), day(s.value.closed_at)]
     return from === to ? from : `${from} - ${to}`
 })
+/** The cashier's note, and who last corrected an amount after closing. */
+const note = computed(() => {
+    const f = s.value.closing_fixes?.at(-1)
+    return [s.value.closing_note, f ? `Amount fixed by ${f.name ?? '-'}, ${kl(f.at, { day: '2-digit', month: '2-digit', year: 'numeric' })} ${time(f.at)}` : null].filter(Boolean).join('\n')
+})
 const totalA = computed(() => (s.value.card_system_sen ?? 0) + (s.value.ewallet_system_sen ?? 0))
 const totalB = computed(() => (s.value.card_settled_sen ?? 0) + (s.value.ewallet_settled_sen ?? 0))
 </script>
@@ -36,7 +41,7 @@ const totalB = computed(() => (s.value.card_settled_sen ?? 0) + (s.value.ewallet
                     <b>Sales Credit Card System</b><span class="cf-box">{{ amount(s.card_system_sen) }}</span><b>Sales Credit Card By Settlement</b><span class="cf-box">{{ amount(s.card_settled_sen) }}</span>
                     <b>Sales E-Wallet by System</b><span class="cf-box">{{ amount(s.ewallet_system_sen) }}</span><b>Sales E-Wallet by Merchant</b><span class="cf-box">{{ amount(s.ewallet_settled_sen) }}</span>
                     <b>Total</b><span class="cf-box">{{ amount(totalA) }}</span><b>Total</b><span class="cf-box">{{ amount(totalB) }}</span>
-                    <b>Total B - A</b><span class="cf-box">{{ amount(totalB - totalA) }}</span><span class="cf-note">{{ s.closing_note }}</span>
+                    <b>Total B - A</b><span class="cf-box">{{ amount(totalB - totalA) }}</span><span class="cf-note">{{ note }}</span>
                 </div>
                 <div class="cf-signs">
                     <div>Cashier<div class="cf-sign" />Nama: {{ s.user_name }}</div>

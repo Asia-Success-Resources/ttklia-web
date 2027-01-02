@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { TableColumn } from '@nuxt/ui'
+import type { ClosingFix } from '~/types/sale'
 
 // Sessions: counter cash sessions (table `cash_sessions`). Permission: bus.sessions.read (doc 27).
 // GET /api/ops/w/{workspace}/cash-sessions (ttklia-api). View opens the session (v2 sessions/show) with its receipt.
@@ -17,6 +18,7 @@ interface Row extends Record<string, unknown> {
     ewallet_system_sen: number | null
     card_settled_sen: number | null
     ewallet_settled_sen: number | null
+    closing_fixes: ClosingFix[] | null
     /** Who ran the session and at which counter (GET /cash-sessions adds both). */
     user_name: string | null
     counter_name: string | null
@@ -46,6 +48,7 @@ const columns: TableColumn<Row>[] = [
         cell: ({ row: { original: r } }) => formatSen(r.card_settled_sen === null ? null
             : r.card_settled_sen + (r.ewallet_settled_sen ?? 0) - (r.card_system_sen ?? 0) - (r.ewallet_system_sen ?? 0)),
     },
+    { id: 'fixed_by', header: 'Fixed by', cell: ({ row }) => row.original.closing_fixes?.at(-1)?.name ?? '-' },
 ]
 
 const { resolveTo } = useOpsShell()

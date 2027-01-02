@@ -39,6 +39,13 @@ const allReports = computed(() => [
         desc: 'Bookings by travel date: pax and amount per status, ticket type, amount and operator; Excel with every booking, as the Bookings Export',
     },
     {
+        to: '/reports/density',
+        color: 'indigo',
+        icon: 'i-bx-time-five',
+        name: 'Density Report',
+        desc: 'Bookings made in each hour of the day by kiosk, counter, online and QR - OTA, with the peak hour; 2 days at most',
+    },
+    {
         to: '/reports/bus-entry',
         color: 'blue',
         icon: 'barrier',

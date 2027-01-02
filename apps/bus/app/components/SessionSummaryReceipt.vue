@@ -16,6 +16,7 @@ const dmyHm = (iso: string | null) => {
     return `${p.day}/${p.month}/${p.year} ${p.hour}:${p.minute}`
 }
 const s = computed(() => props.session)
+const fixedBy = computed(() => s.value.closing_fixes?.at(-1) ?? null)
 // v2: cash sales = current cash − opening cash; closing cash is 0.00 until the session is ended.
 const cashSales = computed(() => (s.value.current_cash_sen ?? 0) - s.value.opening_float_sen)
 const rows = computed(() => [
@@ -57,6 +58,7 @@ const settled = computed<[string, string][]>(() => {
                 <div v-for="[label, value] in settled" :key="label" class="ss-row"><span>{{ label }}</span><span>{{ value }}</span></div>
                 <p v-if="s.closing_note" class="ss-small">{{ s.closing_note }}</p>
             </template>
+            <p v-if="fixedBy" class="ss-small">Closing amount fixed by {{ fixedBy.name ?? '-' }}<br>{{ dmyHm(fixedBy.at) }}</p>
             <div class="ss-rule" />
             <div class="ss-center ss-small ss-end">*** END OF REPORT ***</div>
         </div>

@@ -27,7 +27,7 @@ interface Row {
     plate_no: string | null
     platform: string | null
     platform_name: string | null
-    status: 'on_time' | 'delayed' | 'boarding' | 'final_call' | 'departing' | 'cancelled'
+    status: 'on_time' | 'delayed' | 'arriving' | 'boarding' | 'final_call' | 'departing' | 'cancelled'
     remark: string | null
     announcement: PidsCall['announcement']
 }
@@ -89,14 +89,14 @@ async function fetchBoard() {
 // ---------------------------------------------------------------- Languages
 type Lang = 'en' | 'ms' | 'zh'
 const T: Record<Lang, Record<string, string>> = {
-    en: { departures: 'Departure', time: 'Time', destination: 'Destination', operator: 'Company', bus: 'Bus No.', platform: 'Platform', status: 'Status',
-        on_time: 'On Time', delayed: 'Delayed', boarding: 'Boarding', final_call: 'Final Call', departing: 'Departing', cancelled: 'Cancelled',
+    en: { departures: 'Departure', time: 'Time', destination: 'Destination', operator: 'Company', trip: 'Trip No.', bus: 'Bus No.', platform: 'Platform', status: 'Status',
+        on_time: 'On Time', delayed: 'Delayed', arriving: 'Arriving', boarding: 'Boarding', final_call: 'Final Call', departing: 'Departing', cancelled: 'Cancelled',
         via: 'via', leaves: 'Departing', now: 'Now departing', none: 'No more departures today', reconnecting: 'Reconnecting', expected: 'Expected' },
-    ms: { departures: 'Berlepas', time: 'Masa', destination: 'Destinasi', operator: 'Syarikat', bus: 'No. Bas', platform: 'Platform', status: 'Status',
-        on_time: 'Tepat Masa', delayed: 'Lewat', boarding: 'Menaiki', final_call: 'Panggilan Akhir', departing: 'Berlepas', cancelled: 'Dibatalkan',
+    ms: { departures: 'Berlepas', time: 'Masa', destination: 'Destinasi', operator: 'Syarikat', trip: 'No. Trip', bus: 'No. Bas', platform: 'Platform', status: 'Status',
+        on_time: 'Tepat Masa', delayed: 'Lewat', arriving: 'Sedang Tiba', boarding: 'Menaiki', final_call: 'Panggilan Akhir', departing: 'Berlepas', cancelled: 'Dibatalkan',
         via: 'melalui', leaves: 'Berlepas', now: 'Sedang berlepas', none: 'Tiada lagi perjalanan hari ini', reconnecting: 'Menyambung semula', expected: 'Dijangka' },
-    zh: { departures: '出发', time: '时间', destination: '目的地', operator: '巴士公司', bus: '车牌', platform: '月台', status: '状态',
-        on_time: '准时', delayed: '延误', boarding: '登车中', final_call: '最后登车', departing: '即将出发', cancelled: '已取消',
+    zh: { departures: '出发', time: '时间', destination: '目的地', operator: '巴士公司', trip: '班次', bus: '车牌', platform: '月台', status: '状态',
+        on_time: '准时', delayed: '延误', arriving: '进站中', boarding: '登车中', final_call: '最后登车', departing: '即将出发', cancelled: '已取消',
         via: '经', leaves: '发车', now: '即将出发', none: '今日已无班次', reconnecting: '重新连接中', expected: '预计' },
 }
 const langIndex = ref(0)
@@ -173,8 +173,13 @@ function measure() {
 const turn = ref(0)
 const stopsOf = (r: Row) => [...r.via, r.destination]
 const colourOf = (platform: string | null) => bayColour(screen.value?.workspace, platform)
-const LOGOS: Record<string, string> = { lalaport: '/img/pids/lalaport.png' }
-const logo = computed(() => LOGOS[screen.value?.workspace ?? ''] ?? '/img/logo-full.png')
+/** Logos drawn for the black board, shown without the white plate (user, 2 Jan 2027). Other terminals keep the plate. */
+const LOGOS: Record<string, string> = { lalaport: '/img/pids/lalaport-dark.png' }
+const ownLogo = computed(() => LOGOS[screen.value?.workspace ?? ''] ?? null)
+const logo = computed(() => ownLogo.value ?? '/img/logo-full.png')
+/** A stretched board with sound has room for the trip number and the bus's plate (user, 2 Jan 2027). */
+const showsBus = computed(() => !!screen.value && shape.value === 'wide' && !silent.value)
+const columns = computed(() => ['time', 'operator', ...(showsBus.value ? ['trip', 'bus'] : []), 'destination', 'platform', 'status'])
 const TIP = 'Maximize your travel experience by packing efficiently. Choose versatile clothing, pack travel-sized toiletries, and don\'t forget essentials'
 // The bays of a platform screen with the next bus of each, two at a time.
 const bays = computed(() => {
@@ -192,6 +197,7 @@ const time12 = (iso: string | null) => (iso ? fmtTime12.format(new Date(iso)).re
 const statusClass: Record<Row['status'], string> = {
     on_time: 'text-[#33e07a]',
     delayed: 'text-[#ffd23f]',
+    arriving: 'text-[#4db8ff]',
     boarding: 'text-[#33e07a]',
     final_call: 'text-[#ff5b5f] pids-blink',
     departing: 'text-[#ff5b5f] pids-blink',
@@ -220,10 +226,10 @@ onBeforeUnmount(() => {
 <template>
     <div class="flex h-screen w-screen cursor-none overflow-hidden bg-black text-white select-none" :class="{ 'flex-col': adsBelow }">
     <div class="shrink-0 overflow-hidden" :style="areaStyle">
-    <div class="pids relative flex origin-top-left flex-col" :class="`pids-${shape}`" :style="canvasStyle">
+    <div class="pids relative flex origin-top-left flex-col" :class="[`pids-${shape}`, { 'pids-bus': showsBus }]" :style="canvasStyle">
         <header v-if="!isPlatformLayout" class="st-header">
             <div class="st-header-main">
-                <div class="st-logo-plate"><img :src="logo" :alt="screen?.terminal ?? ''"></div>
+                <div class="st-logo-plate" :class="{ 'is-bare': ownLogo }"><img :src="logo" :alt="screen?.terminal ?? ''"></div>
                 <div class="st-title-row">
                     <div class="st-bus-badge">
                         <svg viewBox="0 0 64 64" aria-hidden="true">
@@ -243,7 +249,7 @@ onBeforeUnmount(() => {
         </header>
 
         <div v-else-if="tall" class="flex shrink-0 justify-center pt-[34px] pb-[6px]">
-            <div class="st-logo-plate"><img :src="logo" :alt="screen?.terminal ?? ''"></div>
+            <div class="st-logo-plate" :class="{ 'is-bare': ownLogo }"><img :src="logo" :alt="screen?.terminal ?? ''"></div>
         </div>
 
         <div v-if="!code" class="flex flex-1 items-center justify-center text-[36px] text-[#b5b5b5]">
@@ -257,7 +263,7 @@ onBeforeUnmount(() => {
         <main v-else-if="!isPlatformLayout" class="st-back relative flex min-h-0 flex-1">
             <div v-for="(panel, p) in panels" :key="p" class="st-panel">
                 <div class="st-grid st-cols">
-                    <Transition v-for="k in ['time', 'operator', 'destination', 'platform', 'status']" :key="k" name="pids-fade" type="transition" mode="out-in">
+                    <Transition v-for="k in columns" :key="k" name="pids-fade" type="transition" mode="out-in">
                         <div :key="lang">{{ t(k) }}</div>
                     </Transition>
                 </div>
@@ -271,6 +277,10 @@ onBeforeUnmount(() => {
                             <div v-if="r.logo_url" class="st-company-logo"><img :src="r.logo_url" alt=""></div>
                             <div class="st-company-name">{{ r.operator }}</div>
                         </div>
+                        <template v-if="showsBus">
+                            <div class="st-code">{{ r.trip_no || '–' }}</div>
+                            <div class="st-code">{{ r.plate_no || '–' }}</div>
+                        </template>
                         <PidsStops :stops="stopsOf(r)" :turn="turn" class="st-dest" />
                         <div class="st-platform" :class="{ 'is-empty': !r.platform }">
                             <span :class="{ 'st-bay': colourOf(r.platform) }" :style="{ backgroundColor: colourOf(r.platform) ?? undefined }">{{ r.platform || '–' }}</span>
@@ -340,6 +350,7 @@ body.pids-body { background: #000; overflow: hidden; }
 .st-header-main { position: relative; display: flex; align-items: center; gap: 36px; height: 126px; }
 .st-logo-plate { flex: none; display: flex; padding: 8px 14px; border-radius: 10px; background: #fff; }
 .st-logo-plate img { display: block; width: auto; height: 70px; }
+.pids .st-logo-plate.is-bare { padding: 0; border-radius: 0; background: none; }
 .st-title-row { display: flex; flex: 1; align-items: center; gap: 18px; min-width: 0; }
 .st-bus-badge { display: flex; flex: none; align-items: center; justify-content: center; width: 76px; height: 76px; border-radius: 14px; background: #ff2f34; }
 .st-bus-badge svg { width: 49px; height: 49px; }
@@ -389,6 +400,8 @@ body.pids-body { background: #000; overflow: hidden; }
 .pids-wide .st-clock-date { font-size: 13px; }
 .pids-wide .st-clock-time { font-size: 28px; }
 .pids-wide .st-grid { grid-template-columns: 80px 230px minmax(0, 1fr) 110px 140px; padding: 0 18px; }
+.pids-wide.pids-bus .st-grid { grid-template-columns: 80px 230px 130px 120px minmax(0, 1fr) 110px 140px; }
+.st-code { overflow: hidden; font-size: 19px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .pids-wide .st-cols { height: 28px; font-size: 13px; }
 .pids-wide .st-row { border-bottom-width: 1px; }
 .pids-wide .st-time { font-size: 22px; }
