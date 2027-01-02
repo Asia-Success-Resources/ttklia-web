@@ -8,6 +8,8 @@ import type { TableColumn } from '@nuxt/ui'
 // refuses one with sales, gate, APAD or credit history. GET …/{id}/delete, DELETE …/{id}. Permission: bus.operators.write.
 // Add Company (CompanyFormModal, POST …/bus/companies) opens the new company's page; Edit is on that page.
 // Show on PIDS (user, 1 Jan 2027): off = the company's buses are not on the display screens. PATCH …/{id} {show_on_pids}.
+// Trip Link (user, 1 Jan 2027; Lalaport, temporary: remove once every company is on the new link): old = the company sends
+// its trips to v2 and v3 copies them, new = it sends them to v3. PATCH …/{id} {trip_link}.
 useHead({ title: 'Operators' })
 
 interface Row extends Record<string, unknown> {
@@ -18,6 +20,7 @@ interface Row extends Record<string, unknown> {
     system_provider: string | null
     sales_open: boolean
     show_on_pids: boolean
+    trip_link: 'old' | 'new' | null
 }
 
 const { resolveTo } = useOpsShell()
@@ -66,6 +69,25 @@ async function setPids(row: Row, on: boolean) {
         savingPids.value = 0
     }
 }
+// Trip Link: asked first, as the company's trips stop coming from the other link at once.
+const linking = reactive({ open: false, row: null as Row | null, to: 'new' as 'old' | 'new', saving: false })
+const askLink = (row: Row, on: boolean) => Object.assign(linking, { open: true, row, to: on ? 'new' : 'old' })
+async function confirmLink() {
+    const { row, to } = linking
+    if (!row) return
+    const name = row.name ?? row.operator_code
+    linking.saving = true
+    try {
+        await api.patch(path(`/bus/companies/${row.id}`), { trip_link: to })
+        const shown = list.rows.value.find((r) => r.id === row.id)
+        if (shown) shown.trip_link = to
+        toast.add({ title: `${name} is on the ${to} link`, color: 'success' })
+    } catch (e) {
+        toast.add({ title: toProblem(e)?.detail ?? 'Unable to change it', color: 'error' })
+    } finally {
+        linking.saving = false
+    }
+}
 const adding = ref(false)
 const added = (newId: number) => navigateTo(resolveTo(`/operators/${newId}`))
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
@@ -100,6 +122,20 @@ const columns = computed<TableColumn<Row>[]>(() => [
             onClick: (e: Event) => e.stopPropagation(),
         }),
     },
+    ...(list.rows.value.some((r) => r.trip_link)
+        ? [{
+            accessorKey: 'trip_link',
+            header: 'Trip Link',
+            cell: ({ row }) => h(resolveComponent('USwitch'), {
+                modelValue: row.original.trip_link === 'new',
+                label: row.original.trip_link === 'new' ? 'New' : 'Old',
+                disabled: !canDelete.value || linking.saving,
+                'aria-label': `${row.original.name ?? row.original.operator_code} sends its trips to the new link`,
+                'onUpdate:modelValue': (on: boolean) => askLink(row.original, on),
+                onClick: (e: Event) => e.stopPropagation(),
+            }),
+        } as TableColumn<Row>]
+        : []),
 ])
 
 const search = ref('')
@@ -127,6 +163,18 @@ onMounted(() => list.load())
         </template>
     </OpsListPage>
     <CompanyFormModal v-model:open="adding" @saved="added" />
+    <OpsModal
+        v-model:open="linking.open"
+        :title="`Move ${linking.row?.name ?? linking.row?.operator_code ?? 'company'} to the ${linking.to} link?`"
+        :confirm-label="`Move to ${linking.to} link`"
+        @confirm="confirmLink"
+    >
+        <template v-if="linking.to === 'new'">
+            <p class="text-sm">From now on its trips come only from the new link. Anything it still sends to the old system is ignored here.</p>
+            <p class="mt-2 text-sm text-gray-500">Switch it when the company is ready to send to the new link. Trips already here stay.</p>
+        </template>
+        <p v-else class="text-sm">Its trips are copied from the old system again, and trip changes it sends to the new link are refused.</p>
+    </OpsModal>
     <OpsModal
         v-model:open="deleting.open"
         :title="`Delete ${deleting.row?.name ?? deleting.row?.operator_code ?? 'company'}`"
