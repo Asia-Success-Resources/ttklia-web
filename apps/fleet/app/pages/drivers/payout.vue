@@ -140,8 +140,8 @@ function exportCsv() {
                 </div>
             </div>
 
-            <!-- One driver's trips -->
-            <div class="rounded-xl border border-(--ops-border) bg-(--ops-card)">
+            <!-- One driver's trips: they scroll in the box, as the drivers list, with the headings and the total in view (user, 2 Jan 2027). -->
+            <div class="min-w-0 rounded-xl border border-(--ops-border) bg-(--ops-card)">
                 <p v-if="!detail && !detailLoading" class="p-8 text-center text-sm text-gray-500">Pick a driver to list their trips.</p>
                 <AppFetching v-else-if="detailLoading && !detail" />
                 <template v-if="detail">
@@ -153,9 +153,9 @@ function exportCsv() {
                         </div>
                         <UButton label="Export" icon="i-bx-arrow-out-up-square-half" color="neutral" variant="outline" :disabled="!detail.trips.length" @click="exportCsv" />
                     </div>
-                    <div class="overflow-x-auto border-t border-(--ops-border)">
+                    <div :key="selected ?? 0" class="max-h-[70vh] overflow-auto border-t border-(--ops-border)">
                         <table class="w-full text-sm">
-                            <thead class="bg-gray-50 text-left text-xs uppercase text-gray-500 dark:bg-white/[0.03]">
+                            <thead class="sticky top-0 z-10 bg-(--ops-card) text-left text-xs uppercase text-gray-500 shadow-[0_1px_0_var(--ops-border)]">
                                 <tr>
                                     <th class="px-3 py-2">When</th>
                                     <th class="px-3 py-2">Booking / trip</th>
@@ -195,7 +195,7 @@ function exportCsv() {
                                 </tr>
                                 <tr v-if="!detail.trips.length"><td colspan="9" class="px-3 py-8 text-center text-gray-500">No trips in these days.</td></tr>
                             </tbody>
-                            <tfoot v-if="detail.trips.length" class="border-t-2 border-(--ops-border) font-semibold">
+                            <tfoot v-if="detail.trips.length" class="sticky bottom-0 z-10 bg-(--ops-card) font-semibold shadow-[0_-2px_0_var(--ops-border)]">
                                 <tr>
                                     <td class="px-3 py-2" colspan="5">Total · {{ detail.totals.trips }} trips</td>
                                     <td class="px-3 py-2 text-right tabular-nums">{{ money(detail.totals.commission_sen) }}</td>
