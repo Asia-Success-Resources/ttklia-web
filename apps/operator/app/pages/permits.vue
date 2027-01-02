@@ -126,7 +126,7 @@ const columns: TableColumn<Submission>[] = [
         id: 'file',
         header: 'File',
         cell: ({ row }) => (row.original.file_url
-            ? h(resolveComponent('UButton'), { label: 'View', icon: 'i-bx-show', size: 'xs', color: 'neutral', variant: 'ghost', onClick: () => show(row.original) })
+            ? h(resolveComponent('UButton'), { label: 'View', icon: 'i-bx-eye', size: 'xs', color: 'neutral', variant: 'ghost', onClick: () => show(row.original) })
             : '-'),
     },
     {

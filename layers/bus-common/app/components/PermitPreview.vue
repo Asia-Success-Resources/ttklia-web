@@ -46,7 +46,7 @@ function onLoad(page: number) {
         </template>
         <template #footer>
             <div class="flex w-full justify-end gap-2">
-                <UButton v-if="doc?.file_url" :to="doc.file_url" target="_blank" label="Open original file" icon="i-bx-link-external" color="neutral" variant="outline" />
+                <UButton v-if="doc?.file_url" :to="doc.file_url" target="_blank" label="Open original file" icon="i-bx-arrow-out-up-right-square" color="neutral" variant="outline" />
                 <UButton label="Close" color="neutral" variant="ghost" @click="open = false" />
             </div>
         </template>
