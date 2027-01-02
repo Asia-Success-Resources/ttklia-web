@@ -4,6 +4,7 @@ import type { TableColumn, TabsItem } from '@nuxt/ui'
 // Company page, laid out as ttklia-v2's admin/bus/companies/{id} (companies/show.blade.php), in v3's own styling:
 // 1. four stat cards: This Month Bookings, This Month Revenue, This Month Trips, Total Routes;
 // 2. the company card (logo, name, code, system provider) with Back;
+// then Permits (CompanyPermits; v3, user, 3 Jan 2027): its APAD licence and route permit, with upload and review;
 // 3. Credit Balance with "Add Credit (use negative to deduct)" and the Credit Log (bus.operator_credit.approve); the
 //    reload form needs bus.operator_credit.reload; one wallet, one transaction, no Platform / QR & Boarding Pass
 //    category any more (user, 17 Dec 2026);
@@ -431,6 +432,9 @@ const card = 'rounded-2xl border border-(--ops-border) bg-(--ops-card)'
                 />
             </div>
         </div>
+
+        <!-- Permits -->
+        <CompanyPermits v-if="company" :company-id="company.id" class="mb-6" />
 
         <!-- Credit Balance -->
         <div v-if="canCredit && company" :class="card" class="mb-6 p-6">
