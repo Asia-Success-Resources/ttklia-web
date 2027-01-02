@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { PermitDoc } from '../../../../layers/bus-common/app/components/PermitPreview.vue'
 import type { PermitRow } from '../utils/permits'
 
 // The windows for an operator's permits: upload a document for a company, review one, preview one. Shared by the
@@ -61,9 +62,9 @@ async function sendUpload() {
     emit('saved')
 }
 
-const previewing = ref<Row | null>(null)
+const previewing = ref<PermitDoc | null>(null)
 const previewOpen = ref(false)
-function preview(row: Row) {
+function preview(row: PermitDoc) {
     previewing.value = row
     previewOpen.value = true
 }

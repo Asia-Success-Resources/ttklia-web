@@ -9,6 +9,8 @@ export interface PermitRow extends Record<string, unknown>, PermitDoc {
 export interface PermitStanding extends Record<string, unknown> {
     bus_company: number; name: string | null; number: string | null; expires_on: string | null; renew_by: string | null; days_left: number | null
     state: 'none' | 'valid' | 'renew' | 'expired'; submitted: boolean; permit: 'none' | 'submitted' | 'accepted' | 'route_missing'; missing_terminal: string | null
+    /** The licence and route permit it speaks of, to view. Only when asked for one company. */
+    licence_file?: PermitDoc | null; permit_file?: PermitDoc | null
 }
 
 type Label = readonly [string, 'neutral' | 'success' | 'warning' | 'error']

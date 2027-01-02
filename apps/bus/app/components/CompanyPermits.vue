@@ -58,9 +58,12 @@ const columns = computed<TableColumn<PermitRow>[]>(() => [
         <UAlert v-if="error" class="mt-4" color="error" variant="soft" icon="i-bx-alert-circle" :title="error" />
         <dl v-if="standing" class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div class="rounded-lg border border-(--ops-border) p-4">
-                <dt class="flex flex-wrap items-center gap-2 text-sm font-semibold text-gray-800 dark:text-white/90">
-                    Operator licence
-                    <UBadge v-for="[label, color] in licenceStates(standing)" :key="label" :label="label" :color="color" variant="soft" size="sm" />
+                <dt class="flex items-start justify-between gap-2 text-sm font-semibold text-gray-800 dark:text-white/90">
+                    <span class="flex flex-wrap items-center gap-2">
+                        Operator licence
+                        <UBadge v-for="[label, color] in licenceStates(standing)" :key="label" :label="label" :color="color" variant="soft" size="sm" />
+                    </span>
+                    <UButton v-if="standing.licence_file?.file_url" label="View" icon="i-bx-eye" size="xs" color="neutral" variant="outline" class="shrink-0" aria-label="View operator licence" @click="actions?.preview(standing.licence_file)" />
                 </dt>
                 <dd class="mt-1 text-sm text-gray-500">
                     <template v-if="standing.expires_on">{{ standing.number ?? 'No number' }}. Ends {{ formatDate(standing.expires_on) }}<template v-if="standing.renew_by">, renew by {{ formatDate(standing.renew_by) }}</template>.</template>
@@ -68,9 +71,12 @@ const columns = computed<TableColumn<PermitRow>[]>(() => [
                 </dd>
             </div>
             <div class="rounded-lg border border-(--ops-border) p-4">
-                <dt class="flex flex-wrap items-center gap-2 text-sm font-semibold text-gray-800 dark:text-white/90">
-                    Route permit
-                    <UBadge :label="permitStatus(standing.permit, standing.missing_terminal)[0]" :color="permitStatus(standing.permit, standing.missing_terminal)[1]" variant="soft" size="sm" />
+                <dt class="flex items-start justify-between gap-2 text-sm font-semibold text-gray-800 dark:text-white/90">
+                    <span class="flex flex-wrap items-center gap-2">
+                        Route permit
+                        <UBadge :label="permitStatus(standing.permit, standing.missing_terminal)[0]" :color="permitStatus(standing.permit, standing.missing_terminal)[1]" variant="soft" size="sm" />
+                    </span>
+                    <UButton v-if="standing.permit_file?.file_url" label="View" icon="i-bx-eye" size="xs" color="neutral" variant="outline" class="shrink-0" aria-label="View route permit" @click="actions?.preview(standing.permit_file)" />
                 </dt>
                 <dd class="mt-1 text-sm text-gray-500">{{ { none: 'No route permit here yet.', submitted: 'The system could not read it. Review it below.', accepted: 'This terminal is on it.', route_missing: 'This terminal is not on the latest permit.' }[standing.permit] }}</dd>
             </div>
