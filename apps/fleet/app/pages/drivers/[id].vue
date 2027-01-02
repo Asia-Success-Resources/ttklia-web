@@ -11,6 +11,8 @@ interface Driver extends Record<string, unknown> {
     licence_class: string
     languages: string[]
     status: string
+    terminated_at: string | null
+    terminated_reason: string | null
     base_name: string | null
     organisation_name: string | null
     emergency_contact_name: string | null
@@ -25,8 +27,9 @@ const id = computed(() => String(route.params.id ?? ''))
 const api = useFleetApi()
 const toast = useToast()
 const { can } = useMe()
-const canWrite = computed(() => can('fleet.drivers.write'))
 const driver = ref<Driver | null>(null)
+// A terminated driver is read only.
+const canWrite = computed(() => can('fleet.drivers.write') && !driver.value?.terminated_at)
 const error = ref<string | null>(null)
 useHead({ title: () => driver.value?.name ?? 'Driver' })
 
@@ -46,6 +49,7 @@ const fields = computed(() => {
         { label: 'Name', value: d.name }, { label: 'Code', value: d.driver_no }, { label: 'Phone', value: d.phone_e164 }, { label: 'Email', value: d.email },
         { label: 'Licence class', value: d.licence_class || null }, { label: 'Languages', value: d.languages.join(', ') || null },
         { label: 'Base', value: d.base_name }, { label: 'Company', value: d.organisation_name }, { label: 'Status', value: statusLabel(d.status) },
+        ...(d.terminated_at ? [{ label: 'Terminated', value: [formatDateTime(d.terminated_at), d.terminated_reason].filter(Boolean).join(' · ') }] : []),
         { label: 'Emergency contact', value: [d.emergency_contact_name, d.emergency_contact_phone].filter(Boolean).join(' · ') || null },
     ]
 })

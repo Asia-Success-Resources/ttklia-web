@@ -123,7 +123,7 @@ function exportCsv() {
                 </div>
                 <AppFetching v-if="loading && !drivers.length" />
                 <p v-else-if="!shownDrivers.length" class="p-5 text-sm text-gray-500">No trips in these days.</p>
-                <ul class="max-h-[70vh] divide-y divide-(--ops-border) overflow-y-auto">
+                <ul class="max-h-[70vh] divide-y lg:max-h-[max(22rem,calc(100dvh-23.5rem))] divide-(--ops-border) overflow-y-auto">
                     <li v-for="d in shownDrivers" :key="d.driver_id">
                         <button type="button" class="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-gray-50 dark:hover:bg-white/5" :class="selected === d.driver_id ? 'bg-primary/10' : ''" @click="open(d.driver_id)">
                             <div class="min-w-0">
@@ -140,7 +140,9 @@ function exportCsv() {
                 </div>
             </div>
 
-            <!-- One driver's trips: they scroll in the box, as the drivers list, with the headings and the total in view (user, 2 Jan 2027). -->
+            <!-- One driver's trips: they scroll in the box, as the drivers list, with the headings and the total in view.
+                 The box keeps its height, which fits the screen, so the total stays at the bottom with few trips too
+                 (user, 2 Jan 2027). -->
             <div class="min-w-0 rounded-xl border border-(--ops-border) bg-(--ops-card)">
                 <p v-if="!detail && !detailLoading" class="p-8 text-center text-sm text-gray-500">Pick a driver to list their trips.</p>
                 <AppFetching v-else-if="detailLoading && !detail" />
@@ -153,8 +155,8 @@ function exportCsv() {
                         </div>
                         <UButton label="Export" icon="i-bx-arrow-out-up-square-half" color="neutral" variant="outline" :disabled="!detail.trips.length" @click="exportCsv" />
                     </div>
-                    <div :key="selected ?? 0" class="max-h-[70vh] overflow-auto border-t border-(--ops-border)">
-                        <table class="w-full text-sm">
+                    <div :key="selected ?? 0" class="max-h-[70vh] overflow-auto border-t border-(--ops-border) lg:h-[calc(100dvh-26rem)] lg:max-h-none lg:min-h-80">
+                        <table class="h-full w-full text-sm">
                             <thead class="sticky top-0 z-10 bg-(--ops-card) text-left text-xs uppercase text-gray-500 shadow-[0_1px_0_var(--ops-border)]">
                                 <tr>
                                     <th class="px-3 py-2">When</th>
@@ -193,6 +195,8 @@ function exportCsv() {
                                     <td class="px-3 py-2 text-right tabular-nums" :title="tollNote[t.toll_source]">{{ t.toll_sen ? money(t.toll_sen) : '-' }}</td>
                                     <td class="px-3 py-2 text-right font-medium tabular-nums">{{ money(t.total_sen) }}</td>
                                 </tr>
+                                <!-- Takes the height the trips leave, so their rows keep their own. -->
+                                <tr v-if="detail.trips.length" aria-hidden="true" class="h-full"><td colspan="9" class="p-0" /></tr>
                                 <tr v-if="!detail.trips.length"><td colspan="9" class="px-3 py-8 text-center text-gray-500">No trips in these days.</td></tr>
                             </tbody>
                             <tfoot v-if="detail.trips.length" class="sticky bottom-0 z-10 bg-(--ops-card) font-semibold shadow-[0_-2px_0_var(--ops-border)]">

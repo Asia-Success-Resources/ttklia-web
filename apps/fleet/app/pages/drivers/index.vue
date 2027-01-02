@@ -4,6 +4,8 @@ import type { TableColumn } from '@nuxt/ui'
 // Drivers (doc 19): GM Drivers only (set in the ride app, doc 36; one added here is GM), with their code, phone,
 // languages (for "Chinese-speaking driver" requests), status and licence and PSV expiry (red when past, amber within
 // 60 days). Adding someone who is already a Public Driver switches them to GM Driver. No tier: they are all GM's. Add, edit, suspend, approve. GET/POST /drivers, PATCH /drivers/{id}, DELETE (suspend), POST …/approve.
+// Terminate (user, 2 Jan 2027): left the company, with a reason. Gone from every list and picker except status Terminated here; their trips
+// and pay stay in the reports. Reinstate brings them back approved. POST …/terminate {reason}, …/reinstate.
 // Permission: fleet.drivers.read / write (doc 27).
 useHead({ title: 'Drivers' })
 
@@ -20,6 +22,8 @@ interface Row extends Record<string, unknown> {
     base_name: string | null
     licence_expires_on: string | null
     psv_expires_on: string | null
+    terminated_at: string | null
+    terminated_reason: string | null
 }
 
 const LANGUAGES = ['malay', 'english', 'chinese', 'tamil'].map((l) => ({ label: statusLabel(l), value: l }))
@@ -78,10 +82,34 @@ async function act(row: Row, what: 'approve' | 'suspend') {
     }
 }
 
+const reasonAction = useReasonAction()
+function terminate(row: Row) {
+    reasonAction.ask({
+        title: `Terminate ${row.name}`,
+        description: 'For a driver who left the company. They get no more jobs, in the fleet or e-hailing, and leave the driver lists. Their past trips and pay stay in the reports.',
+        submitLabel: 'Terminate',
+        run: async (reason) => {
+            await api.post(`/drivers/${row.id}/terminate`, { reason })
+            toast.add({ title: `${row.name} terminated`, color: 'success' })
+            await reload()
+        },
+    })
+}
+async function reinstate(row: Row) {
+    if (!confirm(`Reinstate ${row.name}? They are approved again and can be given jobs.`)) return
+    try {
+        await api.post(`/drivers/${row.id}/reinstate`)
+        toast.add({ title: `${row.name} reinstated`, color: 'success' })
+        await reload()
+    } catch (e) {
+        toast.add({ title: fleetError(e), color: 'error' })
+    }
+}
+
 const today = todayYmd()
 const soon = ymd(new Date(Date.now() + 60 * 86400_000))
 const expiry = (d: string | null) => (d ? h('span', { class: d < today ? 'text-error font-medium' : d <= soon ? 'text-warning' : '' }, formatDate(d)) : '—')
-const columns: TableColumn<Row>[] = [
+const columns = computed<TableColumn<Row>[]>(() => [
     { accessorKey: 'name', header: 'Driver', cell: ({ row }) => h(resolveComponent('NuxtLink'), { to: `/drivers/${row.original.id}`, class: 'font-medium hover:underline' }, () => row.original.name) },
     { accessorKey: 'driver_no', header: 'Code' },
     { accessorKey: 'phone_e164', header: 'Phone' },
@@ -89,13 +117,18 @@ const columns: TableColumn<Row>[] = [
     { accessorKey: 'licence_expires_on', header: 'Licence', cell: ({ row }) => expiry(row.original.licence_expires_on) },
     { accessorKey: 'psv_expires_on', header: 'PSV', cell: ({ row }) => expiry(row.original.psv_expires_on) },
     { accessorKey: 'status', header: 'Status' },
+    ...(status.value === 'terminated'
+        ? [{ accessorKey: 'terminated_at', header: 'Terminated', cell: ({ row }) => h('div', [h('div', row.original.terminated_at ? formatDateTime(row.original.terminated_at) : '—'), h('div', { class: 'text-xs text-gray-500' }, row.original.terminated_reason ?? '')]) } as TableColumn<Row>]
+        : []),
     actionsColumn<Row>((row) => [
         { label: 'View', icon: 'i-bx-eye', onSelect: () => navigateTo(`/drivers/${row.id}`) },
-        ...(canWrite.value ? [{ label: 'Edit', icon: 'i-bx-edit', onSelect: () => open(row) }] : []),
-        ...(canWrite.value && row.status !== 'approved' ? [{ label: 'Approve', icon: 'i-bx-check', onSelect: () => act(row, 'approve') }] : []),
+        ...(canWrite.value && row.status === 'terminated' ? [{ label: 'Reinstate', icon: 'i-bx-undo', onSelect: () => reinstate(row) }] : []),
+        ...(canWrite.value && row.status !== 'terminated' ? [{ label: 'Edit', icon: 'i-bx-edit', onSelect: () => open(row) }] : []),
+        ...(canWrite.value && !['approved', 'terminated'].includes(row.status) ? [{ label: 'Approve', icon: 'i-bx-check', onSelect: () => act(row, 'approve') }] : []),
         ...(canWrite.value && row.status === 'approved' ? [{ label: 'Suspend', icon: 'i-bx-block', color: 'error' as const, onSelect: () => act(row, 'suspend') }] : []),
+        ...(canWrite.value && row.status !== 'terminated' ? [{ label: 'Terminate', icon: 'i-bx-user-x', color: 'error' as const, onSelect: () => terminate(row) }] : []),
     ]),
-]
+])
 </script>
 
 <template>
@@ -111,10 +144,11 @@ const columns: TableColumn<Row>[] = [
         @page="list.load"
     >
         <template #actions>
-            <USelect v-model="status" :items="[{ label: 'Approved', value: 'approved' }, { label: 'Applied', value: 'applied' }, { label: 'Suspended', value: 'suspended' }, { label: 'All', value: undefined }]" placeholder="All" class="w-36" />
+            <USelect v-model="status" :items="[{ label: 'Approved', value: 'approved' }, { label: 'Applied', value: 'applied' }, { label: 'Suspended', value: 'suspended' }, { label: 'Terminated', value: 'terminated' }, { label: 'All current', value: undefined }]" placeholder="All current" class="w-36" />
             <UButton v-if="canWrite" label="Add driver" icon="i-bx-plus" @click="open()" />
         </template>
     </OpsListPage>
+    <OpsReasonModal :action="reasonAction" />
 
     <OpsFormModal v-model:open="form.open" :title="editing ? `Edit ${editing.name}` : 'Add Driver'" :saving="form.saving" :error="form.error" submit-label="Save Driver" @submit="save">
         <OpsFormField label="Name" required :error="fieldError('name')"><UInput v-model="form.data.name" class="w-full" /></OpsFormField>

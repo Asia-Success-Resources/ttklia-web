@@ -6,7 +6,7 @@ const GROUPS: [string, string[]][] = [
     ['#00c875', ['active', 'online', 'paid', 'completed', 'approved', 'succeeded', 'verified', 'boarded', 'departed', 'exited', 'redeemed', 'accepted', 'published', 'valid', 'matched', 'closed']],
     ['#fdab3d', ['pending', 'open', 'scheduled', 'expected', 'delayed', 'boarding', 'final_call', 'departing', 'in_waiting_area', 'waiting', 'called', 'entered', 'on_hold', 'held', 'draft', 'workshop', 'in_progress', 'on_the_way', 'searching', 'planned', 'onboarding', 'applied', 'reserved', 'started', 'needs_review']],
     ['#579bfc', ['issued', 'assigned', 'confirmed', 'offered', 'standby', 'arrived', 'bus_arrived', 'alighting', 'new', 'parsed', 'sent']],
-    ['#e2445c', ['cancelled', 'refunded', 'partially_refunded', 'rejected', 'suspended', 'failed', 'expired', 'burned', 'cleared', 'blocked', 'revoked', 'disabled', 'inactive', 'no_driver', 'cannot_provide', 'forfeited', 'retired', 'ended']],
+    ['#e2445c', ['cancelled', 'refunded', 'partially_refunded', 'rejected', 'suspended', 'terminated', 'failed', 'expired', 'burned', 'cleared', 'blocked', 'revoked', 'disabled', 'inactive', 'no_driver', 'cannot_provide', 'forfeited', 'retired', 'ended']],
 ]
 
 export function statusColor(status: string | null | undefined): string {
