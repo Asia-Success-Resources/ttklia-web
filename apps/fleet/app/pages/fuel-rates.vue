@@ -75,7 +75,7 @@ const columns: TableColumn<Row>[] = [
     </OpsListPage>
 
     <OpsFormModal v-model:open="form.open" :title="editing ? 'Edit Fuel Rate' : 'New Fuel Rate'" :saving="form.saving" :error="form.error" submit-label="Save Rate" @submit="save">
-        <OpsFormField label="From" required :error="fieldError('valid_from')"><UInput v-model="form.data.valid_from" type="date" class="w-full" /></OpsFormField>
+        <OpsFormField label="From" required :error="fieldError('valid_from')"><AppDateInput v-model="form.data.valid_from" class="w-full" /></OpsFormField>
         <OpsFormField label="Diesel per litre (RM)" required :error="fieldError('diesel_sen_per_litre')"><UInput v-model="form.data.diesel_rm" type="number" min="0" step="0.01" placeholder="4.47" class="w-full" /></OpsFormField>
         <OpsFormField label="Flat roads, litres per km" required :error="fieldError('flat_litres_per_km')"><UInput v-model="form.data.flat" type="number" min="0" step="0.001" class="w-full" /></OpsFormField>
         <OpsFormField label="Uphill, litres per km" required :error="fieldError('uphill_litres_per_km')"><UInput v-model="form.data.uphill" type="number" min="0" step="0.001" class="w-full" /></OpsFormField>

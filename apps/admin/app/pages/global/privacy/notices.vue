@@ -108,7 +108,7 @@ const columns: TableColumn<Row>[] = [
     </OpsFormModal>
 
     <OpsFormModal v-model:open="pub.open" :title="`Publish Version ${pub.data.version}`" :saving="pub.saving" :error="pub.error" submit-label="Publish" @submit="publish">
-        <OpsFormField label="In effect from (empty = now)" full :error="pubError('effective_from')"><UInput v-model="pub.data.effective_from" type="date" class="w-full" /></OpsFormField>
+        <OpsFormField label="In effect from (empty = now)" full :error="pubError('effective_from')"><AppDateInput v-model="pub.data.effective_from" clearable class="w-full" /></OpsFormField>
         <p class="text-xs text-gray-500 sm:col-span-2">Every language of this version is published together. It needs both Bahasa Malaysia and English.</p>
     </OpsFormModal>
 </template>

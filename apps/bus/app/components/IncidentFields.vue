@@ -48,7 +48,7 @@ const d = defineModel<IncidentDraft>({ required: true })
     <div class="space-y-6">
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <OpsFormField label="When it happened" required :error="props.fieldError('occurred_at')">
-                <UInput v-model="d.occurred_at" type="datetime-local" class="w-full" />
+                <AppDateTimeInput v-model="d.occurred_at" class="w-full" />
             </OpsFormField>
             <OpsFormField label="Bus plate number" required :error="props.fieldError('plate_no')">
                 <UInput v-model="d.plate_no" placeholder="e.g. WXY 1234" class="w-full font-mono uppercase" />

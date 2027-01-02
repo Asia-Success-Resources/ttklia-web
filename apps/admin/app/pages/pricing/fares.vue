@@ -254,6 +254,6 @@ const columns: TableColumn<Row>[] = [
         <p class="pt-2 text-xs font-semibold uppercase tracking-wide text-gray-500 sm:col-span-2">Tax and start</p>
         <OpsFormField label="SST (%)" :error="fieldError('sst_rate_bp')"><UInput v-model="form.data.sst_pct" type="number" min="0" max="100" step="0.01" class="w-full" /></OpsFormField>
         <OpsFormField label="Commission (%)" :error="fieldError('commission_bp')"><UInput v-model="form.data.commission_pct" type="number" min="0" max="100" step="0.01" class="w-full" /></OpsFormField>
-        <OpsFormField label="Starts (empty = now)" :error="fieldError('valid_from')"><UInput v-model="form.data.valid_from" type="datetime-local" class="w-full" /></OpsFormField>
+        <OpsFormField label="Starts (empty = now)" :error="fieldError('valid_from')"><AppDateTimeInput v-model="form.data.valid_from" clearable class="w-full" /></OpsFormField>
     </OpsFormModal>
 </template>

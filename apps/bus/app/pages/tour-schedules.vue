@@ -211,8 +211,8 @@ const activeItems = [{ label: 'Active', value: true }, { label: 'Inactive', valu
         </OpsFormField>
         <OpsFormField label="Origin" :error="fieldError('origin')"><UInput v-model="form.data.origin" maxlength="120" class="w-full" /></OpsFormField>
         <OpsFormField label="Destination" :error="fieldError('destination')"><UInput v-model="form.data.destination" maxlength="120" class="w-full" /></OpsFormField>
-        <OpsFormField label="Date" required :error="fieldError('date')"><UInput v-model="form.data.date" type="date" class="w-full" /></OpsFormField>
-        <OpsFormField v-if="!editing" label="Repeat Daily Until (blank: this date only)" :error="fieldError('repeat_until')"><UInput v-model="form.data.repeat_until" type="date" class="w-full" /></OpsFormField>
+        <OpsFormField label="Date" required :error="fieldError('date')"><AppDateInput v-model="form.data.date" class="w-full" /></OpsFormField>
+        <OpsFormField v-if="!editing" label="Repeat Daily Until (blank: this date only)" :error="fieldError('repeat_until')"><AppDateInput v-model="form.data.repeat_until" clearable class="w-full" /></OpsFormField>
         <OpsFormField label="Time" :error="fieldError('time')"><UInput v-model="form.data.time" type="time" class="w-full" /></OpsFormField>
         <OpsFormField v-for="p in FARES" :key="p" :label="fareLabels[p]" :error="fieldError(p)">
             <UInput v-model="form.data[p]" inputmode="decimal" placeholder="Blank = the package or tour price" class="w-full" />
@@ -226,7 +226,7 @@ const activeItems = [{ label: 'Active', value: true }, { label: 'Inactive', valu
 
     <OpsModal v-model:open="dup.open" title="Duplicate Schedule" confirm-label="Duplicate" @confirm="duplicate">
         <p class="mb-3 text-sm">A copy of {{ dup.row?.tour_name }} {{ dup.row?.time ?? '' }} with every seat free again.</p>
-        <OpsFormField label="Date"><UInput v-model="dup.date" type="date" class="w-full" /></OpsFormField>
+        <OpsFormField label="Date"><AppDateInput v-model="dup.date" clearable class="w-full" /></OpsFormField>
     </OpsModal>
     <OpsDeleteModal :action="del" />
 </template>

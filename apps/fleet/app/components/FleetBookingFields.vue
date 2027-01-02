@@ -44,10 +44,10 @@ const d = props.data
         <USelectMenu v-model="d.client_organisation_id" :items="[{ label: 'No client (walk-in)', value: undefined }, ...props.options.clients.value]" value-key="value" class="w-full" />
     </OpsFormField>
     <OpsFormField label="RSVN (client reservation no.)" required :error="props.fieldError('client_reference')"><UInput v-model="d.client_reference" class="w-full" /></OpsFormField>
-    <OpsFormField label="Pickup" required :error="props.fieldError('pickup_at')"><UInput v-model="d.pickup_at" type="datetime-local" class="w-full" /></OpsFormField>
+    <OpsFormField label="Pickup" required :error="props.fieldError('pickup_at')"><AppDateTimeInput v-model="d.pickup_at" class="w-full" /></OpsFormField>
     <OpsFormField label="Return (or by the hour)" :error="props.fieldError('return_at') ?? props.fieldError('hours')">
         <div class="flex gap-2">
-            <UInput v-model="d.return_at" type="datetime-local" class="flex-1" />
+            <AppDateTimeInput v-model="d.return_at" clearable class="flex-1" />
             <UInput v-model="d.hours" type="number" min="0" step="0.5" placeholder="Hours" class="w-24" />
         </div>
     </OpsFormField>

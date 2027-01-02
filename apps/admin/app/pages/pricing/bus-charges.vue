@@ -194,7 +194,7 @@ const ruleColumns: TableColumn<ChargeRule>[] = [
         <OpsFormField label="Collected by" required :error="fieldError('collected_by')">
             <USelect v-model="form.data.collected_by" :items="[{ label: 'Deducted from the payout', value: 'deduct_from_payout' }, { label: 'Invoiced', value: 'invoice' }]" class="w-full" />
         </OpsFormField>
-        <OpsFormField label="Starts (empty = now)" :error="fieldError('valid_from')"><UInput v-model="form.data.valid_from" type="date" class="w-full" /></OpsFormField>
+        <OpsFormField label="Starts (empty = now)" :error="fieldError('valid_from')"><AppDateInput v-model="form.data.valid_from" clearable class="w-full" /></OpsFormField>
         <OpsFormField label="Note" :error="fieldError('note')"><UInput v-model="form.data.note" class="w-full" /></OpsFormField>
     </OpsFormModal>
 </template>

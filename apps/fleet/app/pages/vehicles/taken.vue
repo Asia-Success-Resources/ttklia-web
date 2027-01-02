@@ -74,7 +74,7 @@ async function giveBack(car: CarDay) {
             </div>
             <div class="flex flex-wrap items-center gap-2">
                 <UInput v-model="search" icon="i-bx-search" placeholder="Search plate or driver" class="w-52" />
-                <UInput v-model="date" type="date" class="w-40" />
+                <AppDateInput v-model="date" class="w-40" />
                 <USelect v-model="show" :items="[{ label: 'All cars', value: 'all' }, { label: 'With a driver', value: 'out' }, { label: 'Not taken', value: 'free' }]" class="w-36" />
             </div>
         </div>

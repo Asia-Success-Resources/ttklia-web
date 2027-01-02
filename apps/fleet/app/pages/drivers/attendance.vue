@@ -76,7 +76,7 @@ function exportCsv() {
             </div>
             <div class="flex flex-wrap items-center gap-2">
                 <UInput v-model="search" icon="i-bx-search" placeholder="Search drivers" class="w-48" />
-                <UInput v-model="month" type="month" class="w-40" />
+                <AppMonthInput v-model="month" class="w-40" />
                 <UCheckbox v-model="onlyPresent" label="Only drivers with trips" />
                 <UButton icon="i-bx-arrow-in-down-square-half" color="neutral" variant="outline" label="CSV" :disabled="!data" @click="exportCsv" />
             </div>

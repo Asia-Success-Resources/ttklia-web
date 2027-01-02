@@ -124,7 +124,7 @@ const columns: TableColumn<Row>[] = [
         <OpsFormField label="Pick up" required :error="fieldError('pickup_time')"><UInput v-model="form.data.pickup_time" type="time" class="w-full" /></OpsFormField>
         <OpsFormField label="Return" required :error="fieldError('return_time')"><UInput v-model="form.data.return_time" type="time" class="w-full" /></OpsFormField>
         <OpsFormField label="Days" required full :error="fieldError('days')"><UCheckboxGroup v-model="form.data.days" :items="DAYS" orientation="horizontal" /></OpsFormField>
-        <OpsFormField label="From" required :error="fieldError('valid_from')"><UInput v-model="form.data.valid_from" type="date" class="w-full" /></OpsFormField>
-        <OpsFormField label="Until (empty: no end)" :error="fieldError('valid_to')"><UInput v-model="form.data.valid_to" type="date" class="w-full" /></OpsFormField>
+        <OpsFormField label="From" required :error="fieldError('valid_from')"><AppDateInput v-model="form.data.valid_from" class="w-full" /></OpsFormField>
+        <OpsFormField label="Until (empty: no end)" :error="fieldError('valid_to')"><AppDateInput v-model="form.data.valid_to" clearable class="w-full" /></OpsFormField>
     </OpsFormModal>
 </template>

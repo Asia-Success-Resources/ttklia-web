@@ -637,8 +637,8 @@ const mapUrl = (r: { lat: number | null; lng: number | null }) => `https://www.g
 
                 <template v-else-if="method === 'unbooked'">
                     <form class="space-y-2" @submit.prevent="fetchUnbooked">
-                        <label class="flex items-center gap-2 text-sm"><span class="w-10">From</span><UInput v-model="ask.from" type="datetime-local" class="flex-1" /></label>
-                        <label class="flex items-center gap-2 text-sm"><span class="w-10">To</span><UInput v-model="ask.to" type="datetime-local" class="flex-1" /></label>
+                        <label class="flex items-center gap-2 text-sm"><span class="w-10">From</span><AppDateTimeInput v-model="ask.from" class="flex-1" /></label>
+                        <label class="flex items-center gap-2 text-sm"><span class="w-10">To</span><AppDateTimeInput v-model="ask.to" class="flex-1" /></label>
                         <UButton type="submit" block icon="i-bx-search" label="Fetch" :loading="fetching" />
                     </form>
                     <UAlert v-if="fetchError" class="mt-2" color="warning" variant="soft" :title="fetchError" />
@@ -659,8 +659,8 @@ const mapUrl = (r: { lat: number | null; lng: number | null }) => `https://www.g
 
                 <template v-else-if="isTrack">
                     <form class="space-y-2" @submit.prevent="fetchTrack">
-                        <label class="flex items-center gap-2 text-sm"><span class="w-10">From</span><UInput v-model="ask.from" type="datetime-local" class="flex-1" /></label>
-                        <label class="flex items-center gap-2 text-sm"><span class="w-10">To</span><UInput v-model="ask.to" type="datetime-local" class="flex-1" /></label>
+                        <label class="flex items-center gap-2 text-sm"><span class="w-10">From</span><AppDateTimeInput v-model="ask.from" class="flex-1" /></label>
+                        <label class="flex items-center gap-2 text-sm"><span class="w-10">To</span><AppDateTimeInput v-model="ask.to" class="flex-1" /></label>
                         <UButton type="submit" block icon="i-bx-search" label="Fetch" :loading="fetching" />
                     </form>
                     <p v-if="!shown && !fetchError" class="mt-2 text-sm text-gray-500">Pick a vehicle in the list or on the map.</p>

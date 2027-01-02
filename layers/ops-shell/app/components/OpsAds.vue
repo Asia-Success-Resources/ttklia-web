@@ -313,7 +313,7 @@ const dayColumns: TableColumn<Plays['days'][number]>[] = [
                 <USelect v-model="form.data.status" :items="[{ label: 'Draft', value: 'draft' }, { label: 'Active', value: 'active' }, { label: 'Paused', value: 'paused' }, { label: 'Ended', value: 'ended' }]" class="w-full" />
             </OpsFormField>
             <OpsFormField label="From" required :error="fieldError('starts_at')"><AppDateInput v-model="form.data.starts_at" class="w-full" /></OpsFormField>
-            <OpsFormField label="Until" :error="fieldError('ends_at')"><AppDateInput v-model="form.data.ends_at" class="w-full" /></OpsFormField>
+            <OpsFormField label="Until" :error="fieldError('ends_at')"><AppDateInput v-model="form.data.ends_at" clearable class="w-full" /></OpsFormField>
         </OpsFormModal>
 
         <UModal :open="!!playsOf" :title="playsOf ? `${playsOf.title}: last 30 days` : ''" :ui="{ content: 'sm:max-w-2xl' }" @update:open="(v) => { if (!v) playsOf = null }">

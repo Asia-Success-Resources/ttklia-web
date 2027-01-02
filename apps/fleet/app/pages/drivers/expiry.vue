@@ -82,6 +82,6 @@ const columns: TableColumn<Row>[] = [
 
     <OpsFormModal v-model:open="form.open" :title="`Renew ${form.data.label}`" :saving="form.saving" :error="form.error" submit-label="Save" @submit="save">
         <OpsFormField label="New number" :error="fieldError('number')"><UInput v-model="form.data.number" class="w-full" /></OpsFormField>
-        <OpsFormField label="New expiry" required :error="fieldError('expires_on')"><UInput v-model="form.data.expires_on" type="date" class="w-full" /></OpsFormField>
+        <OpsFormField label="New expiry" required :error="fieldError('expires_on')"><AppDateInput v-model="form.data.expires_on" class="w-full" /></OpsFormField>
     </OpsFormModal>
 </template>

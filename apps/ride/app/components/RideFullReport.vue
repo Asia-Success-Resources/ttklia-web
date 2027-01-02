@@ -74,8 +74,8 @@ const total = 'border border-default px-3 py-2 text-right tabular-nums font-semi
         <OpsBreadcrumb title="Full Complete Report" />
         <div :class="card" class="print:hidden">
             <div class="flex flex-wrap items-end gap-3 px-4 py-4">
-                <UFormField label="Start date"><UInput v-model="from" type="date" :max="to" class="w-40" /></UFormField>
-                <UFormField label="End date"><UInput v-model="to" type="date" :min="from" class="w-40" /></UFormField>
+                <UFormField label="Start date"><AppDateInput v-model="from" :max="to" class="w-40" /></UFormField>
+                <UFormField label="End date"><AppDateInput v-model="to" :min="from" class="w-40" /></UFormField>
                 <UButton label="Generate" icon="i-bx-file-report" :loading="loading" @click="run" />
                 <UButton label="Save as Excel" icon="i-bx-arrow-in-down-square-half" color="neutral" variant="outline" :disabled="!data" @click="data && saveRideFullReport(data)" />
                 <UButton label="Print" icon="i-bx-printer" color="neutral" variant="outline" :disabled="!data" @click="print" />

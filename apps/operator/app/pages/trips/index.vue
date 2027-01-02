@@ -181,7 +181,7 @@ async function runExport() {
     </OpsListPage>
 
     <OpsFormModal v-model:open="exportForm.open" title="Export Trips" :saving="exportForm.busy" :error="exportForm.error" submit-label="Export" @submit="runExport">
-        <OpsFormField label="Start date" required><UInput v-model="exportForm.start" type="date" class="w-full" /></OpsFormField>
-        <OpsFormField label="End date" required><UInput v-model="exportForm.end" type="date" class="w-full" /></OpsFormField>
+        <OpsFormField label="Start date" required><AppDateInput v-model="exportForm.start" class="w-full" /></OpsFormField>
+        <OpsFormField label="End date" required><AppDateInput v-model="exportForm.end" class="w-full" /></OpsFormField>
     </OpsFormModal>
 </template>

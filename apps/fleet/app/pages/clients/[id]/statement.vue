@@ -42,7 +42,7 @@ const card = 'rounded-2xl border border-(--ops-border) bg-(--ops-card) p-5'
     <div>
         <OpsBreadcrumb :title="data ? `${data.organisation.name}: statement` : 'Statement'" />
         <div class="mb-4 flex flex-wrap items-center gap-2 print:hidden">
-            <UInput v-model="month" type="month" class="w-44" />
+            <AppMonthInput v-model="month" class="w-44" />
             <UButton label="Print" icon="i-bx-printer" color="neutral" variant="outline" @click="printPage" />
             <UButton label="Clients" icon="i-bx-arrow-left-stroke" color="neutral" variant="ghost" to="/clients" />
         </div>

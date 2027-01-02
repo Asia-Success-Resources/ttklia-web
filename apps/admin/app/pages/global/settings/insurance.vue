@@ -230,7 +230,7 @@ const declarationColumns: TableColumn<Declaration>[] = [
         <OpsFormField label="Status" :error="fieldError('status')">
             <USelect v-model="form.data.status" :items="[{ label: 'Active', value: 'active' }, { label: 'Paused', value: 'paused' }, { label: 'Ended', value: 'ended' }]" class="w-full" />
         </OpsFormField>
-        <OpsFormField label="From" required :error="fieldError('valid_from')"><UInput v-model="form.data.valid_from" type="date" class="w-full" /></OpsFormField>
-        <OpsFormField label="Until" :error="fieldError('valid_to')"><UInput v-model="form.data.valid_to" type="date" class="w-full" /></OpsFormField>
+        <OpsFormField label="From" required :error="fieldError('valid_from')"><AppDateInput v-model="form.data.valid_from" class="w-full" /></OpsFormField>
+        <OpsFormField label="Until" :error="fieldError('valid_to')"><AppDateInput v-model="form.data.valid_to" clearable class="w-full" /></OpsFormField>
     </OpsFormModal>
 </template>

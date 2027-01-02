@@ -27,7 +27,7 @@ const form = reactive({ pickup: text(query.from), dropoff: text(query.to) })
                     <UButton label="Schedule" :variant="when === 'schedule' ? 'solid' : 'outline'" @click="when = 'schedule'" />
                 </div>
                 <UFormField v-if="when === 'schedule'" label="Pickup time" name="scheduled_for" required>
-                    <UInput v-model="scheduledFor" type="datetime-local" class="w-full" />
+                    <AppDateTimeInput v-model="scheduledFor" class="w-full" />
                 </UFormField>
                 <p class="text-sm text-muted">Car types and the fare show here once the pickup and drop-off are set.</p>
                 <UButton type="submit" label="Continue" disabled />

@@ -114,8 +114,8 @@ async function exportExcel() {
     >
         <template #actions>
             <USelect v-if="companyItems.length > 1" v-model="company" :items="companyItems" class="w-64" aria-label="Terminal" />
-            <UInput v-model="from" type="date" aria-label="From" title="From" />
-            <UInput v-model="to" type="date" aria-label="To" title="To" />
+            <AppDateInput v-model="from" clearable aria-label="From" title="From" />
+            <AppDateInput v-model="to" clearable aria-label="To" title="To" />
             <UButton label="Save as Excel" icon="i-bx-arrow-in-down-square-half" color="neutral" variant="outline" :loading="exporting" @click="exportExcel" />
         </template>
         <template #table>

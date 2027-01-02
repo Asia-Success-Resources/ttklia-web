@@ -77,6 +77,6 @@ const columns: TableColumn<Row>[] = [
         <OpsFormField :label="form.data.channel === 'email' ? 'Email' : 'Phone number'" required :error="fieldError('recipient')">
             <UInput v-model="form.data.recipient" :placeholder="form.data.channel === 'email' ? 'name@example.com' : '+60123456789'" class="w-full" />
         </OpsFormField>
-        <OpsFormField label="Until (empty = always)" :error="fieldError('expires_at')"><UInput v-model="form.data.expires_at" type="date" class="w-full" /></OpsFormField>
+        <OpsFormField label="Until (empty = always)" :error="fieldError('expires_at')"><AppDateInput v-model="form.data.expires_at" clearable class="w-full" /></OpsFormField>
     </OpsFormModal>
 </template>

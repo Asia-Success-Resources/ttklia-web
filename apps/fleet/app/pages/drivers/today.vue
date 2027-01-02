@@ -111,7 +111,7 @@ const columns: TableColumn<Row>[] = [
         @status="(row: Row, s: string) => setStatus(row, s)"
     >
         <template #actions>
-            <UInput v-model="date" type="date" class="w-40" />
+            <AppDateInput v-model="date" class="w-40" />
             <USelect v-model="status" :items="[{ label: 'Everyone', value: undefined }, ...STATUSES.map((s) => ({ label: statusLabel(s), value: s }))]" placeholder="Everyone" class="w-44" />
         </template>
     </OpsListPage>

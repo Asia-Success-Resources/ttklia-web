@@ -102,6 +102,6 @@ onMounted(() => {
             <USelect v-model="form.data.apad_status" :items="[{ label: 'Verified by APAD', value: 'verified' }, { label: 'Not verified', value: 'not_verified' }]" class="w-full" />
         </OpsFormField>
         <OpsFormField label="APAD approval or permit no." :required="form.data.apad_status === 'verified'" :error="fieldError('apad_permit_no')"><UInput v-model="form.data.apad_permit_no" class="w-full" /></OpsFormField>
-        <OpsFormField label="Permit expires on" :error="fieldError('apad_permit_expires_on')"><UInput v-model="form.data.apad_permit_expires_on" type="date" class="w-full" /></OpsFormField>
+        <OpsFormField label="Permit expires on" :error="fieldError('apad_permit_expires_on')"><AppDateInput v-model="form.data.apad_permit_expires_on" clearable class="w-full" /></OpsFormField>
     </OpsFormModal>
 </template>

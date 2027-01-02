@@ -141,8 +141,8 @@ onMounted(() => {
 
     <OpsFormModal v-model:open="exportForm.open" title="Export Bookings" :saving="exportForm.busy" :error="exportForm.error" submit-label="Export" @submit="runExport">
         <p class="text-sm text-muted">Travel dates. The search and filters above apply too.</p>
-        <OpsFormField label="Start date" required><UInput v-model="exportForm.start" type="date" class="w-full" /></OpsFormField>
-        <OpsFormField label="End date" required><UInput v-model="exportForm.end" type="date" class="w-full" /></OpsFormField>
+        <OpsFormField label="Start date" required><AppDateInput v-model="exportForm.start" class="w-full" /></OpsFormField>
+        <OpsFormField label="End date" required><AppDateInput v-model="exportForm.end" class="w-full" /></OpsFormField>
         <p v-if="exportForm.busy" class="text-sm text-muted">Fetching… {{ exportForm.done.toLocaleString() }} bookings</p>
     </OpsFormModal>
 </template>

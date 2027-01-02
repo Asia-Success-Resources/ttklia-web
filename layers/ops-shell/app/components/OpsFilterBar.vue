@@ -44,7 +44,7 @@ const label = 'mb-1 block text-xs font-medium text-gray-500 dark:text-gray-400'
         </div>
         <div v-for="f in props.filters" :key="f.key">
             <label :class="label">{{ f.label }}:</label>
-            <AppDateInput v-if="f.type === 'date'" v-model="draft[f.key] as string" class="w-40" />
+            <AppDateInput v-if="f.type === 'date'" v-model="draft[f.key] as string" clearable class="w-40" />
             <UInput v-else-if="f.type === 'time'" v-model="draft[f.key]" type="time" class="w-32" />
             <USelectMenu
                 v-else-if="f.type === 'multi'"

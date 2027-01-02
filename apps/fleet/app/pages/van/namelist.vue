@@ -49,13 +49,15 @@ onMounted(async () => {
 const first = computed(() => bookings.value[0] ?? null)
 const lines = computed(() =>
     [...bookings.value].sort((a, b) => a.reference.localeCompare(b.reference)).flatMap((b) =>
-        (b.passengers.length ? b.passengers : [{ seq: 1, name: b.guest_name ?? '', id_no: null, phone: b.guest_phone }]).map((p) => ({
+        // An agent may book without every name (2 Jan 2027): those seats stay blank lines, to write on.
+        (b.passengers.length || isAgentBooking(b) ? b.passengers : [{ seq: 1, name: b.guest_name ?? '', id_no: null, phone: b.guest_phone }]).map((p) => ({
             name: p.name, member: p.id_no ?? '', reservation: b.reference,
         })),
     ),
 )
+const totalPax = computed(() => bookings.value.reduce((n, b) => n + b.pax_count, 0))
 /** As the sheet: 14 numbered lines (one van), more when more passengers. */
-const rows = computed(() => Array.from({ length: Math.max(14, lines.value.length) }, (_, i) => lines.value[i] ?? null))
+const rows = computed(() => Array.from({ length: Math.max(14, lines.value.length, totalPax.value) }, (_, i) => lines.value[i] ?? null))
 
 const drivers = computed(() => trip.value?.drivers ?? first.value?.drivers ?? [])
 const fmtDate = (d: string | undefined) => (d ? d.split('-').reverse().join('/') : '')
@@ -99,7 +101,7 @@ const manifest = computed(() => {
     }
 })
 /** The manifest has 14 lines, one van; more passengers add lines. */
-const manifestRows = computed(() => Array.from({ length: Math.max(14, lines.value.length) }, (_, i) => lines.value[i] ?? null))
+const manifestRows = computed(() => Array.from({ length: Math.max(14, lines.value.length, totalPax.value) }, (_, i) => lines.value[i] ?? null))
 useHead({ title: () => `Namelist ${head.value.tripNo || first.value?.reference || ''}` })
 </script>
 

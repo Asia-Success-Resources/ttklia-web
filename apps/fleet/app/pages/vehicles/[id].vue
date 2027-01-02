@@ -141,7 +141,7 @@ function askDelete() {
     <OpsFormModal v-model:open="form.open" :title="form.data.id ? 'Renew Document' : 'Add Document'" :saving="form.saving" :error="form.error" submit-label="Save" @submit="saveDoc">
         <OpsFormField label="Document" required :error="fieldError('type')"><USelect v-model="form.data.type" :items="DOC_TYPES" :disabled="!!form.data.id" class="w-full" /></OpsFormField>
         <OpsFormField label="Number" :error="fieldError('number')"><UInput v-model="form.data.number" class="w-full" /></OpsFormField>
-        <OpsFormField label="Issued" :error="fieldError('issued_on')"><UInput v-model="form.data.issued_on" type="date" class="w-full" /></OpsFormField>
-        <OpsFormField label="Expires" :error="fieldError('expires_on')"><UInput v-model="form.data.expires_on" type="date" class="w-full" /></OpsFormField>
+        <OpsFormField label="Issued" :error="fieldError('issued_on')"><AppDateInput v-model="form.data.issued_on" clearable class="w-full" /></OpsFormField>
+        <OpsFormField label="Expires" :error="fieldError('expires_on')"><AppDateInput v-model="form.data.expires_on" clearable class="w-full" /></OpsFormField>
     </OpsFormModal>
 </template>

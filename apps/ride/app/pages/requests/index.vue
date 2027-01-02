@@ -68,7 +68,7 @@ const columns: TableColumn<RideRequestRow>[] = [
         @page="list.load"
     >
         <template #actions>
-            <UInput v-model="date" type="date" class="w-40" />
+            <AppDateInput v-model="date" clearable class="w-40" />
             <USelect v-model="status" :items="[{ label: 'All statuses', value: undefined }, ...REQUEST_STATUSES]" placeholder="All statuses" class="w-36" />
             <USelect v-model="ahead" :items="[{ label: 'Now and ahead', value: undefined }, { label: 'Booked ahead', value: '1' }, { label: 'Ride now', value: '0' }]" placeholder="Now and ahead" class="w-36" />
         </template>

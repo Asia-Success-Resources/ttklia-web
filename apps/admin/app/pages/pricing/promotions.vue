@@ -168,7 +168,7 @@ const columns: TableColumn<Row>[] = [
         </OpsFormField>
         <OpsFormField label="Total uses (empty = no limit)" :error="fieldError('max_uses')"><UInput v-model="form.data.max_uses" type="number" min="1" class="w-full" /></OpsFormField>
         <OpsFormField label="Uses per person" :error="fieldError('max_uses_per_user')"><UInput v-model="form.data.max_uses_per_user" type="number" min="1" class="w-full" /></OpsFormField>
-        <OpsFormField label="From" required :error="fieldError('valid_from')"><UInput v-model="form.data.valid_from" type="date" :disabled="used" class="w-full" /></OpsFormField>
-        <OpsFormField label="Until" required :error="fieldError('valid_to')"><UInput v-model="form.data.valid_to" type="date" class="w-full" /></OpsFormField>
+        <OpsFormField label="From" required :error="fieldError('valid_from')"><AppDateInput v-model="form.data.valid_from" :disabled="used" class="w-full" /></OpsFormField>
+        <OpsFormField label="Until" required :error="fieldError('valid_to')"><AppDateInput v-model="form.data.valid_to" class="w-full" /></OpsFormField>
     </OpsFormModal>
 </template>

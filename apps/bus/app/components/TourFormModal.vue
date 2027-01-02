@@ -64,10 +64,10 @@ defineExpose({ open })
         <OpsFormField label="Daily Limit (pax)" :error="fieldError('daily_limit')"><UInput v-model="form.data.daily_limit" type="number" min="0" placeholder="No cap" class="w-full" /></OpsFormField>
         <OpsFormField label="Min Days" :error="fieldError('min_days')"><UInput v-model="form.data.min_days" type="number" min="0" class="w-full" /></OpsFormField>
         <OpsFormField label="Max Days" :error="fieldError('max_days')"><UInput v-model="form.data.max_days" type="number" min="0" class="w-full" /></OpsFormField>
-        <OpsFormField label="Start Selling Date" :error="fieldError('start_selling_date')"><UInput v-model="form.data.start_selling_date" type="date" class="w-full" /></OpsFormField>
+        <OpsFormField label="Start Selling Date" :error="fieldError('start_selling_date')"><AppDateInput v-model="form.data.start_selling_date" clearable class="w-full" /></OpsFormField>
         <OpsFormField label="Status" :error="fieldError('is_active')"><USelect v-model="form.data.is_active" :items="yesNo" class="w-full" /></OpsFormField>
-        <OpsFormField label="Start Date" :error="fieldError('start_date')"><UInput v-model="form.data.start_date" type="date" class="w-full" /></OpsFormField>
-        <OpsFormField label="End Date" :error="fieldError('end_date')"><UInput v-model="form.data.end_date" type="date" class="w-full" /></OpsFormField>
+        <OpsFormField label="Start Date" :error="fieldError('start_date')"><AppDateInput v-model="form.data.start_date" clearable class="w-full" /></OpsFormField>
+        <OpsFormField label="End Date" :error="fieldError('end_date')"><AppDateInput v-model="form.data.end_date" clearable class="w-full" /></OpsFormField>
         <OpsFormField label="Owner Name" :error="fieldError('owner_name')"><UInput v-model="form.data.owner_name" maxlength="190" class="w-full" /></OpsFormField>
         <OpsFormField label="Commission Type" :error="fieldError('commission_type')"><USelect v-model="form.data.commission_type" :items="options.commission_types" class="w-full" /></OpsFormField>
         <OpsFormField label="Commission Amount" :error="fieldError('commission_amount')"><UInput v-model="form.data.commission_amount" inputmode="decimal" placeholder="Blank = no commission" class="w-full" /></OpsFormField>

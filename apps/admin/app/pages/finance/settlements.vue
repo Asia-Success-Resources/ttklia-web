@@ -127,7 +127,7 @@ const lineColumns: TableColumn<Line>[] = [
             <USelect v-model="importForm.data.gateway" :items="[{ label: 'Fiuu', value: 'fiuu' }, { label: 'Counter terminal', value: 'terminal' }, { label: 'Other', value: 'other' }]" class="w-full" />
         </OpsFormField>
         <OpsFormField label="Settlement date" required :error="fieldError('settlement_date')">
-            <UInput v-model="importForm.data.settlement_date" type="date" class="w-full" />
+            <AppDateInput v-model="importForm.data.settlement_date" class="w-full" />
         </OpsFormField>
         <OpsFormField label="CSV file (reference, amount, fee)" required full :error="fieldError('file')">
             <UInput type="file" accept=".csv,text/csv" class="w-full" @change="file = ($event.target as HTMLInputElement).files?.[0] ?? null" />

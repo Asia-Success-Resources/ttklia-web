@@ -91,7 +91,7 @@ const err = (k: string) => errors.value[k]?.[0]
                     <USelectMenu v-model="form.dropoff_poi_id" :items="placeItems" value-key="value" placeholder="Choose a place" class="w-full" />
                 </UFormField>
                 <UFormField label="Pickup time" required :error="err('scheduled_for')" hint="Malaysia time">
-                    <UInput v-model="form.scheduled_for" type="datetime-local" class="w-full" />
+                    <AppDateTimeInput v-model="form.scheduled_for" class="w-full" />
                 </UFormField>
                 <UFormField label="Car" required :error="err('vehicle_class')">
                     <USelect v-model="form.vehicle_class" :items="CARS" class="w-full" />

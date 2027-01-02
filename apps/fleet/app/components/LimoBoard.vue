@@ -195,13 +195,10 @@ function addDate(date: string) {
 
 const isAddingGroup = ref(false)
 const newGroupDate = ref('')
-const newGroupInput = ref<HTMLInputElement | null>(null)
 
-async function startAddGroup() {
+function startAddGroup() {
     isAddingGroup.value = true
     newGroupDate.value = nextGroupDate()
-    await nextTick()
-    newGroupInput.value?.focus()
 }
 function confirmAddGroup() {
     if (newGroupDate.value) addDate(newGroupDate.value)
@@ -803,16 +800,7 @@ function deletePicked() {
                         <span class="text-base leading-none">+</span> Add new date
                     </button>
                     <div v-else class="flex items-center gap-2">
-                        <input
-                            ref="newGroupInput"
-                            v-model="newGroupDate"
-                            type="date"
-                            :min="monthBounds.min"
-                            :max="monthBounds.max"
-                            class="h-8 rounded border border-(--gm-action) bg-zinc-800 px-3 text-sm text-zinc-100 focus:outline-none"
-                            @keyup.enter="confirmAddGroup"
-                            @keyup.esc="cancelAddGroup"
-                        >
+                        <AppDateInput v-model="newGroupDate" :min="monthBounds.min" :max="monthBounds.max" aria-label="New date" class="w-40" />
                         <button type="button" class="h-8 rounded bg-(--gm-action) px-3 text-sm font-medium text-white transition hover:bg-(--gm-action-hover)" @click="confirmAddGroup">Create</button>
                         <button type="button" class="h-8 px-3 text-sm text-(--gm-text-soft) hover:text-zinc-200" @click="cancelAddGroup">Cancel</button>
                     </div>
@@ -823,7 +811,7 @@ function deletePicked() {
         <OpsReasonModal :action="reasonAction" />
 
         <OpsFormModal v-model:open="addForm.open" :title="addPickDate ? 'Add trip' : `Add trip: ${addTripDate}`" wide :saving="addForm.saving" :error="addForm.error" submit-label="Add Trip" @submit="saveTrip">
-            <OpsFormField v-if="addPickDate" label="Date" required full :error="addError('pickup_at')"><UInput v-model="addTripDate" type="date" required class="w-full" /></OpsFormField>
+            <OpsFormField v-if="addPickDate" label="Date" required full :error="addError('pickup_at')"><AppDateInput v-model="addTripDate" class="w-full" /></OpsFormField>
             <OpsFormField label="RSVN" required full :error="addError('client_reference')"><UInput v-model="addForm.data.client_reference" class="w-full" /></OpsFormField>
             <OpsFormField label="Pickup Zone" :error="addError('from_zone_id') ?? addError('from_text')">
                 <USelectMenu v-model="addForm.data.from_zone_id" :items="addZoneItems" value-key="value" class="w-full" />

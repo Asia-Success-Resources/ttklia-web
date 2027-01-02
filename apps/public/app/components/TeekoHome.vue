@@ -79,7 +79,7 @@ useHead({
                         <UButton label="Schedule" :variant="when === 'schedule' ? 'solid' : 'outline'" @click="when = 'schedule'" />
                     </div>
                     <UFormField v-if="when === 'schedule'" label="Pickup time" name="scheduled_for">
-                        <UInput v-model="scheduledFor" type="datetime-local" class="w-full" />
+                        <AppDateTimeInput v-model="scheduledFor" class="w-full" />
                     </UFormField>
                     <UButton type="submit" label="See fares" block />
                 </form>

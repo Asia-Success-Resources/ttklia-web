@@ -88,8 +88,8 @@ const columns: TableColumn<Row>[] = [
         @page="list.load"
     >
         <template #actions>
-            <UInput v-model="from" type="date" class="w-40" />
-            <UInput v-model="to" type="date" class="w-40" />
+            <AppDateInput v-model="from" clearable class="w-40" />
+            <AppDateInput v-model="to" clearable class="w-40" />
             <UButton v-if="canWrite" label="Add service" icon="i-bx-plus" @click="open()" />
         </template>
     </OpsListPage>
@@ -98,7 +98,7 @@ const columns: TableColumn<Row>[] = [
         <OpsFormField label="Vehicle" required full :error="fieldError('vehicle_id')">
             <USelectMenu v-model="form.data.vehicle_id" :items="options.items.vehicles.value" value-key="value" class="w-full" />
         </OpsFormField>
-        <OpsFormField label="Date" required :error="fieldError('done_on')"><UInput v-model="form.data.done_on" type="date" class="w-full" /></OpsFormField>
+        <OpsFormField label="Date" required :error="fieldError('done_on')"><AppDateInput v-model="form.data.done_on" class="w-full" /></OpsFormField>
         <OpsFormField label="Odometer (km)" required :error="fieldError('odometer_km')"><UInput v-model="form.data.odometer_km" type="number" min="0" class="w-full" /></OpsFormField>
         <OpsFormField label="Workshop" :error="fieldError('vendor')"><UInput v-model="form.data.vendor" class="w-full" /></OpsFormField>
         <OpsFormField label="Cost (RM)" :error="fieldError('cost_sen')"><UInput v-model="form.data.cost_rm" type="number" min="0" step="0.01" class="w-full" /></OpsFormField>

@@ -248,13 +248,10 @@ function addDate(date: string) {
 
 const isAddingGroup = ref(false)
 const newGroupDate = ref('')
-const newGroupInput = ref<HTMLInputElement | null>(null)
 
-async function startAddGroup() {
+function startAddGroup() {
     isAddingGroup.value = true
     newGroupDate.value = nextGroupDate()
-    await nextTick()
-    newGroupInput.value?.focus()
 }
 function confirmAddGroup() {
     if (newGroupDate.value) addDate(newGroupDate.value)
@@ -668,10 +665,7 @@ function deletePicked() {
                     </NuxtLink>
 
                     <div class="flex items-center gap-1">
-                        <input v-model="dateFilter" type="date" class="time-input h-8 rounded border border-(--gm-board-border-strong) bg-transparent px-2 text-sm" aria-label="Show one date" title="Show one date">
-                        <button v-if="dateFilter" type="button" class="flex size-8 items-center justify-center rounded text-(--gm-board-placeholder) hover:bg-(--gm-board-chip) hover:text-white" aria-label="Clear date filter" @click="dateFilter = ''">
-                            <UIcon name="i-bx-x" class="size-4" />
-                        </button>
+                        <AppDateInput v-model="dateFilter" clearable class="w-40" aria-label="Show one date" title="Show one date" />
                     </div>
                     <div class="relative">
                         <UIcon name="i-bx-search" class="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-(--gm-board-placeholder)" />
@@ -1131,16 +1125,7 @@ function deletePicked() {
                         <span class="text-base leading-none">+</span> Add new date
                     </button>
                     <div v-else class="flex items-center gap-2">
-                        <input
-                            ref="newGroupInput"
-                            v-model="newGroupDate"
-                            type="date"
-                            :min="monthBounds.min"
-                            :max="monthBounds.max"
-                            class="h-8 rounded border border-(--gm-action) bg-zinc-800 px-3 text-sm text-zinc-100 focus:outline-none"
-                            @keyup.enter="confirmAddGroup"
-                            @keyup.esc="cancelAddGroup"
-                        >
+                        <AppDateInput v-model="newGroupDate" :min="monthBounds.min" :max="monthBounds.max" aria-label="New date" class="w-40" />
                         <button type="button" class="h-8 rounded bg-(--gm-action) px-3 text-sm font-medium text-white transition hover:bg-(--gm-action-hover)" @click="confirmAddGroup">Create</button>
                         <button type="button" class="h-8 px-3 text-sm text-(--gm-text-soft) hover:text-zinc-200" @click="cancelAddGroup">Cancel</button>
                     </div>

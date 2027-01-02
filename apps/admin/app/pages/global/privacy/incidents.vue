@@ -129,8 +129,8 @@ const columns: TableColumn<Row>[] = [
     </OpsListPage>
 
     <OpsFormModal v-model:open="form.open" :title="editing ? 'Edit Breach' : 'Report Breach'" :saving="form.saving" :error="form.error" submit-label="Save Breach" @submit="save">
-        <OpsFormField label="Discovered at" required :error="fieldError('discovered_at')"><UInput v-model="form.data.discovered_at" type="datetime-local" class="w-full" /></OpsFormField>
-        <OpsFormField label="Happened at (if known)" :error="fieldError('occurred_at')"><UInput v-model="form.data.occurred_at" type="datetime-local" class="w-full" /></OpsFormField>
+        <OpsFormField label="Discovered at" required :error="fieldError('discovered_at')"><AppDateTimeInput v-model="form.data.discovered_at" class="w-full" /></OpsFormField>
+        <OpsFormField label="Happened at (if known)" :error="fieldError('occurred_at')"><AppDateTimeInput v-model="form.data.occurred_at" clearable class="w-full" /></OpsFormField>
         <OpsFormField label="What happened" required full :error="fieldError('summary')"><UTextarea v-model="form.data.summary" :rows="3" autoresize class="w-full" /></OpsFormField>
         <OpsFormField label="Data involved" required full :error="fieldError('data_classes')">
             <USelectMenu v-model="form.data.data_classes" :items="DATA_CLASSES" value-key="value" multiple class="w-full" />

@@ -184,7 +184,7 @@ function addDate() {
 }
 
 // ---------------------------------------------------------------- passengers popup (view and edit)
-const paxView = reactive({ open: false, booking: null as VanBookingRow | null, editing: false, saving: false, phone: '', passengers: [] as { name: string; id_no: string }[], errors: {} as Record<string, string[]>, error: '' })
+const paxView = reactive({ open: false, booking: null as VanBookingRow | null, editing: false, saving: false, phone: '', pax: '', passengers: [] as { name: string; id_no: string }[], errors: {} as Record<string, string[]>, error: '' })
 const paxErr = (key: string) => paxView.errors[key]?.[0]
 function openPassengers(b: VanBookingRow) {
     Object.assign(paxView, { open: true, booking: b, editing: false, errors: {}, error: '' })
@@ -192,6 +192,8 @@ function openPassengers(b: VanBookingRow) {
 
 // ---------------------------------------------------------------- trip popup: every passenger on the booking's trip
 // (user, 10 Dec 2026: "Trip ID in booking opens the same modal as the passenger details but list all under same trips")
+/** An agent's booking: how many of its pax have no name yet. */
+const unnamed = (b: VanBookingRow) => (isAgentBooking(b) ? Math.max(0, b.pax_count - b.passengers.length) : 0)
 const tripView = reactive({ open: false, booking: null as VanBookingRow | null })
 const tripBookings = computed(() => {
     const b = tripView.booking
@@ -200,8 +202,10 @@ const tripBookings = computed(() => {
         .sort((x, y) => x.reference.localeCompare(y.reference))
 })
 const tripLines = computed(() => tripBookings.value.flatMap((b) =>
-    (b.passengers.length ? b.passengers : [{ seq: 1, name: b.guest_name ?? '', id_no: null, phone: b.guest_phone }])
-        .map((p) => ({ booking: b, name: p.name, id_no: p.id_no }))))
+    [
+        ...(b.passengers.length || isAgentBooking(b) ? b.passengers : [{ seq: 1, name: b.guest_name ?? '', id_no: null, phone: b.guest_phone }]),
+        ...Array.from({ length: unnamed(b) }, () => ({ name: `${b.guest_name ?? 'Agent'}'s guest (no name yet)`, id_no: null })),
+    ].map((p) => ({ booking: b, name: p.name, id_no: p.id_no }))))
 function openTrip(b: VanBookingRow) {
     Object.assign(tripView, { open: true, booking: b })
 }
@@ -212,8 +216,8 @@ function openFromTrip(b: VanBookingRow) {
 function editPassengers() {
     const b = paxView.booking!
     Object.assign(paxView, {
-        editing: true, phone: b.guest_phone ?? '',
-        passengers: b.passengers.length ? b.passengers.map((p) => ({ name: p.name ?? '', id_no: p.id_no ?? '' })) : [{ name: b.guest_name ?? '', id_no: '' }],
+        editing: true, phone: b.guest_phone ?? '', pax: String(b.pax_count),
+        passengers: b.passengers.length ? b.passengers.map((p) => ({ name: p.name ?? '', id_no: p.id_no ?? '' })) : isAgentBooking(b) ? [] : [{ name: b.guest_name ?? '', id_no: '' }],
     })
     paxLookup.checkAll(paxView.passengers)
 }
@@ -221,7 +225,11 @@ async function savePassengers() {
     const b = paxView.booking!
     Object.assign(paxView, { saving: true, errors: {}, error: '' })
     try {
-        await api.put(`/fleet/bookings/${b.uuid}/passengers`, { phone: paxView.phone, passengers: paxView.passengers })
+        await api.put(`/fleet/bookings/${b.uuid}/passengers`, {
+            phone: paxView.phone, passengers: paxView.passengers,
+            // An agent may book more than the names given: the pax is its own number there.
+            ...(isAgentBooking(b) ? { pax_count: Math.max(Number(paxView.pax) || 0, paxView.passengers.length) || null } : {}),
+        })
         toast.add({ title: 'Passengers updated', color: 'success' })
         paxView.open = false
         await loadBookings()
@@ -384,16 +392,13 @@ const tripCols = VAN_BOOKING_COLUMNS
                 </div>
                 <div class="flex flex-wrap items-center gap-2 py-2.5">
                     <template v-if="canWrite">
-                        <input v-model="newDate" type="date" class="time-input h-8 rounded border border-(--gm-board-border-strong) bg-transparent px-2 text-sm" aria-label="Booking date">
+                        <AppDateInput v-model="newDate" class="w-40" aria-label="Booking date" />
                         <button type="button" class="flex h-8 items-center rounded bg-(--gm-action) px-3.5 text-sm font-medium text-white transition hover:bg-(--gm-action-hover) disabled:opacity-50" :disabled="!newDate" @click="addDate">
                             New booking
                         </button>
                     </template>
                     <div class="flex items-center gap-1">
-                        <input v-model="dateFilter" type="date" class="time-input h-8 rounded border border-(--gm-board-border-strong) bg-transparent px-2 text-sm" aria-label="Show one date" title="Show one date">
-                        <button v-if="dateFilter" type="button" class="flex size-8 items-center justify-center rounded text-(--gm-board-placeholder) hover:bg-(--gm-board-chip) hover:text-white" aria-label="Clear date filter" @click="dateFilter = ''">
-                            <UIcon name="i-bx-x" class="size-4" />
-                        </button>
+                        <AppDateInput v-model="dateFilter" clearable class="w-40" aria-label="Show one date" title="Show one date" />
                     </div>
                     <div class="relative">
                         <UIcon name="i-bx-search" class="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-(--gm-board-placeholder)" />
@@ -565,15 +570,18 @@ const tripCols = VAN_BOOKING_COLUMNS
             <template #body>
                 <form v-if="paxView.editing" class="space-y-4" @submit.prevent="savePassengers">
                     <UFormField label="Contact No" :error="paxErr('phone')"><UInput v-model="paxView.phone" type="tel" class="w-full" /></UFormField>
+                    <UFormField v-if="paxView.booking && isAgentBooking(paxView.booking)" label="Pax" required help="The agent's number; it may be more than the names below." :error="paxErr('pax_count')">
+                        <UInput v-model="paxView.pax" type="number" inputmode="numeric" min="1" :max="VAN_PAX" class="w-full" />
+                    </UFormField>
                     <div v-for="(p, i) in paxView.passengers" :key="i" class="space-y-3 rounded-lg border border-(--ops-border) p-4">
                         <div class="flex items-center justify-between">
                             <h3 class="text-sm font-semibold">Passenger {{ i + 1 }}</h3>
-                            <UButton v-if="paxView.passengers.length > 1" icon="i-bx-trash" color="error" variant="ghost" size="xs" label="Remove" @click="paxView.passengers.splice(i, 1)" />
+                            <UButton v-if="paxView.passengers.length > 1 || (paxView.booking && isAgentBooking(paxView.booking))" icon="i-bx-trash" color="error" variant="ghost" size="xs" label="Remove" @click="paxView.passengers.splice(i, 1)" />
                         </div>
                         <UFormField label="Genting ID / IC No" required :error="paxErr(`passengers.${i}.id_no`)"><UInput v-model="p.id_no" class="w-full" @update:model-value="paxLookup.typed(p)" @blur="paxLookup.check(p)" /></UFormField>
                         <UFormField label="Name" :description="paxLookup.hint(p)" :required="!paxLookup.known(p)" :error="paxErr(`passengers.${i}.name`)"><UInput v-model="p.name" class="w-full" :disabled="paxLookup.nameDisabled(p)" :loading="paxLookup.status(p) === 'checking'" /></UFormField>
                     </div>
-                    <UButton v-if="paxView.passengers.length < 10" icon="i-bx-user-plus" label="Add passenger" variant="outline" block @click="paxView.passengers.push({ name: '', id_no: '' })" />
+                    <UButton v-if="paxView.passengers.length < (paxView.booking && isAgentBooking(paxView.booking) ? VAN_PAX : 10)" icon="i-bx-user-plus" label="Add passenger" variant="outline" block @click="paxView.passengers.push({ name: '', id_no: '' })" />
                     <UAlert v-if="paxView.error" color="error" variant="soft" :title="paxView.error" />
                     <div class="flex justify-end gap-2">
                         <UButton label="Back" color="neutral" variant="ghost" :disabled="paxView.saving" @click="paxView.editing = false" />
@@ -592,6 +600,7 @@ const tripCols = VAN_BOOKING_COLUMNS
                                 <td class="px-3 py-1.5 font-medium">{{ p.name || '-' }}</td>
                                 <td class="px-3 py-1.5">{{ p.id_no || '-' }}</td>
                             </tr>
+                            <tr v-if="unnamed(paxView.booking)"><td colspan="3" class="px-3 py-1.5 text-gray-500">{{ unnamed(paxView.booking) }} more without a name yet</td></tr>
                         </tbody>
                     </table>
                     <div class="flex justify-end gap-2">
@@ -603,7 +612,7 @@ const tripCols = VAN_BOOKING_COLUMNS
         </UModal>
 
         <!-- Trip popup: every passenger on the trip, by booking -->
-        <UModal v-model:open="tripView.open" :title="`Trip ${tripView.booking?.trip_no ?? ''}`" :description="tripView.booking ? `${tripView.booking.pickup_point_name ?? ''} · ${tripView.booking.service_date} · ${tripLines.length} pax${tripView.booking.drivers.length ? ` · ${tripView.booking.drivers.map((d) => [d.name, d.vehicle_plate].filter(Boolean).join(' ')).join(', ')}` : ''}` : undefined">
+        <UModal v-model:open="tripView.open" :title="`Trip ${tripView.booking?.trip_no ?? ''}`" :description="tripView.booking ? `${tripView.booking.pickup_point_name ?? ''} · ${tripView.booking.service_date} · ${livePax(tripBookings)} pax${tripView.booking.drivers.length ? ` · ${tripView.booking.drivers.map((d) => [d.name, d.vehicle_plate].filter(Boolean).join(' ')).join(', ')}` : ''}` : undefined">
             <template #body>
                 <div v-if="tripView.booking" class="space-y-3">
                     <table class="min-w-full text-sm">

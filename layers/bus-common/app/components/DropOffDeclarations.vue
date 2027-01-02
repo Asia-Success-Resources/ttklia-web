@@ -207,7 +207,7 @@ const columns = computed<TableColumn<Row>[]>(() => [
             <UInput v-model="form.exchangePlate" maxlength="20" placeholder="A bus coming instead" class="w-full" />
         </OpsFormField>
         <OpsFormField label="Exchange day" :required="!!form.exchangePlate" :error="fieldErrors.exchange_date">
-            <UInput v-model="form.exchangeDate" type="date" :min="todayKl()" :max="maxExchangeDate()" :disabled="!form.exchangePlate" class="w-full" />
+            <AppDateInput v-model="form.exchangeDate" clearable :min="todayKl()" :max="maxExchangeDate()" :disabled="!form.exchangePlate" class="w-full" />
         </OpsFormField>
         <OpsFormField label="Remarks" :error="fieldErrors.remarks" full>
             <UInput v-model="form.remarks" maxlength="255" placeholder="e.g. Dropping passengers from KLIA" class="w-full" />

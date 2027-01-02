@@ -11,7 +11,7 @@ useHead({ title: '代理预定表 Agent Booking Form' })
 interface PickupPoint { id: number; name: string; departs: string; returns: string }
 interface FormInfo { destination: string; today: string; earliest_date: string; pickup_points: PickupPoint[] }
 interface Group { uuid: string; name: string; agent_name: string; passengers: { id: number; name: string; card_end: string }[] }
-interface Booked { reference: string; date: string; agent_name: string; group: string; passengers: string[]; pickup_point: string; departs: string; returns: string }
+interface Booked { reference: string; date: string; agent_name: string; group: string; pax_count: number; passengers: string[]; pickup_point: string; departs: string; returns: string }
 
 const api = useApi()
 const info = ref<FormInfo | null>(null)
@@ -129,14 +129,30 @@ function tick(id: number, on: boolean) {
     form.passenger_ids = on ? [...form.passenger_ids, id] : form.passenger_ids.filter((x) => x !== id)
 }
 
+// How many are going: follows the ticks until the agent types a number, as they are not always sure who or how many
+// (user, 2 Jan 2027). Never fewer than ticked; empty goes back to the ticks.
+const pax = ref('')
+const paxTyped = ref(false)
+function followTicks() {
+    const n = form.passenger_ids.length
+    if (paxTyped.value && Number(pax.value) >= n) return
+    pax.value = n ? String(n) : ''
+    paxTyped.value = false
+}
+watch(() => form.passenger_ids.length, followTicks)
+function typePax(v: string | number) {
+    pax.value = String(v ?? '')
+    paxTyped.value = pax.value !== ''
+}
+
 const paxNote = computed(() => {
-    if (draft.mode) return 'Save the people first, then tick who is going. 请先保存，再勾选出行的人。'
-    if (!group.value) return 'Enter the phone number, then tick who is going. 请先输入电话号码，再勾选出行的人。'
-    return `Of ${group.value.passengers.length} in the group 团体共 ${group.value.passengers.length} 人`
+    if (draft.mode) return 'Save the people first. 请先保存。'
+    if (!group.value) return 'Not sure? Enter your best estimate. 不确定？请填写估计人数。'
+    return `${form.passenger_ids.length} ticked. Not sure? Enter your best estimate. 已勾选 ${form.passenger_ids.length} 人。不确定？请填写估计人数。`
 })
 
 const submit = () => run(async () => {
-    booked.value = (await api.post<{ data: Booked }>('/fleet/online-booking/agent', { ...form, group: groupId.value })).data
+    booked.value = (await api.post<{ data: Booked }>('/fleet/online-booking/agent', { ...form, pax_count: Number(pax.value), group: groupId.value })).data
     window.scrollTo({ top: 0 })
 })
 
@@ -144,6 +160,8 @@ const submit = () => run(async () => {
 function another() {
     booked.value = null
     Object.assign(form, { date: '', pickup_point_id: undefined, passenger_ids: [] })
+    pax.value = ''
+    paxTyped.value = false
 }
 const showDate = (d: string) => d.split('-').reverse().join('/')
 </script>
@@ -170,9 +188,9 @@ const showDate = (d: string) => d.split('-').reverse().join('/')
                     <dt class="text-gray-500">Date 日期</dt>
                     <dd>{{ showDate(booked.date) }}</dd>
                     <dt class="text-gray-500">Pax 人数</dt>
-                    <dd>{{ booked.passengers.length }}</dd>
-                    <dt class="text-gray-500">Passengers 乘客</dt>
-                    <dd>{{ booked.passengers.join(', ') }}</dd>
+                    <dd>{{ booked.pax_count }}</dd>
+                    <dt v-if="booked.passengers.length" class="text-gray-500">Passengers 乘客</dt>
+                    <dd v-if="booked.passengers.length">{{ booked.passengers.join(', ') }}</dd>
                     <dt class="text-gray-500">Pickup 接送地点</dt>
                     <dd>{{ booked.pickup_point }}</dd>
                     <dt class="text-gray-500">Departure 出发</dt>
@@ -228,8 +246,8 @@ const showDate = (d: string) => d.split('-').reverse().join('/')
                     <template v-else-if="group">
                         <!-- Not a UFormField: it gives every checkbox in it the same id, so a tap on one name ticked the first person. -->
                         <fieldset>
-                            <legend class="text-sm font-medium">Who is going? 谁出行？<span class="text-red-500">*</span></legend>
-                            <p class="text-sm text-gray-500">At most {{ VAN_PAX }}, one van 每次最多{{ VAN_PAX }}人</p>
+                            <legend class="text-sm font-medium">Who is going? 谁出行？</legend>
+                            <p class="text-sm text-gray-500">Tick those you know; at most {{ VAN_PAX }}, one van 勾选已确定的人，每次最多{{ VAN_PAX }}人</p>
                             <ul class="divide-y divide-(--ops-border)">
                                 <li v-for="p in group.passengers" :key="p.id" class="flex items-center justify-between gap-2 py-2">
                                     <UCheckbox
@@ -248,13 +266,9 @@ const showDate = (d: string) => d.split('-').reverse().join('/')
                     </template>
 
                     <!-- Always there, also before a group is open or while people are added (user, 2 Jan 2027). -->
-                    <div class="flex items-center justify-between rounded-lg border border-(--ops-border) px-4 py-3">
-                        <div>
-                            <p class="text-sm font-medium">人数 Number of Pax</p>
-                            <p class="text-xs text-gray-500">{{ paxNote }}</p>
-                        </div>
-                        <span class="text-2xl font-semibold" aria-live="polite">{{ form.passenger_ids.length }}</span>
-                    </div>
+                    <UFormField label="人数 Number of Pax" required :error="errors.pax_count" :help="paxNote">
+                        <UInput :model-value="pax" type="number" inputmode="numeric" :min="Math.max(1, form.passenger_ids.length)" :max="VAN_PAX" class="w-full" size="lg" @update:model-value="typePax" @blur="followTicks" />
+                    </UFormField>
                 </div>
 
                 <div class="space-y-4 rounded-2xl bg-(--ops-card) p-6 shadow-sm">
@@ -278,7 +292,7 @@ const showDate = (d: string) => d.split('-').reverse().join('/')
                 </div>
 
                 <UAlert v-if="error" color="error" variant="soft" :title="error" />
-                <UButton type="submit" label="Submit 提交" size="lg" :loading="saving" :disabled="!info || !group || !!draft.mode || !form.passenger_ids.length" />
+                <UButton type="submit" label="Submit 提交" size="lg" :loading="saving" :disabled="!info || !group || !!draft.mode || !(Number(pax) > 0)" />
             </form>
         </div>
     </div>

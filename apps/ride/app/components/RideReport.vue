@@ -55,9 +55,9 @@ async function exportCsv() {
                     <p class="text-sm text-gray-500">{{ props.note }}</p>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
-                    <UInput v-model="from" type="date" class="w-40" />
+                    <AppDateInput v-model="from" class="w-40" />
                     <span class="text-gray-500">to</span>
-                    <UInput v-model="to" type="date" class="w-40" />
+                    <AppDateInput v-model="to" class="w-40" />
                     <slot name="filters" />
                     <UButton label="Export" icon="i-bx-arrow-out-up-square-half" color="neutral" variant="outline" :disabled="!data?.rows.length" @click="exportCsv" />
                 </div>

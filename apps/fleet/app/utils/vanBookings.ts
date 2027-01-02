@@ -85,7 +85,7 @@ export const VAN_BOOKING_COLUMNS: { key: VanBookingColumnKey; label: string; wid
 export function bookingCellValue(b: VanBookingRow, key: VanBookingColumnKey): string {
     switch (key) {
         case 'status': return bookingStatus(b).label
-        case 'customer': return (isAgentBooking(b) ? `${b.guest_name ?? ''} (agent): ` : '') + (b.passengers.length ? b.passengers.map((p) => p.name).join(', ') : (b.guest_name ?? ''))
+        case 'customer': return (isAgentBooking(b) ? `${b.guest_name ?? ''} (agent): ` : '') + (b.passengers.length ? b.passengers.map((p) => p.name).join(', ') : isAgentBooking(b) ? 'names to follow' : (b.guest_name ?? ''))
         case 'pax': return String(b.pax_count)
         case 'pickupPoint': return b.pickup_point_name ?? ''
         // On a trip, the trip's times.

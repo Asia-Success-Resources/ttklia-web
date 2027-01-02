@@ -98,7 +98,7 @@ const columns: TableColumn<Row>[] = [
             @page="list.load"
         >
             <template #actions>
-                <UInput v-model="date" type="date" class="w-40" />
+                <AppDateInput v-model="date" class="w-40" />
                 <UButton label="Fuel rates" icon="i-bx-petrol-pump" color="neutral" variant="outline" to="/fuel-rates" />
             </template>
         </OpsListPage>

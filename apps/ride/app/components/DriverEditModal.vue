@@ -59,10 +59,10 @@ async function save() {
         <OpsFormField label="Email" :error="fieldError('email')"><UInput v-model="form.data.email" type="email" class="w-full" /></OpsFormField>
         <OpsFormField label="Driver code" :error="fieldError('driver_no')"><UInput v-model="form.data.driver_no" maxlength="20" class="w-full uppercase" /></OpsFormField>
         <OpsFormField label="Licence number" :error="fieldError('licence_no')"><UInput v-model="form.data.licence_no" maxlength="60" class="w-full" /></OpsFormField>
-        <OpsFormField label="Licence expiry" :error="fieldError('licence_expires_on')"><UInput v-model="form.data.licence_expires_on" type="date" class="w-full" /></OpsFormField>
+        <OpsFormField label="Licence expiry" :error="fieldError('licence_expires_on')"><AppDateInput v-model="form.data.licence_expires_on" clearable class="w-full" /></OpsFormField>
         <OpsFormField label="Licence class" full :error="fieldError('licence_class')"><UInput v-model="form.data.licence_class" maxlength="20" placeholder="D, E, GDL…" class="w-full" /></OpsFormField>
         <OpsFormField label="PSV number" :error="fieldError('psv_no')"><UInput v-model="form.data.psv_no" maxlength="60" class="w-full" /></OpsFormField>
-        <OpsFormField label="PSV expiry" :error="fieldError('psv_expires_on')"><UInput v-model="form.data.psv_expires_on" type="date" class="w-full" /></OpsFormField>
+        <OpsFormField label="PSV expiry" :error="fieldError('psv_expires_on')"><AppDateInput v-model="form.data.psv_expires_on" clearable class="w-full" /></OpsFormField>
         <OpsFormField label="Address" full :error="fieldError('address_text')"><UInput v-model="form.data.address_text" maxlength="255" class="w-full" /></OpsFormField>
         <OpsFormField label="Emergency contact name" :error="fieldError('emergency_contact_name')"><UInput v-model="form.data.emergency_contact_name" maxlength="160" class="w-full" /></OpsFormField>
         <OpsFormField label="Emergency contact phone" :error="fieldError('emergency_contact_phone')"><UInput v-model="form.data.emergency_contact_phone" maxlength="20" class="w-full" /></OpsFormField>

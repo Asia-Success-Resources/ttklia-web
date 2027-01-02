@@ -108,9 +108,9 @@ function exportCsv() {
                 <p class="text-sm text-gray-500">Every trip under the driver who drove it, whatever car they used. Cancelled, transferred and taken-off jobs are left out.</p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
-                <UInput v-model="from" type="date" class="w-40" />
+                <AppDateInput v-model="from" class="w-40" />
                 <span class="text-gray-500">to</span>
-                <UInput v-model="to" type="date" class="w-40" />
+                <AppDateInput v-model="to" class="w-40" />
             </div>
         </div>
         <UAlert v-if="error" class="mb-4" color="error" variant="soft" icon="i-bx-alert-circle" :title="error" />
